@@ -523,6 +523,70 @@ test('过老的补记夜被服务端拒绝，与前端日期下限一致', async
   assert.equal(cloud.files.size, 0);
 });
 
+test('只改时间（/api/update-time）：保留原图、原 evidence.id 与原 submittedAt，次数照常重算', async () => {
+  const { call, cloud } = setup();
+  const first = await call('POST', '/api/evidence', { body: evidenceBody({ clock: '01:26' }) });
+  assert.equal(first.status, 200);
+  const originalRecord = first.body.data.records[0];
+  const originalEvidence = JSON.parse(JSON.stringify(originalRecord.evidence));
+  assert.equal(cloud.files.size, 1);
+  assert.equal(first.body.data.records.length, 1);
+  assert.equal(originalRecord.sleptAt, '2026-12-24T01:26');
+
+  const changed = await call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '00:50', baseRev: first.body.rev },
+  });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.equal(changed.body.rev, first.body.rev + 1);
+  const updatedRecord = changed.body.data.records[0];
+  assert.equal(updatedRecord.id, originalRecord.id);
+  assert.equal(updatedRecord.sleptAt, '2026-12-24T00:50');
+  assert.deepEqual(updatedRecord.evidence, originalEvidence);
+  assert.equal(updatedRecord.evidence.submittedAt, originalEvidence.submittedAt);
+  assert.equal(cloud.files.size, 1, '只改时间绝不上传新图片或删除旧图');
+
+  // 撤回仍然只删这张图，说明云文件映射没有被改坏
+  const removed = await call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: changed.body.rev },
+  });
+  assert.equal(removed.status, 200);
+  assert.equal(cloud.files.size, 0);
+});
+
+test('只改时间的拒绝分支：不存在记录 404、旧版本 409、未来时间 400 FUTURE、坏时钟 400、旧邀请函 401、已封账起始夜 400', async () => {
+  const { call, cloud } = setup();
+  const missing = await call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '01:00', baseRev: 1 },
+  });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.code, 'NOT_FOUND');
+
+  const first = await call('POST', '/api/evidence', { body: evidenceBody({ clock: '01:26' }) });
+  const rev = first.body.rev;
+  const stale = await call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '00:50', baseRev: rev - 1 },
+  });
+  assert.equal(stale.status, 409);
+  const future = await call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '12:00', baseRev: rev },
+  });
+  assert.equal(future.status, 400);
+  assert.equal(future.body.code, 'FUTURE');
+  const badClock = await call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '25:00', baseRev: rev },
+  });
+  assert.equal(badClock.status, 400);
+  assert.equal(badClock.body.code, 'VALIDATION');
+
+  const rotated = await call('POST', '/api/rotate', { body: { baseRev: rev } });
+  assert.equal(rotated.status, 200);
+  const expiredOld = await call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '00:50', baseRev: rotated.body.rev },
+  });
+  assert.equal(expiredOld.status, 401);
+  assert.equal(cloud.files.size, 1);
+});
+
 test('删改与新开局失败时账本保持原样', async () => {
   const { call, getDoc } = setup();
   const before = getDoc().rev;

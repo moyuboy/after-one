@@ -4,6 +4,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+  overflow: hidden;
   overflow: clip;
 }
 
@@ -19,7 +20,7 @@
   font-weight: 500;
   line-height: 0.72;
   letter-spacing: -0.08em;
-  -webkit-text-stroke: 1px rgba(29, 26, 21, 0.09);
+  -webkit-text-stroke: 1px var(--stroke-decor);
   user-select: none;
   pointer-events: none;
 }
@@ -116,36 +117,11 @@
 
 .facts b {
   flex: 0 0 auto;
-  color: var(--red);
+  color: var(--red-text);
   font-family: var(--font-mono);
   font-size: 0.7rem;
   font-weight: 500;
   letter-spacing: 0.05em;
-}
-
-.tableMark {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 28px;
-  transform: rotate(-2deg);
-}
-
-.tableMarkNo {
-  color: var(--red);
-  font-family: var(--font-display);
-  font-size: 4.4rem;
-  line-height: 0.8;
-}
-
-.tableMarkText {
-  padding-left: 12px;
-  border-left: 2px solid var(--ink);
-  color: var(--ink-soft);
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.6;
-  letter-spacing: 0.12em;
 }
 
 .inviteCardFrame {
@@ -163,10 +139,16 @@
   padding: 28px 27px 40px;
   background-color: var(--paper-3);
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent 25%),
-    repeating-linear-gradient(0deg, rgba(29, 26, 21, 0.018) 0 1px, transparent 1px 4px);
+    linear-gradient(180deg, var(--surface-tint), transparent 25%);
   clip-path: var(--zigzag);
-  color: var(--ink);
+  color: #1d1a15;
+  --ink: #1d1a15;
+  --ink-2: #2c271f;
+  --ink-soft: #5d5346;
+  --ink-line: rgba(29,26,21,0.22);
+  --ink-line-strong: rgba(29,26,21,0.5);
+  --surface-input: #fffdf6;
+  --red-text: #b23e27;
 }
 
 .cardHead {
@@ -209,7 +191,7 @@
 .cardDesc code {
   padding: 1px 4px;
   border-radius: 2px;
-  background: rgba(29, 26, 21, 0.07);
+  background: var(--surface-tint);
   font-family: var(--font-mono);
   font-size: 0.75rem;
 }
@@ -235,7 +217,7 @@
   padding: 9px 11px;
   border: 1.5px solid var(--ink);
   border-radius: 0;
-  background: rgba(255, 250, 240, 0.82);
+  background: var(--surface-input);
   box-shadow: 2px 2px 0 var(--ink);
   color: var(--ink);
   font-family: var(--font-mono);
@@ -245,12 +227,12 @@
 }
 
 .inviteInput::placeholder {
-  color: #7a6e5e;
+  color: var(--ink-soft);
   opacity: 1;
 }
 
 .inviteInput:focus {
-  background: #fffdf6;
+  background: var(--surface-hover);
   outline: 3px solid var(--green);
   outline-offset: 2px;
 }
@@ -258,7 +240,7 @@
 .gateError {
   margin-top: 11px;
   padding: 8px 10px;
-  border-left: 3px solid var(--red);
+  border: 1.5px solid rgba(178, 62, 39, 0.35);
   background: rgba(178, 62, 39, 0.09);
   color: var(--red-deep);
   font-size: 0.78rem;
@@ -277,26 +259,6 @@
   color: var(--ink-soft);
   font-size: 0.77rem;
   line-height: 1.75;
-}
-
-.admitStamp {
-  position: absolute;
-  right: 18px;
-  bottom: 30px;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  padding-top: 2px;
-  border: 3px double var(--red);
-  border-radius: 50%;
-  color: var(--red);
-  font-family: var(--font-display);
-  font-size: 0.82rem;
-  line-height: 1.15;
-  text-align: center;
-  transform: rotate(-9deg);
-  opacity: 0.82;
 }
 
 .foot {
@@ -368,7 +330,11 @@
   border: 2px solid var(--ink);
   background: var(--paper-3);
   box-shadow: 6px 6px 0 var(--ink);
-  color: var(--ink);
+  color: #1d1a15;
+  --ink: #1d1a15;
+  --ink-soft: #5d5346;
+  --ink-line: rgba(29,26,21,0.25);
+  --ink-line-strong: rgba(29,26,21,0.5);
   text-align: left;
   overflow: hidden;
   transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
@@ -406,7 +372,7 @@
   height: 36px;
   border: 1.5px solid var(--ink);
   border-radius: 50%;
-  color: var(--paper-3);
+  color: var(--on-accent-light);
   font-family: var(--font-mono);
   font-size: 0.82rem;
   font-weight: 500;
@@ -485,11 +451,18 @@
   min-height: 100dvh;
   padding: 28px 18px;
   background-image:
-    radial-gradient(circle at 20% 12%, rgba(255, 250, 240, 0.8), transparent 36%),
-    radial-gradient(circle at 84% 86%, rgba(221, 190, 136, 0.36), transparent 36%);
+    radial-gradient(circle at 20% 12%, var(--surface-tint), transparent 36%);
+}
+
+.loadingWrap {
+  filter: drop-shadow(6px 6px 0 var(--ink));
 }
 
 .loadingCard {
+  --ink: #1d1a15;
+  --ink-soft: #5d5346;
+  color: #1d1a15;
+  background-color: #fffaf0;
   width: min(100%, 520px);
   padding: 30px 28px 42px;
   background: var(--paper-3);
@@ -536,6 +509,10 @@
 }
 
 .errorCard {
+  --ink: #1d1a15;
+  --ink-2: #2c271f;
+  --ink-soft: #5d5346;
+  color: #1d1a15;
   width: min(100%, 600px);
   padding: 30px 28px 28px;
   border: 2px solid var(--ink);
@@ -649,10 +626,6 @@
     gap: 10px;
   }
 
-  .tableMark {
-    display: none;
-  }
-
   .inviteCardFrame {
     max-width: 430px;
     filter: drop-shadow(5px 5px 0 var(--ink));
@@ -677,14 +650,6 @@
 
   .cardDesc {
     font-size: 0.82rem;
-  }
-
-  .admitStamp {
-    right: 13px;
-    bottom: 27px;
-    width: 49px;
-    height: 49px;
-    font-size: 0.74rem;
   }
 
   .cardFoot {
@@ -805,4 +770,202 @@
   .seatName {
     font-size: 3.4rem;
   }
+}
+
+.topActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gateThemeBtn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--ink);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.mobileRuleLine {
+  display: none;
+}
+
+/* 邀请票固定米纸深墨字，在夜间模式下也保持“手里一张票”的质感 */
+.inviteCard {
+  box-shadow: 4px 4px 0 #1d1a15;
+}
+
+.inviteCard .cardHead {
+  border: 0;
+  background: none;
+}
+
+.inviteInput {
+  color-scheme: light;
+}
+
+@media (max-width: 760px) {
+  .page {
+    min-height: 100dvh;
+  }
+
+  .top {
+    padding: 12px 0;
+    border-bottom-color: var(--ink-line);
+  }
+
+  .topTag {
+    display: none;
+  }
+
+  .inviteGrid {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding-top: 18px;
+    padding-bottom: 26px;
+  }
+
+  .inviteKicker {
+    margin-bottom: 10px;
+    font-size: 0.65rem;
+  }
+
+  .giantTitle {
+    margin-top: 0;
+    font-size: clamp(2.15rem, 9.5vw, 2.8rem);
+    line-height: 1.08;
+  }
+
+  .lead {
+    margin-top: 12px;
+    font-size: 0.86rem;
+    line-height: 1.75;
+  }
+
+  .mobileRuleLine {
+    display: block;
+    margin-top: 10px;
+    padding: 6px 9px;
+    border-left: 3px solid var(--red);
+    background: var(--surface-tint);
+    color: var(--ink-2);
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  .facts,
+  .tableMark {
+    display: none;
+  }
+
+  .inviteCardFrame {
+    max-width: 100%;
+    width: 100%;
+    filter: none;
+    transform: rotate(-0.4deg);
+  }
+
+  .inviteCard {
+    padding: 18px 16px 24px;
+    box-shadow: 4px 4px 0 #1d1a15;
+  }
+
+  .cardHead {
+    font-size: 0.66rem;
+  }
+
+  .cardTitle {
+    margin-top: 8px;
+    margin-bottom: 6px;
+    font-size: 1.55rem;
+  }
+
+  .cardDesc {
+    font-size: 0.82rem;
+    line-height: 1.6;
+  }
+
+  .field {
+    margin-top: 13px;
+  }
+
+  .inviteInput {
+    min-height: 50px;
+    font-size: 16px;
+    font-family: var(--font-body);
+  }
+
+  .inviteBtn {
+    min-height: 50px;
+    margin-top: 14px;
+    font-size: 1.15rem;
+  }
+
+  .cardFoot {
+    margin-top: 10px;
+    padding-right: 0;
+    font-size: 0.76rem;
+  }
+
+  .foot {
+    display: none;
+  }
+
+  .loadingWrap {
+    width: 100%;
+    max-width: 520px;
+    filter: drop-shadow(5px 5px 0 var(--ink));
+  }
+
+  .loadingCard {
+    filter: none;
+    box-shadow: none;
+  }
+
+  .identityTitle {
+    font-size: 2.4rem;
+  }
+
+  .seatGrid {
+    margin-top: 20px;
+  }
+
+  .seatCard {
+    min-height: 168px;
+    padding: 15px 17px;
+  }
+
+  .seatName {
+    margin-top: 12px;
+    font-size: 3.1rem;
+  }
+
+  .seatAction {
+    margin-top: 14px;
+    padding-top: 10px;
+  }
+}
+
+.page .inviteCard { background-color: #fffaf0; background-image: none; color: #1d1a15; }
+.page .inviteCard .cardTitle { color: #1d1a15; }
+.page .inviteCard .cardDesc { color: #5d5346; }
+.page .inviteCard .cardFoot { color: #5d5346; }
+.page .inviteCard .cardHead { color: #5d5346; }
+.page .inviteCard .inputLabel { color: #2c271f; }
+.page .inviteCard .inviteInput { background: #fffdf6; color: #1d1a15; }
+
+.seatCardMoyu .seatNo {
+  background: #355f4c;
+  color: #fffaf0;
+}
+
+.seatCardOwen .seatNo {
+  background: #7a4b2a;
+  color: #fffaf0;
 }

@@ -1,23 +1,53 @@
 :root {
-  /* 纸、墨与印泥：严格限制色块面积，红只给关键动作与过点。 */
+  /* 语义纸面色板（会随“关灯”切换） */
   --paper: #f1e6cf;
   --paper-2: #f7edd9;
   --paper-3: #fffaf0;
   --paper-deep: #e2d1b1;
+  --surface-tint: rgba(255, 250, 240, 0.55);
+  --surface-solid: #fffaf0;
+  --surface-input: #fffaf0;
+  --surface-hover: rgba(255, 250, 240, 0.8);
+  --surface-selected: #f8ecc9;
+
+  /* 语义墨色（会随“关灯”切换为暖白） */
   --ink: #1d1a15;
   --ink-2: #2c271f;
   --ink-soft: #62584a;
   --ink-line: rgba(29, 26, 21, 0.22);
   --ink-line-strong: rgba(29, 26, 21, 0.52);
+
+  /* 恒定深底与深底文字（账单区、底栏、黑底提示、图片预览底）：任何模式下都不翻转 */
+  --dark-bg: #1d1a15;
+  --dark-bg-2: #27221b;
+  --dark-ink: #fffaf0;
+  --on-dark-muted: rgba(255, 250, 240, 0.74);
+  --on-dark-line: rgba(255, 250, 240, 0.24);
   --paper-line: rgba(255, 250, 240, 0.2);
+  --on-accent-light: #fffaf0; /* 红按钮上的字：恒定浅 */
+  --on-accent-dark: #1d1a15; /* 黄标上的字：恒定深 */
+  --danger-surface: #fbebe1;
+  --danger-text: #8d2c1b;
+  --topbar-bg: #f2e7d1;
+  --page-bg-a: #f4ead6;
+  --page-bg-b: #f0e4cc;
+  --page-bg-c: #eee1c6;
+  --stroke-decor: rgba(29, 26, 21, 0.08);
+  --stamp-paper: rgba(255, 250, 240, 0.96);
+  --seat-moyu-bg: linear-gradient(145deg, #fbf3e2 8%, #e4ebdf 100%);
+  --seat-owen-bg: linear-gradient(145deg, #fbf3e2 8%, #efddcd 100%);
+
   --red: #b23e27;
   --red-deep: #8d2c1b;
+  --red-text: #b23e27; /* 浅底上的文字红 */
+  --red-bright: #d4563d; /* 深底上的文字红 */
   --yolk: #efb43d;
   --green: #355f4c;
   --green-bright: #a9cdb5;
   --brown: #7a4b2a;
   --brown-bright: #dbb08a;
   --dark-soft: #39332a;
+  --focus-ring: #355f4c;
 
   --font-display: 'Smiley Sans', 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   --font-body: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
@@ -28,10 +58,10 @@
   --radius: 2px;
   --hard-shadow: 5px 5px 0 var(--ink);
   --hard-shadow-sm: 3px 3px 0 var(--ink);
-  --ease-out: cubic-bezier(0.2, 0.72, 0.2, 1);
-  --ease-spring: cubic-bezier(0.24, 1.25, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   --dock-h: 76px;
+  --topbar-h: 68px;
   --z-dock: 40;
   --z-stamp: 65;
   --z-toast: 75;
@@ -51,4 +81,39 @@
     17.5% 100%, 15% calc(100% - 8px), 12.5% 100%, 10% calc(100% - 8px),
     7.5% 100%, 5% calc(100% - 8px), 2.5% 100%, 0 calc(100% - 8px)
   );
+}
+
+:root[data-theme='dark'] {
+  --paper: #171614;
+  --paper-2: #211e1a;
+  --paper-3: #2b2722;
+  --paper-deep: #383229;
+  --surface-tint: rgba(255, 246, 223, 0.05);
+  --surface-solid: #2b2722;
+  --surface-input: #2b2722;
+  --surface-hover: rgba(255, 246, 223, 0.1);
+  --surface-selected: #3d3423;
+
+  --ink: #f2e8d5;
+  --ink-2: #e5d9c1;
+  --ink-soft: #b8aa92;
+  --ink-line: rgba(242, 232, 213, 0.16);
+  --ink-line-strong: rgba(242, 232, 213, 0.38);
+
+  --red-text: #e5785f;
+  --red-bright: #e5785f;
+  --red-deep: #e5785f;
+  --danger-surface: rgba(178, 62, 39, 0.2);
+  --danger-text: #f3a28d;
+  --topbar-bg: #1d1b18;
+  --page-bg-a: #1a1815;
+  --page-bg-b: #171614;
+  --page-bg-c: #141311;
+  --stroke-decor: rgba(242, 232, 213, 0.09);
+  --stamp-paper: rgba(43, 39, 34, 0.97);
+  --seat-moyu-bg: linear-gradient(145deg, #2b2722 8%, #232d26 100%);
+  --seat-owen-bg: linear-gradient(145deg, #2b2722 8%, #31271f 100%);
+  --green: #a9cdb5;
+  --brown: #dbb08a;
+  --focus-ring: #a9cdb5;
 }

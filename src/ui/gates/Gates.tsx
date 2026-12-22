@@ -3,7 +3,23 @@ import { PLAYER_META, PLAYERS, type PlayerId } from '../../domain/model';
 import type { Result } from '../../application/ports';
 import { Brand } from '../components/Brand';
 import { IconArrowRight, IconRefresh, IconSeat } from '../components/Icons';
+import { useTheme } from '../hooks/useTheme';
 import styles from './Gates.module.css';
+
+function GateThemeButton() {
+  const { theme, toggleTheme } = useTheme();
+  return (
+    <button
+      type="button"
+      className={styles.gateThemeBtn}
+      onClick={toggleTheme}
+      aria-label={theme === 'dark' ? '切换到开灯模式（浅色）' : '切换到关灯模式（深色）'}
+      title={theme === 'dark' ? '开灯' : '关灯'}
+    >
+      <span aria-hidden="true">{theme === 'dark' ? '☼' : '☾'}</span>
+    </button>
+  );
+}
 
 interface InviteGateProps {
   message: string | null;
@@ -33,53 +49,38 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
     <div className={styles.page} id="top">
       <header className={styles.top}>
         <Brand />
-        <span className={styles.topTag}>PRIVATE TABLE · 仅限两位</span>
+        <div className={styles.topActions}>
+          <span className={styles.topTag}>仅限两位</span>
+          <GateThemeButton />
+        </div>
       </header>
 
       <main className={`container ${styles.inviteGrid}`}>
         <div className={styles.inviteCopy}>
-          <p className="kicker">INVITATION ONLY / 凭函入座</p>
+          <p className={`kicker ${styles.inviteKicker}`}>INVITATION ONLY / 凭函入座</p>
           <h1 className={styles.giantTitle}>
             两位常客，
             <br />
             <span className={styles.marked}>一张夜账。</span>
           </h1>
           <p className={styles.lead}>
-            这里是摸鱼和 Owen 的 2 号桌。第二天白天，各自交一张 iPhone「屏幕使用时间」截图，再确认前一晚几点睡；谁在凌晨 01:00 后入睡的次数更多，谁请对方吃饭，平局算摸鱼的。
+            摸鱼和 Owen 的 2 号桌。凌晨 01:00 后入睡次数更多者请吃饭，平局算摸鱼的。第二天白天各交一张屏幕使用时间截图并确认时间。
           </p>
-
+          <p className={styles.mobileRuleLine}>01:00 整不算 · 01:01 起算过点 · 平局摸鱼请</p>
           <ul className={styles.facts} aria-label="2号桌的三条规矩">
-            <li>
-              <b>01</b>
-              <span>有图才算凭证，各自交、各自签时间。</span>
-            </li>
-            <li>
-              <b>02</b>
-              <span>01:00 整不算，01:01 起才算过点。</span>
-            </li>
-            <li>
-              <b>03</b>
-              <span>次数多的人请客；平局，算摸鱼的。</span>
-            </li>
+            <li><b>01</b><span>有图才算凭证，各自交、各自签时间。</span></li>
+            <li><b>02</b><span>01:00 整不算，01:01 起才算过点。</span></li>
+            <li><b>03</b><span>次数多的人请客；平局，算摸鱼的。</span></li>
           </ul>
-
-          <div className={styles.tableMark} aria-hidden="true">
-            <span className={styles.tableMarkNo}>02</span>
-            <span className={styles.tableMarkText}>二号桌<br />只留两个位子</span>
-          </div>
         </div>
 
         <div className={styles.inviteCardFrame}>
           <form className={styles.inviteCard} onSubmit={(event) => void handleSubmit(event)} noValidate>
             <div className={styles.cardHead}>
               <span>入 席 登 记</span>
-              <small>ADMIT TWO · NO WALK-INS</small>
             </div>
-            <div className={`ruleDotted ${styles.cardRule}`} />
             <h2 className={styles.cardTitle}>把邀请函放这儿。</h2>
-            <p className={styles.cardDesc}>
-              复制对方发来的整条链接（带 <code>#k=</code>），或者只贴后面的邀请码。
-            </p>
+            <p className={styles.cardDesc}>粘贴对方发来的整条邀请链接，或只贴后面的邀请码。</p>
 
             <div className={styles.field}>
               <label htmlFor="invite-input" className={styles.inputLabel}>邀请链接 / 邀请码</label>
@@ -92,7 +93,7 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
                   setInput(event.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="https://…/after-one/#k=…"
+                placeholder="粘贴邀请链接（带 #k=…）"
                 autoComplete="off"
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -114,16 +115,15 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
             </button>
 
             <p className={styles.cardFoot}>
-              邀请函只保存在这台设备里，不会公开展示。手里没有邀请函？找摸鱼或 Owen 再发一次。
+              手里没有链接？找摸鱼或 Owen 再发一次。
             </p>
-            <span className={styles.admitStamp} aria-hidden="true">对号<br />入座</span>
           </form>
         </div>
       </main>
 
       <footer className={styles.foot}>
         <span>一点以后 · AFTER ONE</span>
-        <span>2 号桌不是公共广场，只留两个位子。</span>
+        <span>2 号桌只留两个位子。</span>
       </footer>
     </div>
   );
@@ -134,17 +134,18 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
     <div className={styles.page} id="top">
       <header className={styles.top}>
         <Brand />
-        <span className={styles.topTag}>TABLE 02 · 留了位子</span>
+        <div className={styles.topActions}>
+          <span className={styles.topTag}>留了位子</span>
+          <GateThemeButton />
+        </div>
       </header>
 
       <main className={`container ${styles.identityWrap}`}>
         <div className={styles.identityHead}>
           <p className="kicker">TAKE YOUR SEAT / 对号入座</p>
-          <h1 className={styles.identityTitle}>
-            先认领<span className={styles.marked}>你的座位。</span>
-          </h1>
+          <h1 className={styles.identityTitle}>先认领<span className={styles.marked}>你的座位。</span></h1>
           <p className={styles.lead}>
-            这台设备现在是谁在拿？只决定新交的凭证记在谁名下，不是账号，也不会锁死。之后可以在「账本」里换座。
+            这台设备是谁在用？只决定新交的凭证记在谁名下；之后随时能在右上角「账本」里换座。
           </p>
         </div>
 
@@ -162,7 +163,6 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
                 <span className={styles.seatLatin}>{PLAYER_META[id].latin} · 常客</span>
               </span>
               <span className={styles.seatName}>{PLAYER_META[id].name}</span>
-              <span className={styles.seatNote}>{PLAYER_META[id].tableNote}</span>
               <span className={styles.seatAction}>
                 我是{PLAYER_META[id].name}
                 <IconArrowRight size={19} />
@@ -170,10 +170,7 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
             </button>
           ))}
         </div>
-        <p className={styles.identityNote}>
-          <span aria-hidden="true">＊</span>
-          两盏灯，各交各的凭证。同一台设备只有一个人在用；换座只改本机，不会改对方已经交过的记录。
-        </p>
+        <p className={styles.identityNote}>换座只改这台手机，不会改对方已经交过的凭证。</p>
       </main>
     </div>
   );
@@ -182,14 +179,16 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
 export function LoadingScreen() {
   return (
     <div className={styles.centerPage} role="status" aria-live="polite">
-      <div className={styles.loadingCard}>
-        <Brand />
-        <div className={styles.loadingRule} aria-hidden="true" />
-        <div className={styles.loadingRow}>
-          <i className={styles.bigSpinner} aria-hidden="true" />
-          <div>
-            <strong>正在翻账本…</strong>
-            <span>把 2 号桌的小票找出来</span>
+      <div className={styles.loadingWrap}>
+        <div className={styles.loadingCard}>
+          <Brand />
+          <div className={styles.loadingRule} aria-hidden="true" />
+          <div className={styles.loadingRow}>
+            <i className={styles.bigSpinner} aria-hidden="true" />
+            <div>
+              <strong>正在翻账本…</strong>
+              <span>把 2 号桌的小票找出来</span>
+            </div>
           </div>
         </div>
       </div>

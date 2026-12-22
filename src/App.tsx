@@ -6,6 +6,8 @@ import {
   type PlayerId,
 } from './domain/model';
 import { formatNumericDate } from './domain/night';
+import { selectDefaultNight } from './application/defaultNight';
+import { getBillCopy } from './application/billPresentation';
 import { selectViewModel } from './application/selectors';
 import { createLedgerStore } from './application/ledgerStore';
 import { createCloudGateway } from './infrastructure/cloudGateway';
@@ -25,6 +27,7 @@ import { SettingsSheet } from './ui/sheets/SettingsSheet';
 import { ErrorScreen, IdentityGate, InviteGate, LoadingScreen } from './ui/gates/Gates';
 import { useLedgerState } from './ui/useStoreState';
 import { useNow } from './ui/hooks/useNow';
+import { useTheme } from './ui/hooks/useTheme';
 import styles from './App.module.css';
 
 /**
@@ -55,6 +58,7 @@ interface NightDetailState {
 
 function AppView() {
   const state = useLedgerState(store);
+  const { theme, toggleTheme } = useTheme();
   const now = useNow(20_000);
   const data = state.snapshot?.data ?? null;
   const vm = useMemo(() => (data ? selectViewModel(data, now) : null), [data, now]);
@@ -113,11 +117,12 @@ function AppView() {
   }, []);
 
   const openDefaultEvidence = useCallback(() => {
-    if (!vm) return;
+    if (!vm || !data || !state.playerId) return;
     setToast(null);
     setNightDetail(null);
-    setEvidenceSheet({ nonce: Date.now(), nightDate: vm.currentNight, lockNight: false });
-  }, [vm]);
+    const chosen = selectDefaultNight(data, state.playerId, new Date());
+    setEvidenceSheet({ nonce: Date.now(), nightDate: chosen.nightDate, lockNight: false });
+  }, [vm, data, state.playerId]);
 
   const openNightDetail = useCallback((roundId: string, nightDate: string) => {
     setToast(null);
@@ -145,16 +150,30 @@ function AppView() {
     setStamp({
       id: stampSeq.current,
       text: info.late ? '过点 +1' : '准点落笔',
-      sub: info.bothDone ? `两盏灯都亮了 · ${meta.name} ${formatNumericDate(info.nightDate)}` : `${meta.name} · ${formatNumericDate(info.nightDate)}`,
+      sub: info.timeOnly
+        ? `${meta.name} · 只改了时间`
+        : info.bothDone
+          ? `两盏灯都亮了 · ${formatNumericDate(info.nightDate)}`
+          : `${meta.name} · ${formatNumericDate(info.nightDate)}`,
     });
-    pushToast(
-      info.bothDone
+    const message = info.timeOnly
+      ? `已改时间 · ${meta.name} ${clock}，${lateText}（保留原提交时间：${info.timely ? '按时交' : '迟交'}）。`
+      : info.bothDone
         ? `${info.updated ? '已重交' : '已入账'} · ${meta.name} ${clock}，${lateText}（${timelyText}）。两盏灯都亮了，这一夜记齐。`
-        : `${info.updated ? '已重交' : '已入账'} · ${meta.name} ${clock}，${lateText}（${timelyText}）。等 ${other.name} 也交上，两盏灯才齐。`,
-      'success',
-      7600,
-    );
-  }, [pushToast]);
+        : `${info.updated ? '已重交' : '已入账'} · ${meta.name} ${clock}，${lateText}（${timelyText}）。等 ${other.name} 也交上。`;
+    toastSeq.current += 1;
+    setToast({
+      id: toastSeq.current,
+      message,
+      tone: 'success',
+      durationMs: 4500,
+      actionLabel: '看比分',
+      onAction: () => {
+        document.getElementById('bill')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setToast(null);
+      },
+    });
+  }, []);
 
   const handleOwnEvidenceDeleted = useCallback((nightDate: string) => {
     setNightDetail(null);
@@ -215,6 +234,11 @@ function AppView() {
 
   const playerId = state.playerId;
   const roundLabel = formatRoundNumber(vm.activeRound.number);
+  const dockBill = getBillCopy(vm.settlement);
+  const defaultNightInfo = selectDefaultNight(data, playerId, now);
+  const defaultOwnDone = Boolean(
+    vm.tally.nights.find((night) => night.nightDate === defaultNightInfo.nightDate)?.records[playerId],
+  );
 
   return (
     <div className={styles.appShell}>
@@ -242,6 +266,16 @@ function AppView() {
               <small>账本</small>
             </span>
             <IconSettings size={19} />
+          </button>
+          <button
+            type="button"
+            className={styles.themeBtn}
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? '切换到开灯模式（浅色）' : '切换到关灯模式（深色）'}
+            title={theme === 'dark' ? '开灯（浅色）' : '关灯（夜间深色）'}
+            data-testid="toggle-theme"
+          >
+            <span aria-hidden="true">{theme === 'dark' ? '☼' : '☾'}</span>
           </button>
         </div>
       </header>
@@ -300,12 +334,15 @@ function AppView() {
       </footer>
 
       <div className={styles.mobileDock}>
-        <div className={styles.dockScore}>
-          <span className={styles.dockLabel}>第 {roundLabel} 局 · 本轮过点</span>
-          <strong>
-            摸鱼 {vm.tally.late.moyu} 次 <i>·</i> Owen {vm.tally.late.owen} 次
-          </strong>
-        </div>
+        <button
+          type="button"
+          className={styles.dockStatusBtn}
+          onClick={() => document.getElementById('top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          aria-label="查看首屏小票与对账详情"
+        >
+          <span className={styles.dockLabel}>第 {roundLabel} 局 · {vm.tally.late.moyu}:{vm.tally.late.owen}</span>
+          <strong>{dockBill.payerId ? `${dockBill.payerName}请` : '还没开张'}</strong>
+        </button>
         <button
           type="button"
           className={`btn btn--primary ${styles.dockBtn}`}
@@ -314,7 +351,7 @@ function AppView() {
           data-testid="dock-evidence-cta"
         >
           <IconCamera size={18} />
-          {state.sync === 'offline' ? '离线中' : '交凭证'}
+          {state.sync === 'offline' ? '离线中' : defaultOwnDone ? '改凭证' : defaultNightInfo.isPendingLastNight ? '补昨夜' : '交凭证'}
         </button>
       </div>
 

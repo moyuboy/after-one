@@ -2,6 +2,7 @@
   position: relative;
   padding: clamp(58px, 7vw, 96px) 0 clamp(58px, 7vw, 92px);
   border-bottom: 1.5px solid var(--ink);
+  overflow: hidden;
   overflow: clip;
 }
 
@@ -10,7 +11,7 @@
   position: absolute;
   top: 34px;
   right: -0.12em;
-  color: rgba(29, 26, 21, 0.04);
+  color: var(--stroke-decor);
   font-family: var(--font-display);
   font-size: clamp(8rem, 20vw, 19rem);
   line-height: 1;
@@ -75,7 +76,7 @@
 }
 
 .ruleNo {
-  color: var(--red);
+  color: var(--red-text);
   font-family: var(--font-mono);
   font-size: 0.82rem;
   font-weight: 500;
@@ -125,6 +126,10 @@
 }
 
 .cutoffVisual {
+  --ink: #1d1a15;
+  --ink-soft: #5d5346;
+  --ink-line-strong: rgba(29,26,21,0.5);
+  color: #1d1a15;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -167,7 +172,7 @@
 .cutoffVisual .cutoffLate {
   border-color: var(--red);
   background: var(--red);
-  color: var(--paper-3);
+  color: var(--on-accent-light);
   transform: rotate(-3deg);
 }
 
@@ -180,8 +185,8 @@
   max-width: 100%;
   margin: 36px 0 0 auto;
   padding: 16px 22px 15px;
-  background: var(--ink);
-  color: var(--paper-3);
+  background: var(--dark-bg);
+  color: var(--dark-ink);
   box-shadow: 4px 4px 0 rgba(29, 26, 21, 0.2);
   font-size: 0.82rem;
   line-height: 1.8;
@@ -283,4 +288,76 @@
     font-size: 0.78rem;
     transform: none;
   }
+}
+
+.cutoffCalm {
+  color: var(--ink-soft);
+}
+
+.mobileToggle {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .rules {
+    padding: 30px 0;
+  }
+
+  .head {
+    margin-bottom: 14px;
+  }
+
+  .rules .head .intro {
+    display: none;
+  }
+
+  .mobileToggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    padding: 11px 13px;
+    border: 1.5px solid var(--ink);
+    background: var(--surface-solid);
+    box-shadow: 3px 3px 0 var(--ink);
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .mobileToggle strong {
+    margin-left: 10px;
+    color: var(--red-text);
+    font-family: var(--font-mono);
+    font-size: 1.2rem;
+  }
+
+  .rules .grid {
+    margin-top: 16px;
+  }
+
+  .rules .note {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
+.cutoffVisual {
+  background-color: #fffaf0;
+  color: #1d1a15;
+}
+
+.cutoffVisual .cutoffTime {
+  color: #1d1a15;
+}
+
+.cutoffVisual .cutoffCalm {
+  color: #4d4439;
+}
+
+.noteTape {
+  color: #1d1a15;
+  background-color: #efb43d;
 }

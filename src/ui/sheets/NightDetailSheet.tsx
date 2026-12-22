@@ -11,6 +11,7 @@ import {
 import {
   formatDateWithWeekday,
   formatMonthDay,
+  formatNumericDate,
   formatSubmittedAt,
   isSubmissionTimely,
   sleepClockParts,
@@ -20,8 +21,8 @@ import { selectNightRecords, type ViewModel } from '../../application/selectors'
 import type { LedgerStore } from '../../application/ledgerStore';
 import { useConfirm } from './ConfirmProvider';
 import { EvidenceImage } from './EvidenceImage';
-import { Sheet } from './Sheet';
-import { IconCamera, IconClose, IconRefresh, IconTrash } from '../components/Icons';
+import { Sheet, useSheetClose } from './Sheet';
+import { IconCamera, IconClose, IconTrash } from '../components/Icons';
 import styles from './Sheets.module.css';
 
 interface NightDetailSheetProps {
@@ -36,31 +37,26 @@ interface NightDetailSheetProps {
   onDeleted: (nightDate: string) => void;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+export function NightDetailSheet(props: NightDetailSheetProps) {
+  return (
+    <Sheet onClose={props.onClose} labelledBy="night-detail-title" size="wide">
+      <NightDetailContent {...props} />
+    </Sheet>
+  );
 }
 
-function PlayerEvidence({
+function PlayerEvidenceCard({
   store,
   playerId,
   record,
   nightDate,
   isOwn,
-  readOnly,
-  onEditOwn,
-  onDelete,
-  deleting,
 }: {
   store: LedgerStore;
   playerId: PlayerId;
   record: SleepRecord | undefined;
   nightDate: string;
   isOwn: boolean;
-  readOnly: boolean;
-  onEditOwn: () => void;
-  onDelete: () => void;
-  deleting: boolean;
 }) {
   const meta = PLAYER_META[playerId];
   const late = record ? isLateNight(record.sleptAt) : false;
@@ -73,21 +69,17 @@ function PlayerEvidence({
         <div className={styles.detailPerson}>
           <i className={`${styles.seatDot} ${styles[playerId]}`} aria-hidden="true" />
           <span className={styles.detailName}>{meta.name}</span>
-          <small>{isOwn ? '你的凭证' : '对方的凭证'}</small>
+          {isOwn && <small>你</small>}
         </div>
         {record && clock ? (
           <div className={styles.detailBadges}>
-            {clock.nextDay && <small>次日</small>}
-            <b className={styles.detailTime}>{clock.clock}</b>
+            <b className={styles.detailTime}>{clock.nextDay ? '次日 ' : ''}{clock.clock}</b>
             <span className={late ? styles.recordLate : styles.recordCalm}>
               {late ? '过点 +1' : '准点'}
             </span>
-            <span className={timely ? styles.timelyBadge : styles.lateBadge}>
-              {timely ? '按时交' : '迟交'}
-            </span>
           </div>
         ) : (
-          <span className={styles.detailMissingTag}>还没交凭证</span>
+          <span className={styles.detailMissingTag}>未交</span>
         )}
       </div>
 
@@ -98,69 +90,25 @@ function PlayerEvidence({
             evidenceId={record.evidence.id}
             alt={`${meta.name} ${formatMonthDay(nightDate)}的屏幕使用时间凭证截图`}
           />
-          <dl className={styles.detailFacts}>
-            <div>
-              <dt>本人确认入睡</dt>
-              <dd>
-                {clock?.nextDay ? '次日 ' : '当天 '}
-                {clock?.clock} · {late ? '过了 01:00，记 1 次过点' : '未过 01:00，不计过点'}
-              </dd>
-            </div>
-            <div>
-              <dt>交凭证时间</dt>
-              <dd>
-                {formatSubmittedAt(record.evidence.submittedAt)}（北京时间）· {timely ? '按时' : '迟交，次数照算'}
-              </dd>
-            </div>
-            <div>
-              <dt>截图信息</dt>
-              <dd>
-                {record.evidence.width} × {record.evidence.height} · {formatBytes(record.evidence.bytes)} · 已压缩、去元数据
-              </dd>
-            </div>
-          </dl>
-          {!readOnly && isOwn && (
-            <div className={styles.detailCardActions}>
-              <button type="button" className="btn btn--small" disabled={deleting} onClick={onEditOwn}>
-                <IconRefresh size={15} />
-                重交 / 改时间
-              </button>
-              <button
-                type="button"
-                className={`btn btn--small ${styles.withdrawBtn}`}
-                disabled={deleting}
-                onClick={onDelete}
-              >
-                <IconTrash size={15} />
-                {deleting ? '正在撤回…' : '撤回这张'}
-              </button>
-            </div>
-          )}
+          <p className={styles.detailCompactMeta}>
+            <span className={timely ? styles.onTimeMark : styles.lateMark}>{timely ? '按时' : '迟交'}</span>
+            {' · '}{formatSubmittedAt(record.evidence.submittedAt)} 交
+          </p>
+          <p className={styles.detailSrFacts}>
+            <span className="visuallyHidden">本人确认入睡：{clock?.nextDay ? '次日 ' : '当天 '}{clock?.clock}，{late ? '过点一次' : '准点'}</span>
+          </p>
         </>
       ) : (
-        <div className={styles.detailEmpty}>
-          <span className={styles.detailEmptyIcon} aria-hidden="true">
-            <IconCamera size={23} />
-          </span>
-          <div>
-            <p>
-              {isOwn
-                ? '这一夜你还没交截图，先交凭证才算入账。'
-                : `${meta.name}还没交这一夜的凭证，等本人来交。请让本人自己交这张凭证。`}
-            </p>
-            {!readOnly && isOwn && (
-              <button type="button" className="btn btn--small btn--primary" onClick={onEditOwn}>
-                交这一夜的凭证
-              </button>
-            )}
-          </div>
+        <div className={styles.detailEmptyCompact}>
+          <IconCamera size={24} />
+          <p>{isOwn ? '你这一夜还没交' : `${meta.name}还没交`}</p>
         </div>
       )}
     </article>
   );
 }
 
-export function NightDetailSheet({
+function NightDetailContent({
   store,
   vm,
   data,
@@ -172,7 +120,7 @@ export function NightDetailSheet({
   onDeleted,
 }: NightDetailSheetProps) {
   const confirm = useConfirm();
-  const titleId = 'night-detail-title';
+  const closeSheet = useSheetClose(onClose);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const round = getRound(data, roundId) ?? vm.activeRound;
@@ -183,9 +131,9 @@ export function NightDetailSheet({
   async function handleDelete() {
     if (!ownRecord || deleting) return;
     const approved = await confirm({
-      kicker: 'TEAR OFF / 撕掉自己这张',
+      kicker: 'TEAR OFF / 撤回自己的凭证',
       title: '撤回这一夜的凭证？',
-      description: `${formatMonthDay(nightDate)}这一夜，${PLAYER_META[playerId].name}的截图、入睡时间与已记次数会一起移除。${PLAYER_META[playerId === 'moyu' ? 'owen' : 'moyu'].name}交的那张不受影响，对账单会马上重算。`,
+      description: `${formatMonthDay(nightDate)}这一夜，${PLAYER_META[playerId].name}的截图、入睡时间与次数会一起移除。${PLAYER_META[playerId === 'moyu' ? 'owen' : 'moyu'].name}交的那张不受影响。`,
       confirmLabel: '确认撤回',
       cancelLabel: '留着',
       tone: 'danger',
@@ -203,45 +151,29 @@ export function NightDetailSheet({
   }
 
   return (
-    <Sheet onClose={onClose} labelledBy={titleId} size="wide">
+    <>
       <div className={styles.sheetHeader}>
         <div>
-          <p className={`kicker ${styles.kicker}`}>
-            NIGHT DETAIL / 第 {formatRoundNumber(round.number)} 局
-          </p>
-          <h2 id={titleId} className={styles.sheetTitle}>
+          <p className={`kicker ${styles.kicker}`}>第 {formatRoundNumber(round.number)} 局 · {formatNumericDate(nightDate)}</p>
+          <h2 id="night-detail-title" className={styles.sheetTitle}>
             {formatDateWithWeekday(nightDate)}这一夜
           </h2>
-          <p className={styles.sheetSub}>
-            {readOnly
-              ? '这一局已经封账，凭证只读留档。'
-              : '两人各交各的截图、各自签时间。页面上只能操作自己座位的凭证；同桌的人，请别替对方代交或代改。'}
-          </p>
+          {readOnly && <p className={styles.sheetSub}>这一局已经封账，留档只读</p>}
         </div>
-        <button type="button" className="iconBtn" aria-label="关闭这一夜详情" onClick={onClose}>
+        <button type="button" className="iconBtn" aria-label="关闭这一夜详情" onClick={closeSheet}>
           <IconClose size={20} />
         </button>
       </div>
 
-      {readOnly && (
-        <p className={styles.readOnlyNote}>
-          历史局只读。想补凭证或改时间，请关掉这里，切回当前局再点对应的小票。
-        </p>
-      )}
-
-      <div className={styles.detailCards}>
+      <div className={styles.detailGrid}>
         {PLAYERS.map((id) => (
-          <PlayerEvidence
+          <PlayerEvidenceCard
             key={id}
             store={store}
             playerId={id}
             record={records[id]}
             nightDate={nightDate}
             isOwn={id === playerId}
-            readOnly={readOnly}
-            onEditOwn={() => onEditOwn(nightDate)}
-            onDelete={() => void handleDelete()}
-            deleting={deleting}
           />
         ))}
       </div>
@@ -252,9 +184,36 @@ export function NightDetailSheet({
         </div>
       )}
 
-      <p className={styles.detailFootNote}>
-        截图地址约 10 分钟后失效；关掉重开这张小票即可再看。凭证只用于 2 号桌内部核对，请勿外传。
-      </p>
-    </Sheet>
+      {!readOnly ? (
+        <div className={styles.stickyFooter}>
+          <div className={styles.stickyActionRow}>
+            <button
+              type="button"
+              className={`btn btn--primary ${styles.primaryAction}`}
+              disabled={deleting}
+              onClick={() => onEditOwn(nightDate)}
+            >
+              {ownRecord ? '重交 / 改时间' : '交这一夜的凭证'}
+            </button>
+            {ownRecord && (
+              <button
+                type="button"
+                className={styles.iconDeleteBtn}
+                disabled={deleting}
+                aria-label="撤回这张"
+                onClick={() => void handleDelete()}
+              >
+                <IconTrash size={20} />
+              </button>
+            )}
+          </div>
+          <p className={styles.footerHint}>
+            {deleting ? '正在撤回…' : '只能改自己座位的凭证；点缩略图看原图。'}
+          </p>
+        </div>
+      ) : (
+        <p className={styles.detailFootNote}>往期封账局仅留档；点缩略图可查看原图。截图临时地址约 10 分钟失效，重开即可刷新。</p>
+      )}
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useRef,
   useState,
   type ChangeEvent,
@@ -13,8 +14,8 @@ import {
   addDays,
   clockOf,
   formatDateWithWeekday,
-  formatLocalDateTime,
   formatMonthDay,
+  formatNumericDate,
   isFutureSleep,
   isSubmissionTimely,
   isValidClockString,
@@ -22,16 +23,17 @@ import {
   sleepClockParts,
 } from '../../domain/night';
 import { isLateNight } from '../../domain/rules';
+import { selectDefaultNight } from '../../application/defaultNight';
 import { selectNightRecords, type ViewModel } from '../../application/selectors';
 import type { LedgerStore } from '../../application/ledgerStore';
 import { prepareEvidenceImage, type PreparedEvidenceImage } from '../../lib/image';
 import { useNow } from '../hooks/useNow';
 import { useConfirm } from './ConfirmProvider';
-import { Sheet } from './Sheet';
+import { Sheet, useSheetClose } from './Sheet';
 import { IconCamera, IconClose, IconImage, IconTrash } from '../components/Icons';
 import styles from './Sheets.module.css';
 
-export const MIN_BACKFILL_NIGHT = '2025-01-01';
+export { MIN_BACKFILL_NIGHT } from '../../application/defaultNight';
 
 export interface SavedEvidenceInfo {
   nightDate: string;
@@ -41,6 +43,8 @@ export interface SavedEvidenceInfo {
   timely: boolean;
   updated: boolean;
   bothDone: boolean;
+  /** true 表示这次只改了时间、保留了原截图与原提交时间。 */
+  timeOnly?: boolean;
 }
 
 interface EvidenceSheetProps {
@@ -55,12 +59,29 @@ interface EvidenceSheetProps {
   onDeleted: (nightDate: string) => void;
 }
 
+interface DraftHandle {
+  hasDraft: () => boolean;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export function EvidenceSheet({
+const QUICK_CLOCKS = ['23:30', '00:00', '00:30', '01:00', '01:30', '02:30'] as const;
+
+export function EvidenceSheet(props: EvidenceSheetProps) {
+  const draftRef = useRef<DraftHandle | null>(null);
+  const hasUnsavedChanges = useCallback(() => draftRef.current?.hasDraft() ?? false, []);
+
+  return (
+    <Sheet onClose={props.onClose} labelledBy="evidence-sheet-title" size="default" hasUnsavedChanges={hasUnsavedChanges}>
+      <EvidenceSheetForm {...props} draftRef={draftRef} />
+    </Sheet>
+  );
+}
+
+function EvidenceSheetForm({
   store,
   vm,
   data,
@@ -70,18 +91,23 @@ export function EvidenceSheet({
   onClose,
   onSaved,
   onDeleted,
-}: EvidenceSheetProps) {
+  draftRef,
+}: EvidenceSheetProps & { draftRef: React.MutableRefObject<DraftHandle | null> }) {
   const confirm = useConfirm();
+  const closeSheet = useSheetClose(onClose);
   const now = useNow(15_000);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const timeInputRef = useRef<HTMLInputElement>(null);
-  const titleId = 'evidence-sheet-title';
+  const timeWrapRef = useRef<HTMLDivElement>(null);
+  const uploadWrapRef = useRef<HTMLDivElement>(null);
 
   const round = vm.activeRound;
-  const minNight = round.startNight ?? MIN_BACKFILL_NIGHT;
+  const defaultRange = selectDefaultNight(data, playerId, now);
+  const minNight = defaultRange.minNight;
   const maxNight = vm.currentNight;
-  const currentWall = formatLocalDateTime(now);
-  const nowClock = currentWall.slice(11, 16);
+  // 用北京时间计算「用此刻」；只在深夜时段给按钮，杜绝白天补昨夜填出 10:00 入睡。
+  const beijingNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  const clockNow = `${String(beijingNow.getUTCHours()).padStart(2, '0')}:${String(beijingNow.getUTCMinutes()).padStart(2, '0')}`;
+  const nowHour = beijingNow.getUTCHours();
 
   const initialRecords = selectNightRecords(data, round.id, initialNight);
   const initialOwn = initialRecords[playerId];
@@ -95,13 +121,15 @@ export function EvidenceSheet({
   const [processing, setProcessing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [errorTarget, setErrorTarget] = useState<'time' | 'image' | 'date' | null>(null);
 
-  const records = nightDate === initialNight ? initialRecords : selectNightRecords(data, round.id, nightDate);
+  const records = selectNightRecords(data, round.id, nightDate);
   const existing = records[playerId];
-  const otherId: PlayerId = playerId === 'moyu' ? 'owen' : 'moyu';
-  const otherRecord = records[otherId];
+  const otherRecord = records[playerId === 'moyu' ? 'owen' : 'moyu'];
   const meta = PLAYER_META[playerId];
   const isCurrentNight = nightDate === vm.currentNight;
+  const prevNight = addDays(vm.currentNight, -1);
+  const prevInRange = prevNight >= minNight;
 
   const normalizedClock = isValidClockString(clock) ? clock : null;
   const previewSleptAt = normalizedClock ? resolveSleptAt(nightDate, normalizedClock) : null;
@@ -109,17 +137,24 @@ export function EvidenceSheet({
   const previewLate = previewSleptAt ? isLateNight(previewSleptAt) : null;
   const previewParts = previewSleptAt ? sleepClockParts(previewSleptAt) : null;
 
+  // 有草稿的判定：选了新截图，或时间被改过且与基线不同（新记录只看是否填了有效时间）
+  const isDirty = image !== null || normalizedClock !== (baselineClock || null);
+  draftRef.current = { hasDraft: () => isDirty };
+
+  const timeChangedOnly = Boolean(existing && !image);
+  const timeUnchanged = normalizedClock === baselineClock;
+
   async function changeNight(nextNight: string) {
     if (nextNight === nightDate || lockNight) return;
-    if (nextNight < minNight || nextNight > maxNight) {
+    if (!nextNight || nextNight < minNight || nextNight > maxNight) {
       setFormError('这一夜不在本局可记的范围内，换一个日期吧。');
+      setErrorTarget('date');
       return;
     }
-    const hasDraft = normalizedClock !== (baselineClock || null) || image !== null;
-    if (hasDraft) {
+    if (isDirty) {
       const approved = await confirm({
         title: '换到另一夜？',
-        description: '已经填的时间或选好的截图不会带过去，换了日期就要重新填。',
+        description: '还没提交的时间修改或新选的截图会留在这一夜之前的状态，换过去要重新填。',
         confirmLabel: '换一晚',
         cancelLabel: '留在这晚',
       });
@@ -133,6 +168,7 @@ export function EvidenceSheet({
     setImage(null);
     setImageError(null);
     setFormError(null);
+    setErrorTarget(null);
   }
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
@@ -141,6 +177,7 @@ export function EvidenceSheet({
     if (!file) return;
     setImageError(null);
     setFormError(null);
+    setErrorTarget(null);
     setProcessing(true);
     try {
       const prepared = await prepareEvidenceImage(file);
@@ -148,45 +185,88 @@ export function EvidenceSheet({
     } catch (error) {
       setImage(null);
       setImageError(error instanceof Error ? error.message : '这张截图处理失败，请换一张再试。');
+      setErrorTarget('image');
     } finally {
       setProcessing(false);
     }
   }
 
-  function useNowClock() {
-    if (!isCurrentNight) return;
-    setClock(nowClock);
-    setFormError(null);
+  function showError(message: string, target: 'time' | 'image' | 'date') {
+    setFormError(message);
+    setErrorTarget(target);
+    const node = target === 'time' ? timeWrapRef.current : target === 'image' ? uploadWrapRef.current : null;
+    // 只滚动不 .focus()，避免 iOS 弹出键盘把错误提示挡住。
+    window.setTimeout(() => node?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 20);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting || processing) return;
     setFormError(null);
+    setErrorTarget(null);
 
     if (!normalizedClock) {
-      setFormError('先填一个入睡时间，再交凭证。时间按分钟记，比如 01:26。');
-      timeInputRef.current?.focus();
+      showError('先填一个入睡时间。可以点下面的快捷时间，或手动选到分钟。', 'time');
       return;
     }
-    if (!image) {
-      setFormError('还差一张「屏幕使用时间」截图。先选一张截图，再交凭证。');
+    if (!existing && !image) {
+      showError('还差一张「屏幕使用时间」截图。选好截图和入睡时间就能入账。', 'image');
       return;
     }
     const sleptAt = resolveSleptAt(nightDate, normalizedClock);
     if (isFutureSleep(sleptAt, now)) {
-      setFormError('这个入睡时间还没到，不能提前替未来的自己签字。请检查时间或等到了再交。');
-      timeInputRef.current?.focus();
+      showError(`这个时间还没到（现在是北京时间 ${clockNow}），不能提前签字。`, 'time');
       return;
     }
     if (nightDate > vm.currentNight) {
-      setFormError('这一夜还没到，不能提前开单。');
+      showError('这一夜还没到，不能提前开单。', 'date');
       return;
     }
 
     setSubmitting(true);
     const hadExisting = existing !== undefined;
     const bothDone = otherRecord !== undefined;
+
+    // 分支 A：只改时间，保留原截图与原提交时间（不会把按时交变成迟交）
+    if (existing && !image) {
+      if (timeUnchanged) {
+        setSubmitting(false);
+        closeSheet();
+        return;
+      }
+      const result = await store.updateEvidenceTime(nightDate, normalizedClock);
+      if (!result.ok) {
+        setSubmitting(false);
+        setFormError(
+          result.error.code === 'NETWORK'
+            ? '没改上：现在连不上账本。已填的时间还在，联网后再保存一次。'
+            : result.error.message,
+        );
+        return;
+      }
+      const latest = store.getState().snapshot?.data;
+      const saved = latest ? selectNightRecords(latest, round.id, nightDate)[playerId] : undefined;
+      const timely = saved ? isSubmissionTimely(nightDate, saved.evidence.submittedAt) : true;
+      setSubmitting(false);
+      onSaved({
+        nightDate,
+        playerId,
+        clock: normalizedClock,
+        late: isLateNight(sleptAt),
+        timely,
+        updated: true,
+        bothDone,
+        timeOnly: true,
+      });
+      return;
+    }
+
+    // 分支 B：首次交凭证或更换截图重交
+    if (!image) {
+      setSubmitting(false);
+      showError('请重新选一张截图再提交。', 'image');
+      return;
+    }
     const result = await store.submitEvidence(round.id, nightDate, normalizedClock, {
       bytes: image.bytes,
       width: image.width,
@@ -197,7 +277,7 @@ export function EvidenceSheet({
       setSubmitting(false);
       setFormError(
         result.error.code === 'NETWORK'
-          ? '没交上：现在连不上账本。图片和填写内容都还在，联网后再点一次。'
+          ? '没交上：现在连不上账本。图片和时间都还在，联网后再点一次。'
           : result.error.message,
       );
       return;
@@ -215,15 +295,16 @@ export function EvidenceSheet({
       timely,
       updated: hadExisting,
       bothDone,
+      timeOnly: false,
     });
   }
 
   async function handleDelete() {
     if (submitting || processing || !existing) return;
     const approved = await confirm({
-      kicker: 'TEAR OFF / 撕掉这一张',
+      kicker: 'TEAR OFF / 撤回凭证',
       title: '撤回这张凭证？',
-      description: `${formatMonthDay(nightDate)}这一夜，${meta.name}的截图、入睡时间与已记次数会一起移除，对账单马上重算。对方交的那张不会受影响。`,
+      description: `${formatMonthDay(nightDate)}这一夜，${meta.name}的截图、入睡时间与次数会一起移除；对方交的那张不受影响。`,
       confirmLabel: '确认撤回',
       cancelLabel: '留着',
       tone: 'danger',
@@ -242,47 +323,38 @@ export function EvidenceSheet({
 
   const dateLabel = formatDateWithWeekday(nightDate);
   const submitLabel = submitting
-    ? '正在交凭证…'
+    ? timeChangedOnly ? '正在保存时间…' : '正在交凭证…'
     : processing
       ? '正在处理截图…'
-      : existing
-        ? '重新交这张凭证'
-        : '交凭证，记下这一夜';
+      : timeChangedOnly
+        ? '保存新时间'
+        : existing
+          ? '换图重交这张凭证'
+          : '交凭证，记下这一夜';
 
   return (
-    <Sheet onClose={onClose} labelledBy={titleId} size="default">
+    <>
       <div className={styles.sheetHeader}>
         <div>
-          <p className={`kicker ${styles.kicker}`}>
-            {lockNight ? 'NIGHT SLIP / REISSUE' : 'NIGHT SLIP / UPLOAD'}
-          </p>
-          <h2 id={titleId} className={styles.sheetTitle}>
-            {lockNight ? '重交这张小票' : '交这一夜的凭证'}
+          <h2 id="evidence-sheet-title" className={styles.sheetTitle}>
+            {lockNight ? '重交这张小票' : '交凭证'}
           </h2>
-          <p className={styles.sheetSub}>
-            {meta.name} · {existing ? '已有凭证，重交会替换旧图与旧时间' : '有图、有时间，才算入账'}
+          <p className={styles.sheetSub} data-testid="evidence-night-summary">
+            <b>{dateLabel}</b> · {meta.name} · {existing ? '已入账，可只改时间' : '有图有时间才入账'}
           </p>
         </div>
-        <button type="button" className="iconBtn" aria-label="关闭交凭证弹层" onClick={onClose}>
+        <button type="button" className="iconBtn" aria-label="关闭交凭证弹层" onClick={closeSheet}>
           <IconClose size={20} />
         </button>
       </div>
 
-      <form className={styles.form} onSubmit={handleSubmit} noValidate>
-        <div className={styles.dateBlock}>
-          <div className={styles.dateTop}>
-            <label htmlFor="evidence-night" className={styles.fieldLabel}>哪一夜</label>
-            <span className={styles.seatChip}>
-              <i className={`${styles.seatDot} ${styles[playerId]}`} aria-hidden="true" />
-              你的座位：{meta.name}
-            </span>
-          </div>
-
+      <form className={styles.form} id="evidence-form" onSubmit={handleSubmit} noValidate>
+        <section className={styles.dateBlock} aria-label="选择夜晚">
           <div className={styles.dateControls}>
             <input
               id="evidence-night"
               type="date"
-              className={styles.dateInput}
+              className={`${styles.dateInput}${errorTarget === 'date' ? ` ${styles.invalidInput}` : ''}`}
               value={nightDate}
               min={minNight}
               max={maxNight}
@@ -291,65 +363,55 @@ export function EvidenceSheet({
             />
             {!lockNight && (
               <div className={styles.quickDates} role="group" aria-label="快速选择夜晚">
+                {prevInRange && (
+                  <button
+                    type="button"
+                    className={styles.quickBtn}
+                    aria-pressed={nightDate === prevNight}
+                    onClick={() => void changeNight(prevNight)}
+                  >
+                    昨夜 {formatNumericDate(prevNight)}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.quickBtn}
                   aria-pressed={nightDate === vm.currentNight}
                   onClick={() => void changeNight(vm.currentNight)}
                 >
-                  当前这一夜
-                </button>
-                <button
-                  type="button"
-                  className={styles.quickBtn}
-                  aria-pressed={nightDate === addDays(vm.currentNight, -1)}
-                  disabled={addDays(vm.currentNight, -1) < minNight}
-                  onClick={() => void changeNight(addDays(vm.currentNight, -1))}
-                >
-                  前一晚
+                  今夜 {formatNumericDate(vm.currentNight)}
                 </button>
               </div>
             )}
           </div>
-          <div className={styles.pickedNightLine} aria-live="polite">
-            <span>正在记</span>
-            <strong>{dateLabel}</strong>
-            <span>这一夜 · 18:00 至次日 17:59</span>
-            {nightDate === vm.currentNight && <em>当前</em>}
-          </div>
-          {lockNight && (
-            <p className={styles.fieldHint}>只改这一夜；要换夜，请合上后点别的小票。</p>
-          )}
-        </div>
+          <p className={styles.nightInlineNote}>
+            {lockNight
+              ? '改这一夜；要换夜可合上后点其他夜的小票。'
+              : isCurrentNight
+                ? `当前夜（${formatNumericDate(vm.currentNight)} 18:00 至次日 17:59）`
+                : '补这一夜 · 次日凌晨入睡仍归这一夜'}
+          </p>
+        </section>
 
-        <div className={styles.timeBlock}>
+        <section className={styles.timeBlock} ref={timeWrapRef}>
           <div className={styles.blockHead}>
-            <span className={styles.fieldLabel}>这一夜几点睡的</span>
-            <span className={styles.blockHint}>按实际放下手机、准备入睡的时间填，按分钟记</span>
+            <span className={styles.fieldLabel}>几点睡的</span>
+            {normalizedClock === null ? (
+              <span className={styles.previewNone}>点一下选时间</span>
+            ) : previewFuture ? (
+              <span className={styles.previewFuture}>还没到 {clock}</span>
+            ) : previewLate ? (
+              <span className={styles.previewLate}>过点 +1</span>
+            ) : (
+              <span className={styles.previewCalm}>准点 · 不计过点</span>
+            )}
           </div>
 
-          <div className={`${styles.sleeperCard}${previewFuture ? ` ${styles.sleeperCardFuture}` : ''}`}>
-            <div className={styles.sleeperHead}>
-              <span className={styles.sleeperName}>
-                <i className={`${styles.seatDot} ${styles[playerId]}`} aria-hidden="true" />
-                {meta.name}
-              </span>
-              {normalizedClock === null ? (
-                <span className={styles.previewNone}>还没签时间</span>
-              ) : previewFuture ? (
-                <span className={styles.previewFuture}>还没到这个点</span>
-              ) : previewLate ? (
-                <span className={styles.previewLate}>过点 +1</span>
-              ) : (
-                <span className={styles.previewCalm}>准点，不记过点</span>
-              )}
-            </div>
-
+          <div className={`${styles.sleeperCard}${previewFuture || errorTarget === 'time' ? ` ${styles.sleeperCardFuture}` : ''}`}>
             <div className={styles.timeControlRow}>
               <label className={styles.timeInputWrap}>
                 <span className="visuallyHidden">{meta.name}的入睡时间</span>
                 <input
-                  ref={timeInputRef}
                   type="time"
                   className={styles.timeInput}
                   data-testid={`time-input-${playerId}`}
@@ -358,37 +420,62 @@ export function EvidenceSheet({
                   disabled={submitting}
                   onChange={(event) => {
                     setClock(event.target.value);
-                    setFormError(null);
+                    if (formError) setFormError(null);
+                    setErrorTarget(null);
                   }}
                 />
               </label>
-              {isCurrentNight && (
-                <button
-                  type="button"
-                  className={`btn btn--small ${styles.nowBtn}`}
-                  disabled={submitting}
-                  onClick={useNowClock}
-                >
-                  用此刻 {nowClock}
-                </button>
-              )}
+
+              <div className={styles.timeQuickChips} role="group" aria-label="常用入睡时间">
+                {/* 只有真正在深夜入睡时段（00:00–06:00）且记的是当前夜，才给“用此刻” */}
+                {nowHour >= 0 && nowHour < 6 && isCurrentNight && (
+                  <button
+                    type="button"
+                    className={`${styles.clockChip} ${clock === clockNow ? styles.clockChipActive : ''}`}
+                    disabled={submitting}
+                    onClick={() => {
+                      setClock(clockNow);
+                      setFormError(null);
+                    }}
+                  >
+                    此刻 {clockNow}
+                  </button>
+                )}
+                {QUICK_CLOCKS.map((value) => {
+                  // 如果「此刻」按钮已经显示且正好等于此刻，不重复把下面同值按钮也标黑。
+                  const duplicateOfNow = nowHour >= 0 && nowHour < 6 && isCurrentNight && value === clockNow && clock === value;
+                  const active = clock === value && !duplicateOfNow;
+                  return (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`${styles.clockChip}${active ? ` ${styles.clockChipActive}` : ''}`}
+                    disabled={submitting}
+                    onClick={() => {
+                      setClock(value);
+                      setFormError(null);
+                    }}
+                  >
+                    {value}
+                  </button>
+                  );
+                })}
+              </div>
             </div>
 
             {previewSleptAt && previewParts && !previewFuture && (
               <p className={styles.timePreview}>
-                计入 {previewParts.nextDay ? '次日 ' : '当天 '}
-                <b>{previewParts.clock}</b>
-                {' · '}
-                {previewLate ? '过了 01:00，记 1 次过点' : '未过 01:00，不计过点'}
+                {previewParts.nextDay ? `次日 ${previewParts.clock}` : `当天 ${previewParts.clock}`}
+                {timeChangedOnly ? ' · 只改时间，保留原图和原提交时间' : ''}
               </p>
             )}
           </div>
-        </div>
+        </section>
 
-        <div className={styles.uploadBlock}>
+        <section className={styles.uploadBlock} ref={uploadWrapRef}>
           <div className={styles.blockHead}>
-            <span className={styles.fieldLabel}>屏幕使用时间截图</span>
-            <span className={styles.blockHint}>有图才算凭证 · 不晚于次日 18:00 交算按时</span>
+            <span className={styles.fieldLabel}>{existing && !image ? '原截图已保留' : '屏幕使用时间截图'}</span>
+            <span className={styles.blockHint}>{existing && !image ? '改时间不重算提交时间' : '不晚于次日 18:00 交算按时'}</span>
           </div>
 
           <input
@@ -408,9 +495,7 @@ export function EvidenceSheet({
               </div>
               <div className={styles.fileInfo}>
                 <p className={styles.fileName}>{image.originalName || '屏幕使用时间截图'}</p>
-                <p className={styles.fileMeta}>
-                  {image.width} × {image.height} · {formatBytes(image.byteLength)} · 已压缩并去掉图片元数据
-                </p>
+                <p className={styles.fileMeta}>{formatBytes(image.byteLength)} · 新图将替换旧截图</p>
                 <div className={styles.fileActions}>
                   <button
                     type="button"
@@ -421,23 +506,40 @@ export function EvidenceSheet({
                     <IconImage size={15} />
                     换一张
                   </button>
-                  <span className={styles.readyMark}>截图已就绪</span>
+                  {existing && (
+                    <button type="button" className={styles.cancelImageBtn} onClick={() => setImage(null)}>
+                      不用新图，只改时间
+                    </button>
+                  )}
                 </div>
               </div>
+            </div>
+          ) : existing ? (
+            <div className={styles.keepImageBar}>
+              <span className={styles.keepImageText}>已交截图保留不动；想换截图就点右边。</span>
+              <button
+                type="button"
+                className={`btn btn--small ${styles.keepImageBtn}`}
+                disabled={processing || submitting}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <IconCamera size={15} />
+                换截图
+              </button>
             </div>
           ) : (
             <button
               type="button"
-              className={`${styles.uploadBox}${imageError ? ` ${styles.uploadBoxError}` : ''}`}
+              className={`${styles.uploadBox}${imageError || errorTarget === 'image' ? ` ${styles.uploadBoxError}` : ''}`}
               disabled={processing || submitting}
               onClick={() => fileInputRef.current?.click()}
             >
               <span className={styles.uploadIcon} aria-hidden="true">
-                {processing ? <i className={styles.spinnerDark} /> : <IconCamera size={24} />}
+                {processing ? <i className={styles.spinnerDark} /> : <IconCamera size={22} />}
               </span>
               <span className={styles.uploadText}>
                 <b>{processing ? '正在压缩截图…' : '选一张屏幕使用时间截图'}</b>
-                <small>iPhone 设置 → 屏幕使用时间；支持 PNG / JPG / WebP / HEIC，单张上限 20MB</small>
+                <small>iPhone 设置 → 屏幕使用时间 · 支持 PNG / JPG / HEIC</small>
               </span>
             </button>
           )}
@@ -445,32 +547,22 @@ export function EvidenceSheet({
           {imageError && (
             <p className={styles.inlineError} role="alert">{imageError}</p>
           )}
-          <p className={styles.privacyNote}>
-            <span aria-hidden="true">＊</span>
-            截图仅在 2 号桌内部用作凭证，不会公开展示；上传前请先裁掉或挡住不想让对方看到的通知内容。
-          </p>
-        </div>
+          {!image && (
+            <p className={styles.privacyNote}>＊ 截图只在 2 号桌内查看；可先裁掉不想让对方看到的通知。</p>
+          )}
+        </section>
+      </form>
 
+      <div className={styles.stickyFooter}>
         {formError && (
-          <div className={styles.formError} role="alert">
+          <div className={styles.footerError} role="alert">
             {formError}
           </div>
         )}
-
-        {existing && (
-          <p className={styles.resubmitNote}>
-            这张凭证已经入账（{formatMonthDay(nightDate)} · {clockOf(existing.sleptAt)}）。
-            {existing.evidence.submittedAt ? ` 上次交于 ${isSubmissionTimely(nightDate, existing.evidence.submittedAt) ? '按时' : '迟交'}。` : ''}
-            {' '}重交需要重新选图，旧图和旧记录会被替换。
-          </p>
-        )}
-
-        <div className={styles.sheetActions}>
-          <button type="button" className="btn" disabled={submitting} onClick={onClose}>
-            先不交
-          </button>
+        <div className={styles.stickyActionRow}>
           <button
             type="submit"
+            form="evidence-form"
             className={`btn btn--primary ${styles.primaryAction}`}
             disabled={submitting || processing}
             aria-busy={submitting || processing}
@@ -479,20 +571,20 @@ export function EvidenceSheet({
             {(submitting || processing) && <i className={styles.spinner} aria-hidden="true" />}
             {submitLabel}
           </button>
+          {existing && (
+            <button
+              type="button"
+              className={styles.iconDeleteBtn}
+              disabled={submitting || processing}
+              aria-label={`撤回这张凭证（${meta.name} · ${formatMonthDay(nightDate)}）`}
+              title="撤回这张凭证"
+              onClick={() => void handleDelete()}
+            >
+              <IconTrash size={20} />
+            </button>
+          )}
         </div>
-
-        {existing && (
-          <button
-            type="button"
-            className={styles.dangerLink}
-            disabled={submitting || processing}
-            onClick={() => void handleDelete()}
-          >
-            <IconTrash size={15} />
-            撤回这张凭证（{meta.name} · {formatMonthDay(nightDate)}）
-          </button>
-        )}
-      </form>
-    </Sheet>
+      </div>
+    </>
   );
 }

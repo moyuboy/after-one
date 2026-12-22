@@ -1,5 +1,4 @@
 .appShell {
-  --topbar-h: 68px;
   position: relative;
   isolation: isolate;
   min-height: 100dvh;
@@ -23,7 +22,8 @@
   z-index: 35;
   top: 0;
   border-bottom: 1.5px solid var(--ink);
-  background: #f2e7d1;
+  background: var(--topbar-bg);
+  border-top: env(safe-area-inset-top, 0px) solid var(--topbar-bg);
   box-shadow: 0 1px 0 rgba(255, 250, 240, 0.55) inset;
 }
 
@@ -89,8 +89,8 @@
 }
 
 .seatButton:hover {
-  background: var(--ink);
-  color: var(--paper-3);
+  background: var(--dark-bg);
+  color: var(--dark-ink);
   transform: translateY(-1px);
 }
 
@@ -134,7 +134,7 @@
 }
 
 .seatButton:hover .seatButtonText small {
-  color: rgba(255, 250, 240, 0.6);
+  color: var(--on-dark-muted);
 }
 
 .offlineBar {
@@ -143,7 +143,7 @@
   top: var(--topbar-h);
   border-bottom: 1.5px solid var(--ink);
   background: var(--yolk);
-  color: var(--ink);
+  color: var(--on-accent-dark);
 }
 
 .offlineInner {
@@ -188,8 +188,8 @@
   position: relative;
   overflow: hidden;
   padding: clamp(42px, 5.5vw, 66px) 0 18px;
-  background: var(--ink);
-  color: var(--paper-3);
+  background: var(--dark-bg);
+  color: var(--dark-ink);
 }
 
 .footer::before {
@@ -276,9 +276,9 @@
   max-width: min(calc(100vw - 28px), 680px);
   padding: 11px 10px 11px 14px;
   border: 1.5px solid var(--ink);
-  background: var(--ink);
+  background: var(--dark-bg);
   box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.32);
-  color: var(--paper-3);
+  color: var(--dark-ink);
   font-size: 0.83rem;
   line-height: 1.65;
   transform: translateX(-50%);
@@ -287,8 +287,8 @@
 
 .toastError {
   border-color: var(--red);
-  background: var(--paper-3);
-  color: var(--red-deep);
+  background: var(--surface-solid);
+  color: var(--danger-text);
 }
 
 .toastMark {
@@ -323,15 +323,16 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
+  margin: -8px -4px -8px 0;
   border: 0;
   background: none;
-  color: rgba(255, 250, 240, 0.65);
+  color: rgba(255, 250, 240, 0.75);
 }
 
 .toastError .toastClose {
-  color: var(--red-deep);
+  color: var(--danger-text);
 }
 
 /* —— 盖章 —— */
@@ -351,9 +352,9 @@
   justify-content: center;
   padding: 16px 30px 18px;
   border: 4px double var(--red);
-  background: rgba(255, 250, 240, 0.96);
-  box-shadow: 6px 6px 0 var(--ink);
-  color: var(--red);
+  background: var(--stamp-paper);
+  box-shadow: 6px 6px 0 var(--dark-bg);
+  color: var(--red-text);
   text-align: center;
   animation: stampPop 1200ms var(--ease-out) both;
 }
@@ -470,11 +471,11 @@
     justify-content: space-between;
     gap: 12px;
     min-height: calc(var(--dock-h) + env(safe-area-inset-bottom));
-    padding: 10px 15px calc(10px + env(safe-area-inset-bottom));
+    padding: 10px max(15px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(15px, env(safe-area-inset-left));
     border-top: 2px solid var(--ink);
-    background: var(--ink);
+    background: var(--dark-bg);
     box-shadow: 0 -5px 0 rgba(29, 26, 21, 0.16);
-    color: var(--paper-3);
+    color: var(--dark-ink);
   }
 
   .dockScore {
@@ -511,17 +512,17 @@
     flex: 0 0 auto;
     min-height: 48px;
     padding: 0 16px;
-    border-color: var(--paper-3);
-    box-shadow: 3px 3px 0 var(--paper-3);
+    border-color: var(--dark-ink);
+    box-shadow: 3px 3px 0 var(--dark-ink);
     font-size: 1.08rem;
   }
 
   .dockBtn:hover:not(:disabled) {
-    box-shadow: 5px 5px 0 var(--paper-3);
+    box-shadow: 5px 5px 0 var(--dark-ink);
   }
 
   .dockBtn:active:not(:disabled) {
-    box-shadow: 1px 1px 0 var(--paper-3);
+    box-shadow: 1px 1px 0 var(--dark-ink);
   }
 
   .toast {
@@ -546,4 +547,80 @@
   .dockLabel {
     font-size: 0.57rem;
   }
+}
+
+.footerBrand {
+  min-width: 0;
+}
+
+.dockStatusBtn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 6px 4px 0;
+  color: var(--dark-ink);
+  text-align: left;
+}
+
+.dockStatusBtn strong {
+  color: var(--yolk);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .topbarInner {
+    justify-content: flex-start;
+  }
+
+  .themeBtn {
+    margin-left: auto;
+  }
+
+  .mobileDock {
+    gap: 10px;
+  }
+}
+
+@media (max-width: 340px) {
+  .topbarInner {
+    gap: 6px;
+  }
+  .topbarInner .seatButton {
+    padding: 4px 7px;
+    gap: 4px;
+  }
+  .topbarInner .seatButtonText {
+    font-size: 0.88rem;
+  }
+  .themeBtn {
+    width: 42px;
+  }
+}
+
+.themeBtn {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--ink);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.3rem;
+  line-height: 1;
+  transition: transform 150ms var(--ease-out), background-color 150ms ease;
+}
+
+.themeBtn:active {
+  transform: rotate(-12deg) scale(0.95);
 }

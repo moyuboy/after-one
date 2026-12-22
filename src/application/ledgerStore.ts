@@ -30,6 +30,7 @@ export interface LedgerStore {
     image: EvidenceUpload['image'],
   ): Promise<Result<void>>;
   deleteEvidence(nightDate: string): Promise<Result<void>>;
+  updateEvidenceTime(nightDate: string, clock: string): Promise<Result<void>>;
   startNewRound(): Promise<Result<void>>;
   rotateInvite(): Promise<Result<string>>;
   getEvidenceUrl(evidenceId: string): Promise<Result<string>>;
@@ -337,6 +338,32 @@ export function createLedgerStore({
     return result;
   }
 
+  async function updateEvidenceTime(nightDate: string, clock: string): Promise<Result<void>> {
+    const activeToken = state.token;
+    const activePlayer = state.playerId;
+    const baseRev = state.snapshot?.rev;
+    if (!activeToken || !state.snapshot || baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能改时间。');
+    if (!activePlayer) return fail('VALIDATION', '这台设备还没认领座位。');
+
+    const result = await gateway.updateEvidenceTime(activeToken, {
+      playerId: activePlayer,
+      nightDate,
+      clock,
+      baseRev,
+    });
+    if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次修改没有写进账本。');
+    if (result.ok) return acceptSnapshot(result.value, activeToken);
+    if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
+    else if (result.error.code === 'CONFLICT') {
+      const refreshed = await refresh({ silent: true });
+      if (!refreshed.ok) return refreshed;
+      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再保存一次时间。');
+    } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
+      if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
+    }
+    return result;
+  }
+
   async function startNewRound(): Promise<Result<void>> {
     const activeToken = state.token;
     const baseRev = state.snapshot?.rev;
@@ -477,6 +504,7 @@ export function createLedgerStore({
     setPlayerId,
     submitEvidence,
     deleteEvidence,
+    updateEvidenceTime,
     startNewRound,
     rotateInvite,
     getEvidenceUrl,

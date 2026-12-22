@@ -64,6 +64,7 @@ function makeGateway(handlers: GatewayHandlers = {}, initial: RemoteSnapshot = s
   const defaultHandlers: LedgerGateway = {
     getState: async () => ok(initial),
     submitEvidence: async (_token, _input) => ok(initial),
+    updateEvidenceTime: async () => ok(initial),
     deleteEvidence: async () => ok(initial),
     startNewRound: async () => ok(initial),
     rotateInvite: async () => ok({ token: TOKEN2, snapshot: initial }),
@@ -329,6 +330,44 @@ describe('身份与提交凭证', () => {
     expect(call.args).toEqual([TOKEN, EVIDENCE_INPUT]);
     expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'synced', snapshot: { rev: 4 } });
     expect(cache.read(TOKEN)).toMatchObject({ rev: 4 });
+  });
+
+  it('只改时间：调用 updateEvidenceTime 并带上本机 playerId 与最新 baseRev，成功写回新快照', async () => {
+    const beforeData = validData();
+    const originalEvidence = beforeData.records[0].evidence;
+    const nextData: LedgerData = {
+      ...beforeData,
+      records: [{ ...beforeData.records[0], sleptAt: '2026-12-24T00:50' }],
+    };
+    const { gateway, calls } = makeGateway({
+      getState: async () => ok(snapshotWith({ rev: 4, data: beforeData })),
+      updateEvidenceTime: async () => ok(snapshotWith({ rev: 5, data: nextData })),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const result = await store.updateEvidenceTime('2026-12-23', '00:50');
+    expect(result.ok).toBe(true);
+    expect(calls.find((c) => c.method === 'updateEvidenceTime')?.args).toEqual([
+      TOKEN,
+      { playerId: 'moyu', nightDate: '2026-12-23', clock: '00:50', baseRev: 4 },
+    ]);
+    const saved = store.getState().snapshot?.data.records[0];
+    expect(saved?.sleptAt).toBe('2026-12-24T00:50');
+    expect(saved?.evidence).toEqual(originalEvidence);
+    expect(saved?.evidence.submittedAt).toBe(originalEvidence.submittedAt);
+  });
+
+  it('只改时间遇 409：自动刷新并提示重试，不误写旧快照', async () => {
+    const { gateway } = makeGateway({
+      getState: async () => ok(snapshotWith({ rev: 9 })),
+      updateEvidenceTime: async () => fail('CONFLICT', '冲突'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const result = await store.updateEvidenceTime('2026-12-23', '00:50');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('CONFLICT');
+    expect(store.getState().snapshot?.rev).toBe(9);
   });
 
   it('交凭证断网：保留表单结果交给调用方提示，账本标记离线', async () => {

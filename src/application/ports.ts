@@ -61,6 +61,10 @@ export interface EvidenceUrl {
 export interface LedgerGateway {
   getState(token: string): Promise<Result<RemoteSnapshot>>;
   submitEvidence(token: string, input: EvidenceUpload): Promise<Result<RemoteSnapshot>>;
+  updateEvidenceTime(
+    token: string,
+    input: { playerId: PlayerId; nightDate: string; clock: string; baseRev: number },
+  ): Promise<Result<RemoteSnapshot>>;
   deleteEvidence(
     token: string,
     input: { playerId: PlayerId; nightDate: string; baseRev: number },

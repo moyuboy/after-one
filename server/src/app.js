@@ -173,7 +173,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       return res(405, { ok: false, error: '方法不支持' }, { Allow: 'GET, POST, OPTIONS' });
     }
 
-    const knownRoutes = new Set(['/api/evidence', '/api/delete', '/api/round/new', '/api/rotate']);
+    const knownRoutes = new Set(['/api/evidence', '/api/update-time', '/api/delete', '/api/round/new', '/api/rotate']);
     if (!knownRoutes.has(path)) return res(404, { ok: false, error: '接口不存在' });
 
     // 凭证是二进制请求体（见 validateImageRequest），不经过 JSON 解析，也不受 100KB 文本限制。
@@ -196,6 +196,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
     }
 
     if (path === '/api/delete') return handleDelete(body, res, doc);
+    if (path === '/api/update-time') return handleUpdateTime(body, res);
     if (path === '/api/round/new') return handleNewRound(body, res);
     if (path === '/api/rotate') return handleRotate(body, res);
     return res(404, { ok: false, error: '接口不存在' });
@@ -346,6 +347,61 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       let latest = updated;
       try { latest = await store.flushPendingDeletes(updated); } catch (_) { latest = updated; }
       return respond(200, { ok: true, ...store.publicState(latest) });
+    }
+
+    async function handleUpdateTime(payload, respond) {
+      if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
+      const { playerId, nightDate } = validateSlot(payload);
+      const clock = payload.clock;
+      if (!isValidClockString(clock)) throw httpError(400, 'VALIDATION', '还没填对入睡时间，请选一个有效时间');
+      const baseRev = parseBaseRev(payload.baseRev);
+      const nowDate = now();
+      const sleptAt = resolveSleptAt(nightDate, clock);
+      if (nightOfLocalDateTime(sleptAt) !== nightDate) {
+        throw httpError(400, 'VALIDATION', '入睡时间不属于这一夜，请检查日期');
+      }
+      if (sleptAt > formatLedgerDateTime(nowDate)) {
+        throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
+      }
+      const updated = await store.mutate({
+        baseRev,
+        transform: (current) => {
+          if (current.tokenHash !== authTokenHash) {
+            throw httpError(401, 'UNAUTHORIZED', '邀请函刚刚更换，请重新入座后再试。');
+          }
+          const data = current.data;
+          const round = data.rounds.find((item) => item.id === data.activeRoundId);
+          if (!round) throw httpError(500, 'SERVER', '当前局不存在');
+          if (round.startNight !== null && nightDate < round.startNight) {
+            throw httpError(400, 'ROUND', '这一夜早于本局开始的夜晚，无法修改。');
+          }
+          if (nightDate > currentNightDate(nowDate)) {
+            throw httpError(400, 'VALIDATION', '这一夜还没到，不能修改。');
+          }
+          if (sleptAt > formatLedgerDateTime(nowDate)) {
+            throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
+          }
+          const target = data.records.find(
+            (item) => item.roundId === data.activeRoundId && item.playerId === playerId && item.nightDate === nightDate,
+          );
+          if (!target) {
+            throw httpError(404, 'NOT_FOUND', '这一夜还没有你的凭证。只改时间只能用于已交过的夜晚；请先交一张截图。');
+          }
+          return {
+            data: {
+              ...data,
+              records: data.records.map((item) =>
+                item.id === target.id
+                  ? { ...item, sleptAt, updatedAt: nowDate.toISOString() }
+                  : item,
+              ),
+            },
+            evidenceFiles: current.evidenceFiles || {},
+            pendingDeletes: current.pendingDeletes || [],
+          };
+        },
+      });
+      return respond(200, { ok: true, ...store.publicState(updated) });
     }
 
     async function handleNewRound(payload, respond) {

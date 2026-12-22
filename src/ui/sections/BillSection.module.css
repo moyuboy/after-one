@@ -1,10 +1,11 @@
 .bill {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   overflow: clip;
   padding: clamp(56px, 7vw, 94px) 0 clamp(58px, 7vw, 92px);
-  background: var(--ink);
-  color: var(--paper-3);
+  background: var(--dark-bg);
+  color: var(--dark-ink);
 }
 
 .bill::before {
@@ -49,12 +50,12 @@
 
 .title {
   margin-top: 12px;
-  color: var(--paper-3);
+  color: var(--dark-ink);
 }
 
 .meta {
   padding-bottom: 7px;
-  color: rgba(255, 250, 240, 0.64);
+  color: var(--on-dark-muted);
   font-family: var(--font-body);
   font-size: 0.82rem;
   line-height: 1.7;
@@ -160,7 +161,7 @@
 }
 
 .scoreUnit {
-  color: rgba(255, 250, 240, 0.64);
+  color: var(--on-dark-muted);
   font-family: var(--font-body);
   font-size: 0.86rem;
   font-weight: 700;
@@ -175,7 +176,7 @@
 
 .scoreLabel {
   margin-top: 14px;
-  color: rgba(255, 250, 240, 0.7);
+  color: var(--on-dark-muted);
   font-size: 0.8rem;
   line-height: 1.5;
   letter-spacing: 0.04em;
@@ -189,9 +190,9 @@
   width: 48px;
   height: 48px;
   margin-top: 6px;
-  border: 1.5px solid rgba(255, 250, 240, 0.42);
+  border: 1.5px solid rgba(255, 250, 240, 0.45);
   border-radius: 50%;
-  color: rgba(255, 250, 240, 0.8);
+  color: var(--dark-ink);
   font-family: var(--font-display);
   font-size: 1.36rem;
   line-height: 1;
@@ -199,6 +200,7 @@
 }
 
 .payerTag {
+  color: #1d1a15;
   display: inline-flex;
   align-items: center;
   min-height: 28px;
@@ -215,7 +217,8 @@
 }
 
 .playerCellRight .payerTag {
-  background: var(--paper-3);
+  background: #fffaf0;
+  color: #1d1a15;
   box-shadow: 2px 2px 0 var(--yolk);
   transform: rotate(2deg);
 }
@@ -237,7 +240,7 @@
   justify-content: space-between;
   gap: 4px 18px;
   margin-bottom: 12px;
-  color: rgba(255, 250, 240, 0.64);
+  color: var(--on-dark-muted);
   font-size: 0.78rem;
   line-height: 1.6;
 }
@@ -291,7 +294,7 @@
 
 .pendingNote {
   margin-top: 13px;
-  color: rgba(255, 250, 240, 0.67);
+  color: var(--on-dark-muted);
   font-size: 0.82rem;
   line-height: 1.8;
 }
@@ -334,12 +337,18 @@
   position: relative;
   overflow: hidden;
   padding: 34px 30px 26px;
-  background-color: var(--paper-3);
+  background-color: #fffaf0;
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent 30%),
-    repeating-linear-gradient(0deg, rgba(29, 26, 21, 0.018) 0 1px, transparent 1px 4px);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent 30%);
   clip-path: var(--zigzag);
-  color: var(--ink);
+  color: #1d1a15;
+  --ink: #1d1a15;
+  --ink-2: #2c271f;
+  --ink-soft: #5d5346;
+  --red-text: #b23e27;
+  --danger-text: #8d2c1b;
+  --ink-line: rgba(29, 26, 21, 0.22);
+  --ink-line-strong: rgba(29, 26, 21, 0.52);
 }
 
 .slipHead {
@@ -616,4 +625,95 @@
     height: 72px;
     font-size: 1.42rem;
   }
+}
+
+@media (max-width: 760px) {
+  .bill {
+    padding: 32px 0 34px;
+  }
+
+  .head {
+    margin-bottom: 18px;
+  }
+
+  .title {
+    font-size: 2.3rem;
+  }
+
+  .scoreNumber {
+    font-size: 4.6rem;
+  }
+
+  .scoreLabel {
+    font-size: 0.78rem;
+  }
+
+  .barArea {
+    margin-top: 18px;
+  }
+
+  .pendingNote {
+    font-size: 0.8rem;
+  }
+
+  .grid {
+    gap: 22px;
+  }
+
+  .slipFrame {
+    transform: rotate(0.7deg);
+  }
+
+  .slip {
+    padding: 24px 20px 22px;
+  }
+
+  .slipHead {
+    margin-bottom: 12px;
+  }
+
+  .payerName {
+    font-size: 3.8rem;
+  }
+
+  .payerNote {
+    max-width: 76%;
+    font-size: 0.86rem;
+  }
+
+  .slipMeta {
+    margin-top: 12px;
+  }
+}
+
+.payerTag {
+  color: #1d1a15;
+  background-color: #efb43d;
+}
+
+.playerCellRight .payerTag {
+  color: #1d1a15;
+  background-color: #fffaf0;
+}
+
+.slip {
+  --ink: #1d1a15;
+  --ink-2: #2c271f;
+  --ink-soft: #5d5346;
+  --green: #2e5644;
+  --brown: #6e3f22;
+  --red: #b23e27;
+  --red-text: #9e3420;
+  --danger-text: #8d2c1b;
+  --ink-line: rgba(29, 26, 21, 0.22);
+  --ink-line-strong: rgba(29, 26, 21, 0.52);
+}
+
+.slipMeta b,
+.slipAction {
+  color: #9e3420;
+}
+
+.stamp {
+  color: #a33723;
 }

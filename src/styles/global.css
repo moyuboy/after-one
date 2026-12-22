@@ -22,9 +22,7 @@ body {
   min-width: 320px;
   background-color: var(--paper);
   background-image:
-    radial-gradient(circle at 14% 8%, rgba(255, 250, 240, 0.7), transparent 34%),
-    radial-gradient(circle at 88% 28%, rgba(210, 182, 138, 0.36), transparent 36%),
-    linear-gradient(180deg, #f4ead6 0%, #f0e4cc 55%, #eee1c6 100%);
+    linear-gradient(180deg, var(--page-bg-a) 0%, var(--page-bg-b) 55%, var(--page-bg-c) 100%);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 16px;
@@ -32,6 +30,7 @@ body {
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  overflow: hidden;
   overflow-x: clip;
 }
 
@@ -96,7 +95,7 @@ ul {
 }
 
 :focus-visible {
-  outline: 3px solid var(--green);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -154,7 +153,7 @@ section[id] {
 }
 
 .kicker--light {
-  color: rgba(255, 250, 240, 0.7);
+  color: var(--on-dark-muted);
 }
 
 .kicker--light::before {
@@ -224,11 +223,12 @@ section[id] {
 
 .btn--primary {
   background: var(--red);
-  color: var(--paper-3);
+  color: var(--on-accent-light);
+  border-color: var(--dark-bg);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--red-deep);
+  background: #9e3420;
 }
 
 .btn--ghost {
@@ -244,7 +244,7 @@ section[id] {
 .btn--ghost:hover:not(:disabled) {
   box-shadow: none;
   transform: none;
-  color: var(--red);
+  color: var(--red-text);
 }
 
 .btn--ghost:active:not(:disabled) {
@@ -269,12 +269,13 @@ section[id] {
 }
 
 .btn--light {
-  border-color: var(--paper-3);
-  box-shadow: 4px 4px 0 var(--paper-3);
+  border-color: var(--dark-ink);
+  color: var(--dark-ink);
+  box-shadow: 4px 4px 0 var(--dark-ink);
 }
 
 .btn--light:hover:not(:disabled) {
-  box-shadow: 6px 6px 0 var(--paper-3);
+  box-shadow: 6px 6px 0 var(--dark-ink);
 }
 
 .iconBtn {
@@ -295,15 +296,15 @@ section[id] {
 }
 
 .iconBtn:hover {
-  background: var(--ink);
-  color: var(--paper-3);
+  background: var(--dark-bg);
+  color: var(--dark-ink);
   transform: translateY(-1px);
 }
 
 .textLink {
   font-family: var(--font-body);
   font-weight: 700;
-  color: var(--red);
+  color: var(--red-text);
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
@@ -342,7 +343,7 @@ section[id] {
   padding: 3px 7px;
   border: 1.5px solid var(--red);
   border-radius: 1px;
-  color: var(--red);
+  color: var(--red-text);
   font-family: var(--font-display);
   font-size: 0.78rem;
   line-height: 1.05;
@@ -369,7 +370,6 @@ dialog {
 
 dialog::backdrop {
   background: rgba(18, 15, 11, 0.66);
-  backdrop-filter: blur(2px);
   animation: backdropIn 200ms ease both;
 }
 
@@ -432,5 +432,43 @@ dialog::backdrop {
   .iconBtn {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+/* —— 触屏交互与粗指针性能优化 —— */
+button,
+a,
+select,
+summary,
+[role='button'] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(178, 62, 39, 0.14);
+}
+
+button {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 触屏设备避免 :hover 粘住（点过按钮后一直停留在悬停态） */
+@media (hover: none) and (pointer: coarse) {
+  .btn:hover:not(:disabled),
+  .btn:hover {
+    transform: none;
+  }
+
+  .grainLayer {
+    display: none;
+  }
+}
+
+/* 触屏设备不需要大块的混合噪点层；保留纸面底色与渐变即可 */
+@media (pointer: coarse) {
+  .grainLayer {
+    display: none;
+  }
+
+  dialog::backdrop {
+    backdrop-filter: none;
   }
 }

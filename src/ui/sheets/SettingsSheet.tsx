@@ -10,7 +10,7 @@ import type { LedgerStore, LedgerStoreState } from '../../application/ledgerStor
 import { buildInviteUrl } from '../../application/invite';
 import { copyText } from '../../lib/clipboard';
 import { useConfirm } from './ConfirmProvider';
-import { Sheet } from './Sheet';
+import { Sheet, useSheetClose } from './Sheet';
 import { IconCheck, IconClose, IconCopy, IconRefresh, IconTrash } from '../components/Icons';
 import styles from './Sheets.module.css';
 
@@ -25,9 +25,20 @@ interface SettingsSheetProps {
 type BusyAction = 'rotate' | 'newRound' | 'signOut' | null;
 type CopyStatus = 'idle' | 'copied' | 'failed';
 
-export function SettingsSheet({ store, vm, state, onClose, onNotify }: SettingsSheetProps) {
+const SETTINGS_TITLE_ID = 'settings-sheet-title';
+
+export function SettingsSheet(props: SettingsSheetProps) {
+  return (
+    <Sheet onClose={props.onClose} labelledBy={SETTINGS_TITLE_ID} size="wide">
+      <SettingsContent {...props} />
+    </Sheet>
+  );
+}
+
+function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetProps) {
   const confirm = useConfirm();
-  const titleId = 'settings-sheet-title';
+  const closeSheet = useSheetClose(onClose);
+  const titleId = SETTINGS_TITLE_ID;
   const inputRef = useRef<HTMLInputElement>(null);
   const resetTimer = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -144,14 +155,14 @@ export function SettingsSheet({ store, vm, state, onClose, onNotify }: SettingsS
   }
 
   return (
-    <Sheet onClose={onClose} labelledBy={titleId} size="wide">
+    <>
       <div className={styles.sheetHeader}>
         <div>
           <p className={`kicker ${styles.kicker}`}>LEDGER DESK / 账本管理</p>
           <h2 id={titleId} className={styles.sheetTitle}>2 号桌的抽屉</h2>
           <p className={styles.sheetSub}>账本和截图都在云端，只给摸鱼和 Owen 的邀请函看。</p>
         </div>
-        <button type="button" className="iconBtn" aria-label="关闭账本管理" onClick={onClose}>
+        <button type="button" className="iconBtn" aria-label="关闭账本管理" onClick={closeSheet}>
           <IconClose size={20} />
         </button>
       </div>
@@ -307,6 +318,6 @@ export function SettingsSheet({ store, vm, state, onClose, onNotify }: SettingsS
       <p className={styles.settingsFoot}>
         当前是 {PLAYER_META[state.playerId ?? 'moyu'].name} 的座位 · 所有时间按北京时间（UTC+8）记 · 规则版本 v1
       </p>
-    </Sheet>
+    </>
   );
 }

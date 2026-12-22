@@ -3,11 +3,13 @@ import {
   useCallback,
   useContext,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { Sheet } from './Sheet';
+import { useSheetInlineConfirm } from './SheetContext';
 import styles from './Sheets.module.css';
 
 export interface ConfirmOptions {
@@ -19,7 +21,7 @@ export interface ConfirmOptions {
   tone?: 'default' | 'danger';
 }
 
-type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
+export type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
 
 const ConfirmContext = createContext<ConfirmFn | null>(null);
 
@@ -76,8 +78,15 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * 若当前组件本身渲染在 <Sheet> 的 React 子树内（即正文子组件在 <Sheet>...</Sheet> 内），
+ * 优先使用 Sheet 提供的内联确认层，不再叠第二个 <dialog>；否则使用全局确认 Sheet。
+ */
 export function useConfirm(): ConfirmFn {
-  const value = useContext(ConfirmContext);
-  if (!value) throw new Error('useConfirm 必须在 ConfirmProvider 内使用');
-  return value;
+  const inline = useSheetInlineConfirm();
+  const globalConfirm = useContext(ConfirmContext);
+  return useMemo(() => {
+    if (inline) return inline;
+    return globalConfirm ?? (() => Promise.resolve(false));
+  }, [inline, globalConfirm]);
 }

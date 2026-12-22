@@ -13,10 +13,10 @@
   width: 42px;
   height: 42px;
   padding-top: 3px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--dark-bg);
   background: var(--red);
-  color: var(--paper-3);
-  box-shadow: 2px 2px 0 var(--ink);
+  color: var(--on-accent-light);
+  box-shadow: 2px 2px 0 var(--dark-bg);
   font-family: var(--font-display);
   font-size: 1.9rem;
   transform: rotate(-4deg);
@@ -55,12 +55,12 @@
 }
 
 .light {
-  color: var(--paper-3);
+  color: var(--on-accent-light);
 }
 
 .light .seal {
-  border-color: var(--paper-3);
-  box-shadow: 2px 2px 0 var(--paper-3);
+  border-color: var(--dark-ink);
+  box-shadow: 2px 2px 0 var(--dark-ink);
 }
 
 .light .sub {

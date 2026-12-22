@@ -186,6 +186,13 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
       return stateRequest(token, '/api/delete', { method: 'POST', timeoutMs: 25_000, body: input });
     },
 
+    updateEvidenceTime(
+      token: string,
+      input: { playerId: PlayerId; nightDate: string; clock: string; baseRev: number },
+    ): Promise<Result<RemoteSnapshot>> {
+      return stateRequest(token, '/api/update-time', { method: 'POST', timeoutMs: 20_000, body: input });
+    },
+
     startNewRound(token: string, baseRev: number): Promise<Result<RemoteSnapshot>> {
       return stateRequest(token, '/api/round/new', { method: 'POST', timeoutMs: 25_000, body: { baseRev } });
     },

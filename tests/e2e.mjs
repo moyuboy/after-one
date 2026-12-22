@@ -358,8 +358,8 @@ async function uploadEvidenceFile(page, filePath) {
   const dialog = page.locator('dialog[open]');
   await page.locator('#evidence-file').setInputFiles(filePath);
   await waitUntil(
-    async () => (await dialog.innerText()).includes('截图已就绪'),
-    '截图处理完成并显示就绪',
+    async () => (await dialog.innerText()).includes('换一张'),
+    '截图处理完成并显示换一张入口',
     12_000,
   );
 }
@@ -446,7 +446,7 @@ async function main() {
       assert.equal(pageA.url().includes('#k='), false, 'URL 中的邀请 token 应立即被抹掉');
       await shot(pageA, '02-seat-gate-mobile.png');
       await pageA.locator('[data-testid="seat-moyu"]').click();
-      await pageA.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible' });
+      await pageA.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
       await waitScore(pageA, 'moyu', '0');
       await waitScore(pageA, 'owen', '0');
       await waitPayer(pageA, '还没开张');
@@ -465,10 +465,12 @@ async function main() {
       await pageA.locator('[data-testid="evidence-submit"]').click();
       await waitText(dialog, '先填一个入睡时间', '空时间错误提示');
 
-      const nowButton = dialog.getByRole('button', { name: /用此刻/ });
-      await nowButton.click();
+      // 11:00 白天补昨夜不提供「用此刻」，防止填出“上午 11:00 睡觉”；改用快捷时间胶囊填入时间。
+      assert.equal(await dialog.getByRole('button', { name: /用此刻|此刻 \d{2}:\d{2}/ }).count(), 0, '白天补昨夜不应提供「用此刻」');
       const timeInput = dialog.locator('input[type="time"]');
-      assert.match(await timeInput.inputValue(), /^\d{2}:\d{2}$/, '“用此刻”应填入 HH:mm');
+      await dialog.getByRole('button', { name: '00:30', exact: true }).click();
+      assert.match(await timeInput.inputValue(), /^\d{2}:\d{2}$/, '快捷时间胶囊应填入 HH:mm');
+      assert.equal(await timeInput.inputValue(), '00:30');
 
       await timeInput.fill('12:00');
       await uploadEvidenceFile(pageA, images[0]);
@@ -522,8 +524,8 @@ async function main() {
         return receipt.includes('00:48') && receipt.includes('准点');
       }, '摸鱼手机自动同步 Owen 的 00:48');
       await waitUntil(
-        async () => (await pageA.locator('[data-testid="hero-evidence-cta"]').innerText()).includes('改我的凭证'),
-        '摸鱼首页按钮变为改我的凭证',
+        async () => (await pageA.locator('[data-testid="dock-evidence-cta"]').innerText()).includes('改凭证'),
+        '摸鱼底栏按钮变为改凭证',
       );
       await settleUi(pageA);
       await scrollSection(pageA, '#top');
@@ -582,7 +584,7 @@ async function main() {
       const ownImage = detail.locator('[data-testid="detail-card-moyu"] img');
       await ownImage.waitFor({ state: 'visible', timeout: 10_000 });
       await waitUntil(async () => (await ownImage.evaluate((image) => image.complete && image.naturalWidth > 0)), '凭证原图加载完成');
-      await waitText(detail.locator('[data-testid="detail-card-owen"]'), '还没交凭证');
+      await waitText(detail.locator('[data-testid="detail-card-owen"]'), '还没交');
       await pageA.waitForTimeout(250);
       await shot(pageA, '10-night-detail-mobile.png');
 
@@ -593,14 +595,28 @@ async function main() {
       assert.equal(await pageA.locator('#evidence-night').inputValue(), '2026-12-20');
       assert.equal(await pageA.locator('#evidence-night').isDisabled(), true, '从夜账点开的编辑应锁住这一夜');
       assert.equal(await editDialog.locator('input[type="time"]').inputValue(), '01:00');
+      // 先验证「只改时间」：保留原图 ID 与原提交时间（仍是迟交，不刷新 submittedAt），但 01:01 记过点 +1。
       await editDialog.locator('input[type="time"]').fill('01:01');
-      await uploadEvidenceFile(pageA, images[4]);
       await editDialog.locator('[data-testid="evidence-submit"]').click();
       await editDialog.waitFor({ state: 'hidden', timeout: 15_000 });
-      await waitToast(pageA, '已重交');
+      await waitToast(pageA, '已改时间');
       await waitScore(pageA, 'moyu', '2');
       await waitScore(pageA, 'owen', '2');
       await waitPayer(pageA, '摸鱼');
+
+      // 再验证「换图重交」：选一张新图替换，按钮恢复为「换图重交这张凭证」
+      await pageA.locator('[data-testid="night-ticket-2026-12-20"]').click();
+      await detail.waitFor({ state: 'visible' });
+      await detail.getByRole('button', { name: '重交 / 改时间' }).click();
+      const reEdit = pageA.locator('dialog[open]').filter({ has: pageA.locator('#evidence-file') });
+      await reEdit.locator('[data-testid="evidence-submit"]').waitFor({ state: 'visible' });
+      await uploadEvidenceFile(pageA, images[4]);
+      await waitText(reEdit.locator('[data-testid="evidence-submit"]'), '换图重交这张凭证');
+      await reEdit.locator('[data-testid="evidence-submit"]').click();
+      await reEdit.waitFor({ state: 'hidden', timeout: 15_000 });
+      await waitToast(pageA, '已重交');
+      await waitScore(pageA, 'moyu', '2');
+      await waitScore(pageA, 'owen', '2');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '平局');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '老规矩本人');
       // 等 Owen 的桌面轮询也拿到改到 01:01 的最新战况，再拍桌面截图。
@@ -642,8 +658,9 @@ async function main() {
       const editDialog = pageB.locator('dialog[open]').filter({ has: pageB.locator('#evidence-file') });
       await editDialog.locator('[data-testid="evidence-submit"]').waitFor({ state: 'visible' });
       await editDialog.getByRole('button', { name: /撤回这张凭证/ }).click();
-      const confirmBox = pageB.locator('dialog[open]').filter({ hasText: '撤回这张凭证？' });
+      const confirmBox = pageB.getByRole('alertdialog').filter({ hasText: '撤回这张凭证？' });
       await confirmBox.waitFor({ state: 'visible' });
+      assert.equal(await pageB.locator('dialog[open]').count(), 1, '抽屉内确认使用内联确认层，不叠第二个 dialog');
       await confirmBox.getByRole('button', { name: '确认撤回', exact: true }).click();
       await editDialog.waitFor({ state: 'hidden', timeout: 10_000 });
       await waitToast(pageB, '已撤回 Owen 在 12.19 这一夜的凭证');
@@ -674,7 +691,7 @@ async function main() {
       await waitText(settings, '当前是 Owen 的座位');
 
       await settings.getByRole('button', { name: '开新一局', exact: true }).click();
-      const confirm = pageB.locator('dialog[open]').filter({ hasText: '开启第 02 局？' });
+      const confirm = pageB.getByRole('alertdialog').filter({ hasText: '开启第 02 局？' });
       await confirm.waitFor({ state: 'visible' });
       await confirm.getByRole('button', { name: '封账，开新局', exact: true }).click();
       await settings.waitFor({ state: 'hidden', timeout: 10_000 });
@@ -714,7 +731,7 @@ async function main() {
       const settings = pageB.locator('dialog[open]').filter({ hasText: '2 号桌的抽屉' });
       await settings.waitFor({ state: 'visible' });
       await settings.getByRole('button', { name: '换新邀请函', exact: true }).click();
-      const confirm = pageB.locator('dialog[open]').filter({ hasText: '让旧邀请链接立即失效？' });
+      const confirm = pageB.getByRole('alertdialog').filter({ hasText: '让旧邀请链接立即失效？' });
       await confirm.waitFor({ state: 'visible' });
       await confirm.getByRole('button', { name: '换新并让旧链接失效', exact: true }).click();
       const linkInput = settings.locator('input[aria-label="新的邀请函链接"]');
@@ -731,7 +748,7 @@ async function main() {
       await waitText(pageA.locator('#invite-error, [role="alert"]').first(), '邀请函失效');
       await pageA.locator('#invite-input').fill(newInviteUrl);
       await pageA.getByRole('button', { name: /凭邀请函入座/ }).click();
-      await pageA.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible', timeout: 10_000 });
+      await pageA.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 10_000 });
       // 身份是这台设备自己的座位，换邀请函不会丢；再确认页面上仍是摸鱼。
       await waitScore(pageA, 'moyu', '0');
       await waitPayer(pageA, '还没开张');
@@ -752,8 +769,8 @@ async function main() {
       const offlineBar = pageA.locator('[data-testid="offline-bar"]');
       await offlineBar.waitFor({ state: 'visible', timeout: 10_000 });
       await waitText(offlineBar, '离线中');
-      assert.equal(await pageA.locator('[data-testid="hero-evidence-cta"]').isVisible(), true, '离线时仍能看缓存');
-      assert.equal(await pageA.locator('[data-testid="hero-evidence-cta"]').isDisabled(), true, '离线时首页交凭证按钮应禁用');
+      assert.equal(await pageA.locator('[data-testid="hero-verdict"]').isVisible(), true, '离线时仍能看缓存小票');
+      assert.equal(await pageA.locator('button', { hasText: '离线中 · 先看账本' }).count(), 1, '离线时首页凭证按钮标记为离线');
       assert.equal(await pageA.locator('[data-testid="dock-evidence-cta"]').isDisabled(), true, '离线时手机底栏交凭证按钮应禁用');
       await pageA.waitForTimeout(200);
       await shot(pageA, '19-mobile-offline-cache.png');
@@ -784,7 +801,7 @@ async function main() {
       await pageC.goto('about:blank');
       await pageC.goto(newInviteUrl, { waitUntil: 'domcontentloaded' });
       await pageC.locator('[data-testid="seat-owen"]').click();
-      await pageC.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible' });
+      await pageC.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
       await assertNoHorizontalOverflow(pageC, '320 首页');
       await scrollSection(pageC, '#top');
       await shot(pageC, '21-narrow-320-hero.png');
@@ -795,7 +812,11 @@ async function main() {
       const sheetOverflow = await sheetPanel.evaluate((el) => el.scrollWidth - el.clientWidth);
       assert.ok(sheetOverflow <= 1, `320 交凭证抽屉出现横向溢出：${sheetOverflow}px`);
       await shot(pageC, '22-narrow-320-evidence.png');
-      await pageC.locator('dialog[open]').getByRole('button', { name: '先不交' }).click();
+      // 底部吸底提交按钮在 320×720 抽屉未滚动时就在视口内
+      const submit320 = pageC.locator('[data-testid="evidence-submit"]');
+      const submitBox = await submit320.boundingBox();
+      assert.ok(submitBox && submitBox.y + submitBox.height <= 720, '320×720 抽屉主按钮未滚动即在视口内');
+      await pageC.locator('dialog[open]').getByRole('button', { name: '关闭交凭证弹层' }).click();
       await pageC.locator('dialog[open]').waitFor({ state: 'hidden' });
 
       await pageC.locator('[data-testid="open-settings"]').click();

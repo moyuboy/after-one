@@ -4,12 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f1e6cf" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
       content="一点以后 · 摸鱼和 Owen 的 2 号桌夜账。上传屏幕使用时间截图，确认前一晚入睡时间；过了凌晨一点就算加餐，次数多的人请吃饭。"
     />
     <meta name="robots" content="noindex, nofollow" />
+    <script>
+      /* 首帧前读取“关灯/开灯”偏好，避免深夜打开时先闪一屏亮米色 */
+      (function () {
+        try {
+          var saved = localStorage.getItem('after-one.theme.v1');
+          var dark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#141311' : '#f1e6cf');
+        } catch (e) {}
+      })();
+    </script>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='7' fill='%23b23e27'/%3E%3Ctext x='31' y='45' text-anchor='middle' font-family='Georgia,serif' font-weight='900' font-size='38' fill='%23fff6df'%3E01%3C/text%3E%3C/svg%3E"

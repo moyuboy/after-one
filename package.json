@@ -6,13 +6,16 @@
   "description": "一点以后 · 摸鱼和 Owen 的双人夜账",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
+    "check:css": "node tests/check-css-modules.mjs",
+    "build": "npm run check:css && tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:api": "node --test server/tests/api.test.cjs",
     "test:all": "npm run test && npm run test:api && npm run test:e2e",
-    "test:e2e": "node tests/e2e.mjs"
+    "test:e2e": "node tests/e2e.mjs",
+    "test:mobile": "node tests/mobile-e2e.mjs",
+    "test:contrast": "node tests/contrast-audit.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
