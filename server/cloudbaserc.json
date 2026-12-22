@@ -1,0 +1,15 @@
+{
+  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
+  "envId": "cloud1-d1g9c82fbbbbd6406",
+  "functionRoot": "./",
+  "functions": [
+    {
+      "name": "afterone-api",
+      "runtime": "Nodejs20.19",
+      "timeout": 30,
+      "memorySize": 256,
+      "handler": "index.main",
+      "description": "After One two-person sleep ledger API"
+    }
+  ]
+}

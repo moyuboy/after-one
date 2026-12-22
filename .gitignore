@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.venv/
+*.local
+.DS_Store
+tests/screenshots/
+tests/downloads/
+tests/.artifacts/
+
+.private/
+.font-sources/

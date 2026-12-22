@@ -1,0 +1,32 @@
+{
+  "name": "after-one",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "一点以后 · 摸鱼和 Owen 的双人夜账",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:api": "node --test server/tests/api.test.cjs",
+    "test:all": "npm run test && npm run test:api && npm run test:e2e",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.1.1",
+    "playwright-core": "^1.66.1",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^4.1.12"
+  }
+}

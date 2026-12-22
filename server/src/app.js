@@ -1,0 +1,415 @@
+'use strict';
+
+const crypto = require('crypto');
+const { CONFIG } = require('./config');
+const {
+  corsHeaders, json, httpError, sha256, sha256Buffer, tokenMatches, getHeader, isPlausibleToken,
+  getBearerToken, isPlainObject, parseJsonBody, getQueryString, randomId,
+} = require('./http');
+const {
+  PLAYERS, isValidDateString, isValidClockString, nightOfLocalDateTime, resolveSleptAt,
+  formatLedgerDateTime, currentNightDate,
+} = require('./ledger');
+const { createStore } = require('./store');
+const { detectImage } = require('./images');
+
+const EVIDENCE_ID_RE = /^ev_[a-f0-9]{16}$/;
+const IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+/**
+ * HTTP 路由层：只处理 HTTP 语义、鉴权边界和参数白名单；数据写入全部收口在 store。
+ * 状态码约定：400 参数、401 邀请函无效、404 不存在、409 版本冲突、413 截图过大、503 未初始化。
+ */
+function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
+  const store = createStore({ db: cloud.database(), cloud, config });
+
+  function requireAuth(event, doc) {
+    const token = getBearerToken(event);
+    if (!isPlausibleToken(token) || !tokenMatches(token, doc.tokenHash)) {
+      throw httpError(401, 'UNAUTHORIZED', '邀请函无效或已更换，请向对方要一张新的链接。');
+    }
+  }
+
+  function parseBaseRev(value) {
+    if (!Number.isInteger(value) || value < 1) throw httpError(400, 'VALIDATION', '账本版本号无效');
+    return value;
+  }
+
+  function requestBodyBytes(event) {
+    const raw = event && event.body;
+    if (raw === undefined || raw === null) return Buffer.alloc(0);
+    if (Buffer.isBuffer(raw)) return raw;
+    if (typeof raw !== 'string') return Buffer.alloc(0);
+    // CloudBase 网关会把二进制请求体整体 base64 后交给函数；直接调用时可能是原始二进制字符串。
+    return event.isBase64Encoded ? Buffer.from(raw, 'base64') : Buffer.from(raw, 'binary');
+  }
+
+  function parseSize(value) {
+    if (typeof value !== 'string' || !/^\d{1,5}$/.test(value)) return null;
+    const number = Number(value);
+    return Number.isInteger(number) && number >= config.minEvidenceEdge && number <= config.maxEvidenceEdge ? number : null;
+  }
+
+  /**
+   * 凭证截图以 image/jpeg 等二进制请求体上传，元数据放 query。
+   * 原因：CloudBase 网关限制文本请求体 100KB、非文本请求体 6MB；base64 JSON 会让正常截图被网关拦下。
+   */
+  function validateImageRequest(event, query) {
+    const contentType = String(getHeader(event.headers, 'content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!IMAGE_CONTENT_TYPES.includes(contentType)) {
+      throw httpError(400, 'VALIDATION', '凭证图片必须是 JPG / PNG / WebP 二进制文件，不接受文本或 JSON 包装');
+    }
+    const bytes = requestBodyBytes(event);
+    if (bytes.length === 0) {
+      throw httpError(400, 'VALIDATION', '还没有选择屏幕使用时间截图');
+    }
+    if (bytes.length < 24) {
+      throw httpError(400, 'VALIDATION', '这个文件不是完整的 JPG / PNG / WebP 图片，请重新选择');
+    }
+    if (bytes.length > config.maxImageBytes) {
+      throw httpError(413, 'TOO_LARGE', '截图太大了，请换一张小一点的截图');
+    }
+    const kind = detectImage(bytes);
+    if (!kind) {
+      throw httpError(400, 'VALIDATION', '这个文件不是完整的 JPG / PNG / WebP 图片，请重新选择');
+    }
+    if (kind.mime !== contentType) {
+      throw httpError(400, 'VALIDATION', '图片声明的格式与文件内容不一致，请重新选择图片');
+    }
+    const width = parseSize(getQueryString(query.width));
+    const height = parseSize(getQueryString(query.height));
+    if (width === null || height === null) {
+      throw httpError(400, 'VALIDATION', '截图尺寸信息无效，请重新选择图片');
+    }
+    return { bytes, kind, width, height };
+  }
+
+  function validateSlot(body) {
+    const playerId = body.playerId;
+    if (!PLAYERS.includes(playerId)) throw httpError(400, 'VALIDATION', '还没认领座位（摸鱼或 Owen）');
+    const nightDate = body.nightDate;
+    if (!isValidDateString(nightDate)) throw httpError(400, 'VALIDATION', '这一夜的日期无效');
+    const nowDate = now();
+    if (nightDate > currentNightDate(nowDate)) {
+      throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
+    }
+    return { playerId, nightDate };
+  }
+
+  async function route(event, origin, head) {
+    const method = String(event.httpMethod || event.method || 'GET').toUpperCase();
+    const rawPath = String(event.path || event.rawPath || '/').split('?')[0];
+    const res = (status, payload, headers) =>
+      json(status, payload, { origin, config, head, headers });
+
+    if (method === 'OPTIONS') {
+      return { statusCode: 204, headers: corsHeaders(origin, config), body: '' };
+    }
+
+    if (method === 'GET' && (rawPath === '/health' || rawPath === `${config.apiPrefix}/health`)) {
+      return res(200, { ok: true, service: 'after-one', time: now().toISOString() });
+    }
+
+    let path = rawPath;
+    if (path.startsWith(config.apiPrefix)) path = path.slice(config.apiPrefix.length) || '/';
+    if (path === '' || path === '/') path = '/health';
+    if (path === '/health' || path === '/api/health') {
+      return method === 'GET'
+        ? res(200, { ok: true, service: 'after-one' })
+        : res(405, { ok: false, error: '方法不支持' }, { Allow: 'GET, OPTIONS' });
+    }
+    if (!path.startsWith('/api/')) path = path.startsWith('/') ? `/api${path}` : `/api/${path}`;
+
+    const token = getBearerToken(event);
+    if (!isPlausibleToken(token)) {
+      return res(401, { ok: false, code: 'UNAUTHORIZED', error: '需要有效的 2 号桌邀请函' });
+    }
+    let doc = await store.loadDoc();
+    if (!doc) {
+      return res(503, { ok: false, code: 'SERVER', error: '账本还没初始化，请先运行初始化脚本' });
+    }
+    requireAuth(event, doc);
+    if (Array.isArray(doc.pendingDeletes) && doc.pendingDeletes.length) {
+      try {
+        doc = await store.flushPendingDeletes(doc);
+      } catch (err) {
+        console.warn('AFTERONE_FLUSH_DELETES_FAILED', err && err.message);
+      }
+    }
+
+    if (method === 'GET' && path === '/api/state') {
+      return res(200, { ok: true, ...store.publicState(doc) });
+    }
+
+    if (method === 'GET' && path === '/api/evidence-url') {
+      const query = event.queryStringParameters || {};
+      const evidenceId = getQueryString(query.evidenceId);
+      if (!evidenceId || !EVIDENCE_ID_RE.test(evidenceId)) {
+        return res(400, { ok: false, code: 'VALIDATION', error: '凭证编号格式无效' });
+      }
+      const record = doc.data.records.find((item) => item.evidence && item.evidence.id === evidenceId);
+      if (!record) return res(404, { ok: false, code: 'NOT_FOUND', error: '这张凭证不存在，可能已经被重交或撤回' });
+      const fileId = (doc.evidenceFiles || {})[evidenceId];
+      if (!fileId) return res(404, { ok: false, code: 'NOT_FOUND', error: '凭证图片暂时找不到，请稍后再试' });
+      let signed;
+      try {
+        signed = await cloud.getTempFileURL({ fileList: [fileId], maxAge: 600 });
+      } catch (_) {
+        try { signed = await cloud.getTempFileURL({ fileList: [fileId] }); } catch (_) { signed = null; }
+      }
+      const item = signed && signed.fileList && signed.fileList[0];
+      if (!item || !item.tempFileURL || (item.code && item.code !== 'SUCCESS')) {
+        return res(502, { ok: false, code: 'SERVER', error: '凭证图片地址暂时生成失败，请稍后再试' });
+      }
+      return res(200, { ok: true, url: item.tempFileURL, expiresIn: 600 });
+    }
+
+    if (method !== 'POST') {
+      return res(405, { ok: false, error: '方法不支持' }, { Allow: 'GET, POST, OPTIONS' });
+    }
+
+    const knownRoutes = new Set(['/api/evidence', '/api/delete', '/api/round/new', '/api/rotate']);
+    if (!knownRoutes.has(path)) return res(404, { ok: false, error: '接口不存在' });
+
+    // 凭证是二进制请求体（见 validateImageRequest），不经过 JSON 解析，也不受 100KB 文本限制。
+    if (path === '/api/evidence') {
+      const query = event.queryStringParameters || {};
+      const payload = {
+        playerId: getQueryString(query.playerId),
+        nightDate: getQueryString(query.nightDate),
+        clock: getQueryString(query.clock),
+        roundId: getQueryString(query.roundId),
+      };
+      return handleEvidence(event, payload, query, res);
+    }
+
+    let body;
+    try {
+      body = parseJsonBody(event, config.maxJsonChars);
+    } catch (err) {
+      return res(err.status || 400, { ok: false, code: err.code || 'VALIDATION', error: err.message });
+    }
+
+    if (path === '/api/delete') return handleDelete(body, res, doc);
+    if (path === '/api/round/new') return handleNewRound(body, res);
+    if (path === '/api/rotate') return handleRotate(body, res);
+    return res(404, { ok: false, error: '接口不存在' });
+
+    async function handleEvidence(requestEvent, payload, query, respond) {
+      if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
+      const { playerId, nightDate } = validateSlot(payload);
+      const clock = payload.clock;
+      if (!isValidClockString(clock)) throw httpError(400, 'VALIDATION', '还没填对入睡时间，请选一个有效时间');
+      const roundId = typeof payload.roundId === 'string' ? payload.roundId : '';
+      if (!roundId || roundId.length > 80) throw httpError(400, 'ROUND', '缺少要记账的那一局，请刷新后再试');
+      const image = validateImageRequest(requestEvent, query);
+
+      const nowDate = now();
+      const sleptAt = resolveSleptAt(nightDate, clock);
+      if (nightOfLocalDateTime(sleptAt) !== nightDate) {
+        throw httpError(400, 'VALIDATION', '入睡时间不属于这一夜，请检查日期');
+      }
+      if (sleptAt > formatLedgerDateTime(nowDate)) {
+        throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
+      }
+
+      const evidenceId = randomId('ev');
+      const newRecordId = randomId('rec');
+      const cloudPath = `afterone/evidence/${evidenceId}.${image.kind.ext}`;
+      let uploaded;
+      try {
+        uploaded = await cloud.uploadFile({ cloudPath, fileContent: image.bytes });
+      } catch (err) {
+        console.error('AFTERONE_UPLOAD_ERROR', err && err.message);
+        throw httpError(502, 'SERVER', '截图上传失败，请检查网络后再试一次。');
+      }
+      if (!uploaded || !uploaded.fileID) {
+        throw httpError(502, 'SERVER', '截图上传失败，请检查网络后再试一次。');
+      }
+      const fileId = uploaded.fileID;
+      const submittedAt = nowDate.toISOString();
+      const sha = sha256Buffer(image.bytes);
+
+      let updated;
+      try {
+        updated = await store.mutate({
+          maxAttempts: 4,
+          transform: (current) => {
+            const data = current.data;
+            const round = data.rounds.find((item) => item.id === roundId);
+            if (!round) throw httpError(400, 'ROUND', '找不到要记账的那一局，请刷新后再试');
+            if (round.id !== data.activeRoundId) {
+              throw httpError(409, 'ROUND', '这一局刚刚封账了，刷新后把凭证交到新一局吧。');
+            }
+            const currentNow = now();
+            if (nightDate > currentNightDate(currentNow)) {
+              throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
+            }
+            if (round.startNight !== null && nightDate < round.startNight) {
+              throw httpError(400, 'ROUND', '这一夜早于本局开始的夜晚，应该记在上一局里。');
+            }
+            if (sleptAt > formatLedgerDateTime(currentNow)) {
+              throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
+            }
+            const existing = data.records.find(
+              (item) => item.roundId === roundId && item.playerId === playerId && item.nightDate === nightDate,
+            );
+            if (!existing && data.records.length >= config.maxRecords) {
+              throw httpError(400, 'VALIDATION', '账本的记录数已达上限，请开新一局');
+            }
+            const evidence = {
+              id: evidenceId,
+              sha256: sha,
+              mime: image.kind.mime,
+              bytes: image.bytes.length,
+              width: image.width,
+              height: image.height,
+              submittedAt,
+            };
+            const record = existing
+              ? { ...existing, sleptAt, updatedAt: submittedAt, evidence }
+              : {
+                  id: newRecordId, roundId, playerId, nightDate, sleptAt,
+                  createdAt: submittedAt, updatedAt: submittedAt, evidence,
+                };
+            const records = data.records.filter(
+              (item) => !(item.roundId === roundId && item.playerId === playerId && item.nightDate === nightDate),
+            );
+            records.push(record);
+            const evidenceFiles = { ...(current.evidenceFiles || {}), [evidenceId]: fileId };
+            const pendingDeletes = [...(current.pendingDeletes || [])];
+            if (existing) {
+              delete evidenceFiles[existing.evidence.id];
+              const oldFileId = (current.evidenceFiles || {})[existing.evidence.id];
+              if (oldFileId) {
+                pendingDeletes.push({ evidenceId: existing.evidence.id, fileId: oldFileId, queuedAt: submittedAt });
+              }
+            }
+            return {
+              data: { ...data, records },
+              evidenceFiles,
+              pendingDeletes,
+            };
+          },
+        });
+      } catch (err) {
+        const removed = await store.safeDeleteCloudFile(fileId);
+        if (!removed) console.error('AFTERONE_ORPHAN_EVIDENCE', evidenceId, fileId);
+        throw err;
+      }
+
+      let latest = updated;
+      try { latest = await store.flushPendingDeletes(updated); } catch (_) { latest = updated; }
+      return respond(200, { ok: true, ...store.publicState(latest) });
+    }
+
+    async function handleDelete(payload, respond, currentDoc) {
+      const { playerId, nightDate } = validateSlot(payload);
+      const baseRev = parseBaseRev(payload.baseRev);
+      if (currentDoc.rev !== baseRev) {
+        throw httpError(409, 'CONFLICT', '账本刚被对方更新过，请刷新后再撤回。');
+      }
+      let removedFile = null;
+      const updated = await store.mutate({
+        baseRev,
+        transform: (current) => {
+          const activeId = current.data.activeRoundId;
+          const target = current.data.records.find(
+            (item) => item.roundId === activeId && item.playerId === playerId && item.nightDate === nightDate,
+          );
+          if (!target) throw httpError(404, 'NOT_FOUND', '这一晚本来就没有这位的凭证，可能已经被撤回');
+          const evidenceFiles = { ...(current.evidenceFiles || {}) };
+          const fileId = evidenceFiles[target.evidence.id];
+          delete evidenceFiles[target.evidence.id];
+          removedFile = fileId || null;
+          const pendingDeletes = [...(current.pendingDeletes || [])];
+          if (fileId) pendingDeletes.push({ evidenceId: target.evidence.id, fileId, queuedAt: now().toISOString() });
+          return {
+            data: {
+              ...current.data,
+              records: current.data.records.filter((item) => item.id !== target.id),
+            },
+            evidenceFiles,
+            pendingDeletes,
+          };
+        },
+      });
+      let latest = updated;
+      try { latest = await store.flushPendingDeletes(updated); } catch (_) { latest = updated; }
+      return respond(200, { ok: true, ...store.publicState(latest) });
+    }
+
+    async function handleNewRound(payload, respond) {
+      const baseRev = parseBaseRev(payload.baseRev);
+      const updated = await store.mutate({
+        baseRev,
+        transform: (current) => {
+          const data = current.data;
+          const active = data.rounds.find((round) => round.id === data.activeRoundId);
+          if (!active) throw httpError(500, 'SERVER', '当前局不存在，请稍后再试');
+          if (!data.records.some((record) => record.roundId === active.id)) {
+            throw httpError(400, 'ROUND', '这一局还没开单，不用重开。先记一晚吧。');
+          }
+          const nextNumber = Math.max(...data.rounds.map((round) => round.number)) + 1;
+          if (nextNumber > config.maxRounds) throw httpError(400, 'ROUND', '局数已达上限，开不了更多新局了');
+          const stamp = now().toISOString();
+          const nextRound = {
+            id: randomId('round'),
+            number: nextNumber,
+            createdAt: stamp,
+            closedAt: null,
+            startNight: currentNightDate(now()),
+          };
+          return {
+            data: {
+              ...data,
+              activeRoundId: nextRound.id,
+              rounds: [
+                ...data.rounds.map((round) => round.id === active.id ? { ...round, closedAt: stamp } : round),
+                nextRound,
+              ],
+            },
+            evidenceFiles: current.evidenceFiles || {},
+            pendingDeletes: current.pendingDeletes || [],
+          };
+        },
+      });
+      return respond(200, { ok: true, ...store.publicState(updated) });
+    }
+
+    async function handleRotate(payload, respond) {
+      const baseRev = parseBaseRev(payload.baseRev);
+      const newToken = crypto.randomBytes(32).toString('base64url');
+      const newHash = sha256(newToken);
+      const updated = await store.mutate({
+        baseRev,
+        allowTokenChange: true,
+        transform: (current) => ({
+          data: current.data,
+          evidenceFiles: current.evidenceFiles || {},
+          pendingDeletes: current.pendingDeletes || [],
+          tokenHash: newHash,
+        }),
+      });
+      return respond(200, { ok: true, token: newToken, ...store.publicState(updated) });
+    }
+  }
+
+  return async function handler(event) {
+    const rawOrigin = getHeader(event && event.headers, 'origin');
+    const head = String(event && event.httpMethod).toUpperCase() === 'HEAD';
+    try {
+      return await route(event || {}, rawOrigin, head);
+    } catch (err) {
+      const status = Number.isInteger(err && err.status) && err.status >= 400 && err.status <= 599 ? err.status : 500;
+      if (status >= 500) console.error('AFTERONE_API_ERROR', err && err.stack ? err.stack : err);
+      const code = (err && err.code) || (status === 500 ? 'SERVER' : 'VALIDATION');
+      const message = status >= 500 && code === 'SERVER'
+        ? '账本服务暂时开小差，请稍后再试。'
+        : (err && err.message) || '请求失败';
+      return json(status, { ok: false, code, error: message }, { origin: rawOrigin, config, head });
+    }
+  };
+}
+
+module.exports = { createHandler };

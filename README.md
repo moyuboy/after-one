@@ -1,1 +1,245 @@
-# after-one
+# 一点以后 · 2 号桌夜账
+
+> 一点以后，算加餐。
+
+给摸鱼和 Owen 两个人的晚睡对赌小网页：第二天白天各自交一张 iPhone「屏幕使用时间」截图，再确认昨晚实际几点睡；过了凌晨 01:00 的次数多，谁请对方吃饭。平局算摸鱼的。
+
+- **线上地址**：<https://moyuboy.github.io/after-one/>
+- **邀请链接**：只私聊发给对方。公开仓库和 README 里都不放 token；当前链接只保存在本机 `.private/share-link.txt`（已 gitignore）。
+- 没有有效邀请函时，公开页面只会显示「入席登记」，看不到任何账本、姓名记录或截图。
+
+![手机首屏](docs/preview-mobile-hero.png)
+
+![桌面对账单：2:2 平局归摸鱼](docs/preview-desktop-bill.png)
+
+## 玩法与规则（第一版）
+
+1. **每个夜晚，各自交凭证**：第二天白天（18:00 前为按时），各交一张「屏幕使用时间」截图，并填本人确认的入睡时间。截图证明手机最后活跃到几点，真正入睡时间由本人签字；凭证不能代交。
+2. **一夜怎么算**：按北京时间（UTC+8），从 D 日 18:00 到 D+1 日 17:59 算 D 这一夜。凌晨和白天的钟表时间自动落到次日，仍归 D 这一夜。
+3. **01:00 线**：01:00 整不算；01:01 起才算「过点」，按分钟记，不四舍五入。
+4. **谁买单**：过点次数更多的一方请客。次数一样（包括已开账的 0:0）按老规矩算摸鱼请。账本完全为空时不讨债，显示「还没开张」；第一张凭证入账后立刻按规则算。
+5. **凭证与补交**：有图才算入账；晚交能补，盖「迟交」章，次数照算。没交凭证的夜先不算，缺一位时对账单会提示「先按已入账的算」。
+6. **重交与撤回**：同一个人同一夜可以重交，旧图与旧时间被替换；撤回只移除本人当前局的这一夜，对方那张不受影响。
+7. **开新一局**：有人认账请客后，可封账开新局。上一局记录与截图留在「全部记录」只读留档；新局从当前这一夜起算，账单回到 0:0。
+
+### 界面一览
+
+| 手机首屏 / 小票 | 交凭证（底部抽屉） |
+| --- | --- |
+| ![手机首屏](docs/preview-mobile-hero.png) | ![交凭证](docs/preview-mobile-evidence.png) |
+
+| 夜账票根架 | 账本管理 |
+| --- | --- |
+| ![夜账](docs/preview-desktop-ledger.png) | ![账本管理](docs/preview-desktop-settings.png) |
+
+风格是 **2 号桌夜宵铺的油墨小票**：米纸、墨黑、印泥红、葱青（摸鱼）与酱棕（Owen），巨幅 01:00 打烊线、锯齿票边、硬投影、“请客 / 老规矩”章、两副碗筷的线稿。亲近感藏在“两位常客、2 号桌、照旧、老规矩”里，不靠爱心、彩虹或直白标签；语气是损友互怼但有温度。
+
+## 这一版做了什么
+
+- **双人共享账本**：一条邀请链接、两台手机共享云端账本；每 4.5 秒静默对账，写入用乐观锁 + 服务端重试，双方同时交凭证不会互相覆盖。
+- **各自手机各自交**：每台设备本地认领“摸鱼 / Owen”座位；各自上传、各自确认时间、各自撤回或重交，页面上不能代改对方凭证。
+- **屏幕使用时间凭证**：浏览器本地压缩（长边 ≤1600px、JPEG 0.84 起步、去 EXIF、铺白底），上传原图放私有云存储；查看时用 10 分钟有效的签名地址，不把截图放进浏览器缓存或公开链接。
+- **响应式演出**：手机是底部抽屉 + 常驻交凭证条；桌面是 12 栏杂志式对账台；手机和桌面都处理了 320px 起的窄屏、安全区与 `prefers-reduced-motion`。
+- **对账单与夜猫鉴定**：大号比分、过点占比条、待结账单与请客章；`还没开张 / 摸鱼请 / Owen 请 / 平局老规矩` 四种状态都有独立文案。
+- **夜账明细**：近 7 夜票根（点任意一张看截图、补交或重交）；全部记录按局筛选；封账局只读。
+- **账本管理**：换座、复制当前邀请函、换新邀请函（旧链接立即失效）、开新一局封账留档、退出本机（只清本机，不动云端）。
+- **离线与失败兜底**：缓存只保存账本元数据，离线可看上次同步内容、交凭证要等联网；失效邀请函自动回到入席登记并说明原因；不把异常当空账。
+- **可访问性**：原生 `<dialog>` 模态与焦点圈定、Esc/点背景关闭、按钮动词化、`aria-pressed`/`aria-label`/`aria-live`、不靠颜色单独传意；支持键盘完成全流程。
+- **趣味细节**：提交后的过点章、手机打开即见的交凭证底栏、可复制的“对账联”胶带、错位油墨边框与纸张颗粒。
+
+## 快速开始
+
+环境：Node.js ≥ 22（本机 v24.16.0）、npm；测试截图依赖本机 Microsoft Edge（可通过 `EDGE_PATH` 指定路径）。
+
+```powershell
+npm install
+npm run dev       # 本地开发 http://127.0.0.1:5173
+npm run build     # 单文件产物 dist/index.html（内联 JS/CSS/子集字体）
+npm run preview   # 预览构建产物
+```
+
+> 本地开发默认连接线上 CloudBase API；想使用真实数据，请打开自己的邀请链接。`dist/index.html` 是单文件产物，直接双击也能看到入席登记（交凭证/账本仍需要联网与有效邀请函）。
+> 当前线上邀请函保存在本机 `.private/share-link.txt`，如需重新发送可在页面「账本管理 → 复制当前邀请函」获取。
+
+### 测试
+
+```powershell
+npm test          # Vitest：领域规则 / 邀请解析 / 同步状态机 / schema，共 97 条
+npm run test:api  # Node test：真实 handler + 内存 CloudBase 替身，共 17 组
+npm run build
+npm run test:e2e  # Playwright + Edge：生产版 dist 走 14 组双设备真实浏览器验收
+```
+
+- `npm run test:api` 直接驱动生产用的 `server/src/app.js` 与 `store.js`，只把 CloudBase 的数据库/存储换成内存替身。
+- `npm run test:e2e` 会起本地静态页（路径 `/after-one/`）和本地替身 API，把浏览器对生产 API 域名的请求用 Playwright 路由转到本地，因此同样经过真实的 CORS、预检、二进制上传与两套 `localStorage` 上下文。截图输出到 `tests/screenshots/`（已忽略）。
+- 线上真机链路另有两个小脚本（会真实读写云端，正常结束会撤回测试记录）：`node scripts/smoke-cloud.cjs`、`node scripts/smoke-ui-live.mjs`。详见下文。
+
+## 目录结构
+
+```text
+.
+├─ index.html                    # 入口 HTML，内联 favicon，无外部资源
+├─ src/
+│  ├─ main.tsx / App.tsx         # 组装根：唯一 store、弹层与 toast、4.5s 轮询
+│  ├─ domain/                    # 纯函数，不碰 React/DOM/网络
+│  │  ├─ model.ts                # 玩家、局、记录、凭证类型；SleepRecord 必带 evidence
+│  │  ├─ night.ts                # 北京时间墙上时间：夜归属、次日、截止、按时判定
+│  │  ├─ rules.ts                # HOUSE_RULE：18:00 开夜、01:00 整不算
+│  │  ├─ tally.ts                # 按局聚合：已入账夜、过点、待交
+│  │  └─ settlement.ts           # 唯一结算函数：多者请客；平局 -> HOUSE_RULE.tiePayer
+│  ├─ application/               # 用例与端口
+│  │  ├─ ports.ts                # LedgerGateway / SessionStorage / SnapshotCache / Result
+│  │  ├─ invite.ts               # 邀请链接/邀请码解析与生成（只收合法 token）
+│  │  ├─ ledgerStore.ts          # 会话+同步状态机：刷新、提交、撤回、开局、轮换、离线
+│  │  └─ selectors.ts            # 派生 ViewModel / 近 7 夜 / 局选项
+│  ├─ infrastructure/            # 可替换的浏览器/网络实现
+│  │  ├─ cloudGateway.ts         # fetch 封装、错误码映射、二进制证据上传、响应 schema 复验
+│  │  ├─ sessionStorage.ts       # localStorage：会话、座位、仅元数据的缓存
+│  │  ├─ schema.ts               # 账本结构校验与规范化（客户端最后一道门）
+│  │  └─ migrations.ts           # 版本迁移表（v1 为空，预留 n→n+1）
+│  ├─ lib/
+│  │  ├─ image.ts                # 截图在本地缩放、铺白底、JPEG 压缩、EXIF 去除
+│  │  └─ clipboard.ts            # 剪贴板写入与兼容回退
+│  ├─ styles/                    # tokens / global / 字体 @font-face
+│  └─ ui/
+│     ├─ sections/               # HeroSection（小票）、BillSection（对账）、Ledger、Rules
+│     ├─ gates/                  # InviteGate、IdentityGate、Loading、Error
+│     ├─ sheets/                 # Sheet、ConfirmProvider、EvidenceSheet、NightDetail、Settings
+│     ├─ components/             # Brand、Icons、Toast、StampBurst
+│     └─ hooks/                  # useNow（北京时间/回前台校准）
+├─ server/                       # CloudBase 云函数（CommonJS，独立部署）
+│  ├─ index.js                   # 只做运行时装配
+│  ├─ cloudbaserc.json           # 函数名 afterone-api / Nodejs20.19 / 30s / 256MB
+│  ├─ src/
+│  │  ├─ config.js               # env、集合、白名单、限制、超时
+│  │  ├─ http.js                 # CORS、JSON 响应、鉴权、随机 ID
+│  │  ├─ ledger.js               # 服务端口径（时间/边界/结构校验/规范化）+ 初始文档
+│  │  ├─ images.js               # 仅校验图片容器边界，不解码像素
+│  │  ├─ store.js                # 唯一写入口：CAS、追加重试、待删队列
+│  │  └─ app.js                  # HTTP 语义、鉴权、路由；不直接拼库字段
+│  └─ tests/                     # node:test API 测试 + 内存 CloudBase 替身
+├─ scripts/
+│  ├─ init-cloud.cjs             # 初始化/重置云端账本、生成邀请 token、写入 .private/
+│  ├─ smoke-cloud.cjs            # 真云端 API：提交→取原图验 SHA→撤回
+│  ├─ smoke-ui-live.mjs          # 真线上页面 + 真云端：交凭证/看原图/撤回
+│  └─ subset-fonts.py            # 按页面实际用字重新子集化（新增文案生僻字后可选）
+├─ tests/e2e.mjs                 # 双设备生产版浏览器验收（14 组）
+├─ docs/                         # GitHub Pages 发布目录（index.html）+ 设计/扩展文档和预览图
+├─ licenses/                     # Smiley Sans / Noto Serif SC / DM Mono 的 OFL 文本
+└─ .private/                     # 邀请 token、分享链接、测试原图；绝不入库、绝不部署
+```
+
+**依赖边界**：领域层零依赖；`ledgerStore` 只认 `LedgerGateway`；`cloudGateway` 是唯一直接 `fetch` 的地方；React 组件不直接调用领域阈值或自己维护第二份比分。结算规则只写在 [settlement.ts](src/domain/settlement.ts)，按钮文案只读它的结果。
+
+## 关键设计决策
+
+| 主题 | 决策与原因 |
+| --- | --- |
+| 视觉 | 采用视觉提案里的「一点以后 · 2 号桌小票」：把对赌寄在一张夜宵小票上。首屏巨幅 `01:00` + 右侧锯齿票，深色对账台 + 纸白待结账单，票根架替代通用数据卡片。 |
+| 时间口径 | 统一 **北京时间（UTC+8）固定墙上时间**，不依赖设备本地时区。`sleptAt` 存 `YYYY-MM-DDTHH:mm`，`nightDate` 落库但由单一函数派生并复验；不依赖 DST。 |
+| 结算 | `settle(late, hasRecords)`：空账 `payer=null`；否则 `late.moyu >= late.owen ? 'moyu' : 'owen'`。**次数多的人买单**不是“次数少的人赢”；平局归摸鱼。此规则同时被 97 条前端单测与 14 组 E2E 覆盖。 |
+| 凭证门槛 | 没有凭证就不存在记录（`SleepRecord.evidence` 必填）。草稿只活在提交表单里；服务端不接收“无图记录”。避免“先自报后补图”造成统计口径漂移。 |
+| 截图证据边界 | 屏幕使用时间只能说明手机亮屏到几点，无法证明真正睡着。因此文案明确区分「截图作凭证」与「本人确认入睡时间」，不做自动判读，也不把截图包装成测谎仪。 |
+| 迟交 | 截止点是该夜次日 18:00（北京时间）。超过仍可补，盖「迟交」章，次数照算；没交的夜不入账。原则是“有据可查”，不是用漏记占便宜。 |
+| 首发范围 | 两人固定、无账号体系、无第三方登录。用一条 256-bit 能力邀请链接共享账本，每台设备本地认领座位；按需求把“同性情侣日常记录”的暧昧感控制在“常客、同屋、2 号桌、老规矩”的克制程度。 |
+| 在线化（中途加入） | 收到用户“用屏幕使用时间截图作证据，每个人第二天白天上传”的新要求后，从纯本地版升级为“共享账本 + 各自上传”；保留本地只读缓存与离线提示作为弱网兜底，不引入离线写入冲突。 |
+| 网关 100KB 坑 | 实测 CloudBase 网关对文本请求体限制 100KB（`EXCEED_MAX_PAYLOAD_SIZE`），base64 图片会超限。凭证改走 `image/jpeg` 二进制体 + query 元数据，利用 6MB 非文本上限；截图压缩后最大 2.8MB，正常在 0.2–1MB。 |
+
+更细的扩展指南见 [docs/EXTENDING.md](docs/EXTENDING.md)。
+
+## 云端结构（腾讯云 CloudBase · 上海）
+
+- 环境：`cloud1-d1g9c82fbbbbd6406`（个人版，当前有效期至 2027-04-19）
+- 云函数：`afterone-api`（Event 函数 + HTTP 网关路由 `/after-one-api`，Nodejs20.19，30s，256MB）
+- 默认域名：`https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com`
+- API 基址：`…/after-one-api`；前端常量在 [cloudGateway.ts](src/infrastructure/cloudGateway.ts)，可用 `VITE_API_BASE` 覆盖。
+- 文档数据库集合 `after_one_ledgers`，唯一文档 `main`，ACL 为仅管理端可读写；客户端只能走云函数。
+- 云存储：`afterone/evidence/<ev_xxx>.jpg`；只通过 API 鉴权换 10 分钟临时 URL。
+- 前端：GitHub Pages 仓库 `moyuboy/after-one`，发布 `main` 分支 `/docs` 目录。
+
+### API 一览
+
+所有接口除 `/health` 外都要 `Authorization: Bearer <邀请 token>`；响应统一 `{ ok, ... }` 或 `{ ok: false, code, error }`。
+
+| 方法与路径 | 作用 |
+| --- | --- |
+| `GET /health` | 无鉴权健康检查 |
+| `GET /api/state` | 读当前账本 + `rev` + `updatedAt`（不含 `tokenHash`/`fileId`） |
+| `POST /api/evidence?roundId=&playerId=&nightDate=&clock=&width=&height=` | 提交/重交凭证；`Content-Type: image/jpeg\|png\|webp` 原始二进制体；无 `baseRev`，CAS 冲突自动基于最新文档重试（最多 4 次） |
+| `GET /api/evidence-url?evidenceId=ev_…` | 换取 10 分钟签名原图地址 |
+| `POST /api/delete` | 撤回本人当前局某夜凭证；`{ playerId, nightDate, baseRev }` 严格 CAS |
+| `POST /api/round/new` | 封账开新局；`{ baseRev }`。当前局无记录时拒绝 |
+| `POST /api/rotate` | 轮换邀请 token；`{ baseRev }`，成功后旧 token 立刻 401 |
+
+**并发与清理**：上传采用“先上传云文件 → 原子 CAS 挂载元数据（重试时复用同一文件）→ 失败删新文件”；替换/撤回时旧文件进入 `pendingDeletes`，正常请求末尾及后续读请求会尽力清理，清理失败不阻塞主操作，留待下次重试。
+
+### 隐私与安全边界
+
+- 邀请 token 为 256-bit 随机串，只存 SHA-256 摘要；首次打开 `#k=` 后由 store 立即 `history.replaceState` 从地址栏抹掉，只留在当前浏览器 localStorage；不入库、不进 README、不随构建产物发布。
+- 打开邀请链接 = 拥有这张桌子的读写权限。**要只私聊发给摸鱼和 Owen**；怀疑外传就在「账本管理 → 换新邀请函」，旧链接立即失效。
+- 截图在浏览器压缩后经 HTTPS 上传，云存储不公开读；查看原图要带邀请函换临时 URL；服务端只返回白名单字段，响应里没有 `tokenHash`、`fileId`、`evidenceFiles`、`pendingDeletes`。
+- 截图仍可能包含通知、电量、状态栏等敏感信息；上传前页面会提醒先在相册裁掉/挡住不想让对方看到的内容。当前版本不会自动裁切或脱敏。
+- 数据只在私有 CloudBase 环境与各设备的缓存里，不接任何分析、统计或广告 SDK。
+
+## 本地维护与部署
+
+### 1. 修改前端并发布 GitHub Pages
+
+```powershell
+npm run build
+Copy-Item dist\index.html docs\index.html -Force
+git add -A
+git commit -m "feat: ..."
+git push origin main
+# 等 GitHub Pages 构建（约 30–60 秒）
+Invoke-WebRequest https://moyuboy.github.io/after-one/ -UseBasicParsing | Select-Object StatusCode
+```
+
+### 2. 重新部署云函数
+
+本机 CloudBase CLI 登录态在 `~/.config/.cloudbase/auth.json`，不要入库。已在 `server/` 目录实测：
+
+```powershell
+cd server
+tcb fn deploy afterone-api --dir . --force --deployMode zip --install-dependency true
+```
+
+（`tcb` 为 CloudBase CLI；本机旧会话用的安装路径是 `E:\deepseek\.tmp\cloudbase-cli\node_modules\.bin\tcb.cmd`。）若网关路由需要补建：`tcb gateway route add --path /after-one-api --target function:afterone-api`。函数不需要固定 Secret 环境变量，运行时直接用 SCF 角色临时凭据。 
+
+### 3. 初始化 / 重置云端账本
+
+```powershell
+node scripts/init-cloud.cjs                 # 首次：建集合、写初始账本、生成访问 token 与分享链接
+node scripts/init-cloud.cjs --force         # 清空账本与截图文件，保留邀请 token（账号已入座，不用重发链接）
+node scripts/init-cloud.cjs --force --rotate-token   # 重置并换一张新邀请函
+node scripts/smoke-cloud.cjs                # 真实云端 API 冒烟（提交 → 抓回原图校验 SHA-256 → 撤回）
+node scripts/smoke-ui-live.mjs              # 真实 GitHub Pages + 真实云端浏览器冒烟
+```
+
+脚本只读写 `.private/` 与 `after_one_ledgers/main`；不触碰同一环境里的其他项目集合/函数。`--force` 后客户端需要刷新页面拿新 `rev`；旧邀请 token 会保留，除非加 `--rotate-token`。
+
+### 4. 真机 / 真实线上验收
+
+- 真机建议：iPhone Safari 打开邀请链接 → 允许相册选图 → 交一次凭证；另一台打开同一链接确认 4.5 秒内看到。
+- 本地 E2E 覆盖了：邀请码校验、错误与未来时间提示、截图压缩、二进制上传、真实签名图加载、双设备自动同步、01:00/01:01 边界、平局归摸鱼、Owen 多熬请客、重交、撤回、封账开新局、往期只读、轮换失效与重入、离线缓存恢复。
+- 线上冒烟会真实写入再撤回；`smoke-ui-live.mjs` 结束后若发现残留会提示，可跑 `node scripts/init-cloud.cjs --force` 清成干净账本。
+
+## 字体与许可
+
+| 字体 | 用途 | 许可 | 来源 |
+| --- | --- | --- | --- |
+| Smiley Sans / 得意黑 | 标题、数字、按钮 | SIL OFL 1.1 | <https://github.com/atelier-anchor/smiley-sans> |
+| Noto Serif SC | 正文（500 / 700 实例化） | SIL OFL 1.1 | <https://fonts.google.com/noto/specimen/Noto+Serif+SC> |
+| DM Mono | 时间、标签、编号 | SIL OFL 1.1 | <https://fonts.google.com/specimen/DM+Mono> |
+
+字体随单文件产物内联；OFL 全文在 [licenses/](licenses/)。`scripts/subset-fonts.py` 基于页面实际用字生成子集（当前约 0.1–0.17MB/文件）；如果后续新增文案包含子集外的字，页面会退回系统中文字体，按脚本顶部说明重跑即可。
+
+## 已知边界与后续路线
+
+- **邀请链接即权限**：没有逐人独立账号；页面按本地座位区分“我的 / 对方的”，服务端无法阻止拿到同一链接的人改对方记录。若要强隔离，需要拆成两套角色 token 或账号体系，属于下一版。
+- **不自动识别截图**：第一版采用“截图作凭证 + 本人确认时间”，避免视觉模型把女生/男生截图里的总时长或柱状图读错而误判请客。后续若加 OCR，只做辅助预填，仍保留人工确认与原图对照。
+- **仅覆盖截图、不验证真实睡眠**：截图只证明设备使用，不证明真正入睡；“我放下手机后失眠到三点”这种事实需要两人自己认。
+- **没有推送提醒**：每天白天交凭证靠两个人自己记得；后续可加 PWA/本地通知或 Serverless 定时提醒，不要影响记分主链路。
+- **离线只能看**：离线缓存不含图片与临时 URL；离线时交凭证会保留表单内容并提示联网重试，不会偷偷排队导致冲突。
+- **环境有效期**：CloudBase 个人版环境到期后需续期或迁移；前端 API 常量与 `scripts/init-cloud.cjs` 里的环境 ID 是迁移入口。 
+- **未做**：逐人独立账号、导出 CSV/完整备份（含截图文件）、月度报告、自定义规则/第三位玩家、自动 OCR、原生 App、推送。架构已为这些预留了端口与纯派生层（见 [docs/EXTENDING.md](docs/EXTENDING.md)）。

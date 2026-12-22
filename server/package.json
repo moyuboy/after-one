@@ -1,0 +1,12 @@
+{
+  "name": "after-one-api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "4.2.3"
+  }
+}

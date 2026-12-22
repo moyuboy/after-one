@@ -1,0 +1,373 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  PLAYER_META,
+  formatRoundNumber,
+  otherPlayer,
+  type PlayerId,
+} from './domain/model';
+import { formatNumericDate } from './domain/night';
+import { selectViewModel } from './application/selectors';
+import { createLedgerStore } from './application/ledgerStore';
+import { createCloudGateway } from './infrastructure/cloudGateway';
+import { createBrowserSessionStorage, createBrowserSnapshotCache } from './infrastructure/sessionStorage';
+import { HeroSection } from './ui/sections/HeroSection';
+import { BillSection } from './ui/sections/BillSection';
+import { LedgerSection } from './ui/sections/LedgerSection';
+import { RulesSection } from './ui/sections/RulesSection';
+import { Brand } from './ui/components/Brand';
+import { IconCamera, IconSettings } from './ui/components/Icons';
+import { Toast, type ToastState } from './ui/components/Toast';
+import { StampBurst, type StampState } from './ui/components/StampBurst';
+import { ConfirmProvider } from './ui/sheets/ConfirmProvider';
+import { EvidenceSheet, type SavedEvidenceInfo } from './ui/sheets/EvidenceSheet';
+import { NightDetailSheet } from './ui/sheets/NightDetailSheet';
+import { SettingsSheet } from './ui/sheets/SettingsSheet';
+import { ErrorScreen, IdentityGate, InviteGate, LoadingScreen } from './ui/gates/Gates';
+import { useLedgerState } from './ui/useStoreState';
+import { useNow } from './ui/hooks/useNow';
+import styles from './App.module.css';
+
+/**
+ * 组装根：应用只有一个 store（会话 + 同步状态机）和一个全局确认弹层。
+ * 小块本地 UI 状态（打开哪个弹层、toast、盖章）留在本文件，业务事实都在 store/domain。
+ */
+const store = createLedgerStore({
+  gateway: createCloudGateway(),
+  sessionStorage: createBrowserSessionStorage(),
+  cache: createBrowserSnapshotCache(),
+  hash: window.location.hash,
+  onHashConsumed: () => {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  },
+});
+
+interface EvidenceSheetState {
+  nonce: number;
+  nightDate: string;
+  lockNight: boolean;
+}
+
+interface NightDetailState {
+  nonce: number;
+  roundId: string;
+  nightDate: string;
+}
+
+function AppView() {
+  const state = useLedgerState(store);
+  const now = useNow(20_000);
+  const data = state.snapshot?.data ?? null;
+  const vm = useMemo(() => (data ? selectViewModel(data, now) : null), [data, now]);
+
+  const [evidenceSheet, setEvidenceSheet] = useState<EvidenceSheetState | null>(null);
+  const [nightDetail, setNightDetail] = useState<NightDetailState | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [stamp, setStamp] = useState<StampState | null>(null);
+  const toastSeq = useRef(0);
+  const stampSeq = useRef(0);
+
+  useEffect(() => {
+    void store.bootstrap();
+  }, []);
+
+  // 只要账本已经打开，就每 4.5 秒静默对一次账；从后台回来立即对。
+  useEffect(() => {
+    if (state.phase !== 'ready' || !state.token) return;
+    const tick = () => {
+      if (document.visibilityState === 'visible') void store.refresh({ silent: true });
+    };
+    const timer = window.setInterval(tick, 4500);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    window.addEventListener('online', tick);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', tick);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [state.phase, state.token]);
+
+  // 离开已入座状态时收起所有弹层，避免换了邀请函又冒出旧弹层。
+  useEffect(() => {
+    if (state.phase !== 'ready') {
+      setEvidenceSheet(null);
+      setNightDetail(null);
+      setSettingsOpen(false);
+    }
+  }, [state.phase]);
+
+  const dismissToast = useCallback((id: number) => {
+    setToast((current) => (current && current.id === id ? null : current));
+  }, []);
+
+  const dismissStamp = useCallback((id: number) => {
+    setStamp((current) => (current && current.id === id ? null : current));
+  }, []);
+
+  const pushToast = useCallback((message: string, tone: 'success' | 'error' = 'success', durationMs?: number) => {
+    toastSeq.current += 1;
+    setToast({ id: toastSeq.current, message, tone, durationMs });
+  }, []);
+
+  const openDefaultEvidence = useCallback(() => {
+    if (!vm) return;
+    setToast(null);
+    setNightDetail(null);
+    setEvidenceSheet({ nonce: Date.now(), nightDate: vm.currentNight, lockNight: false });
+  }, [vm]);
+
+  const openNightDetail = useCallback((roundId: string, nightDate: string) => {
+    setToast(null);
+    setNightDetail({ nonce: Date.now(), roundId, nightDate });
+  }, []);
+
+  const openSettings = useCallback(() => {
+    setToast(null);
+    setSettingsOpen(true);
+  }, []);
+
+  const openEditFromDetail = useCallback((nightDate: string) => {
+    setNightDetail(null);
+    setEvidenceSheet({ nonce: Date.now(), nightDate, lockNight: true });
+  }, []);
+
+  const handleEvidenceSaved = useCallback((info: SavedEvidenceInfo) => {
+    setEvidenceSheet(null);
+    const meta = PLAYER_META[info.playerId];
+    const other = PLAYER_META[otherPlayer(info.playerId)];
+    const clock = info.clock;
+    const lateText = info.late ? '过点 +1' : '准点落笔';
+    const timelyText = info.timely ? '按时交' : '迟交，次数照算';
+    stampSeq.current += 1;
+    setStamp({
+      id: stampSeq.current,
+      text: info.late ? '过点 +1' : '准点落笔',
+      sub: info.bothDone ? `两盏灯都亮了 · ${meta.name} ${formatNumericDate(info.nightDate)}` : `${meta.name} · ${formatNumericDate(info.nightDate)}`,
+    });
+    pushToast(
+      info.bothDone
+        ? `${info.updated ? '已重交' : '已入账'} · ${meta.name} ${clock}，${lateText}（${timelyText}）。两盏灯都亮了，这一夜记齐。`
+        : `${info.updated ? '已重交' : '已入账'} · ${meta.name} ${clock}，${lateText}（${timelyText}）。等 ${other.name} 也交上，两盏灯才齐。`,
+      'success',
+      7600,
+    );
+  }, [pushToast]);
+
+  const handleOwnEvidenceDeleted = useCallback((nightDate: string) => {
+    setNightDetail(null);
+    setEvidenceSheet(null);
+    const name = state.playerId ? PLAYER_META[state.playerId].name : '你';
+    pushToast(`已撤回 ${name} 在 ${formatNumericDate(nightDate)} 这一夜的凭证，对账单已重算。`, 'success', 6200);
+  }, [pushToast, state.playerId]);
+
+  if (state.phase === 'invite') {
+    return (
+      <>
+        <div className="grainLayer" aria-hidden="true" />
+        <InviteGate message={state.message} onSubmit={store.submitInvite} />
+      </>
+    );
+  }
+
+  if (state.phase === 'loading') {
+    return (
+      <>
+        <div className="grainLayer" aria-hidden="true" />
+        <LoadingScreen />
+      </>
+    );
+  }
+
+  if (state.phase === 'error') {
+    return (
+      <>
+        <div className="grainLayer" aria-hidden="true" />
+        <ErrorScreen
+          message={state.message}
+          busy={state.sync === 'syncing'}
+          onRetry={() => void store.refresh()}
+          onReenter={() => store.signOutLocal()}
+        />
+      </>
+    );
+  }
+
+  if (!vm || !data) {
+    return (
+      <>
+        <div className="grainLayer" aria-hidden="true" />
+        <LoadingScreen />
+      </>
+    );
+  }
+
+  if (!state.playerId) {
+    return (
+      <>
+        <div className="grainLayer" aria-hidden="true" />
+        <IdentityGate onPick={(playerId: PlayerId) => store.setPlayerId(playerId)} />
+      </>
+    );
+  }
+
+  const playerId = state.playerId;
+  const roundLabel = formatRoundNumber(vm.activeRound.number);
+
+  return (
+    <div className={styles.appShell}>
+      <div className="grainLayer" aria-hidden="true" />
+      {state.sync === 'syncing' && <div className={styles.syncLine} aria-hidden="true" />}
+
+      <header className={styles.topbar}>
+        <div className={`container ${styles.topbarInner}`}>
+          <Brand />
+          <nav className={styles.nav} aria-label="页面导航">
+            <a href="#bill">对账单</a>
+            <a href="#ledger">夜账明细</a>
+            <a href="#rules">桌上的规矩</a>
+          </nav>
+          <button
+            type="button"
+            className={styles.seatButton}
+            onClick={openSettings}
+            aria-label={`打开账本管理。当前是${PLAYER_META[playerId].name}的座位`}
+            data-testid="open-settings"
+          >
+            <span className={`${styles.seatDot} ${styles[playerId]}`} aria-hidden="true" />
+            <span className={styles.seatButtonText}>
+              {PLAYER_META[playerId].name}
+              <small>账本</small>
+            </span>
+            <IconSettings size={19} />
+          </button>
+        </div>
+      </header>
+
+      {state.sync === 'offline' && (
+        <div className={styles.offlineBar} role="status" data-testid="offline-bar">
+          <div className={`container ${styles.offlineInner}`}>
+            <span className={styles.offlineDot} aria-hidden="true" />
+            <p>离线中 · 先看上次同步的账本，交凭证需要联网。</p>
+            <button type="button" className={styles.offlineRetry} onClick={() => void store.refresh()}>
+              重试
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main>
+        <HeroSection
+          vm={vm}
+          data={data}
+          playerId={playerId}
+          onRecord={openDefaultEvidence}
+          onOpenNight={(nightDate) => openNightDetail(vm.activeRound.id, nightDate)}
+        />
+        <BillSection vm={vm} onRecord={openDefaultEvidence} />
+        <LedgerSection vm={vm} data={data} onRecord={openDefaultEvidence} onOpenNight={openNightDetail} />
+        <RulesSection />
+      </main>
+
+      <footer className={styles.footer}>
+        <div className={`container ${styles.footerInner}`}>
+          <div className={styles.footerBrand}>
+            <Brand light />
+            <p className={styles.footerMotto}>把两个人的熬夜，记成一本明明白白的饭账。</p>
+          </div>
+          <div className={styles.footerCols}>
+            <div>
+              <span className={styles.footerLabel}>桌子</span>
+              <p>2 号桌 · 第 {roundLabel} 局 · 固定两位常客</p>
+            </div>
+            <div>
+              <span className={styles.footerLabel}>时间</span>
+              <p>一律按北京时间（UTC+8）记</p>
+            </div>
+            <div>
+              <span className={styles.footerLabel}>凭证</span>
+              <p>只给摸鱼和 Owen 的私有账本看，不公开展示</p>
+            </div>
+          </div>
+        </div>
+        <div className={`container ${styles.footerBottom}`}>
+          <span>一点以后 · AFTER ONE · {new Date().getFullYear()} 起营业</span>
+          <span>愿赌服输，也记得偶尔早点关灯。</span>
+        </div>
+      </footer>
+
+      <div className={styles.mobileDock}>
+        <div className={styles.dockScore}>
+          <span className={styles.dockLabel}>第 {roundLabel} 局 · 本轮过点</span>
+          <strong>
+            摸鱼 {String(vm.tally.late.moyu).padStart(2, '0')}
+            <i>:</i>
+            {String(vm.tally.late.owen).padStart(2, '0')} Owen
+          </strong>
+        </div>
+        <button
+          type="button"
+          className={`btn btn--primary ${styles.dockBtn}`}
+          onClick={openDefaultEvidence}
+          data-testid="dock-evidence-cta"
+        >
+          <IconCamera size={18} />
+          交凭证
+        </button>
+      </div>
+
+      {toast && <Toast toast={toast} onDismiss={dismissToast} />}
+      <StampBurst stamp={stamp} onDone={dismissStamp} />
+
+      {evidenceSheet && (
+        <EvidenceSheet
+          key={`ev-${evidenceSheet.nonce}`}
+          store={store}
+          vm={vm}
+          data={data}
+          playerId={playerId}
+          initialNight={evidenceSheet.nightDate}
+          lockNight={evidenceSheet.lockNight}
+          onClose={() => setEvidenceSheet(null)}
+          onSaved={handleEvidenceSaved}
+          onDeleted={handleOwnEvidenceDeleted}
+        />
+      )}
+
+      {nightDetail && (
+        <NightDetailSheet
+          key={`nd-${nightDetail.nonce}`}
+          store={store}
+          vm={vm}
+          data={data}
+          roundId={nightDetail.roundId}
+          nightDate={nightDetail.nightDate}
+          playerId={playerId}
+          onClose={() => setNightDetail(null)}
+          onEditOwn={openEditFromDetail}
+          onDeleted={handleOwnEvidenceDeleted}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsSheet
+          store={store}
+          vm={vm}
+          state={state}
+          onClose={() => setSettingsOpen(false)}
+          onNotify={(message, tone) => pushToast(message, tone ?? 'success')}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ConfirmProvider>
+      <AppView />
+    </ConfirmProvider>
+  );
+}

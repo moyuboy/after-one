@@ -1,0 +1,90 @@
+import type { LedgerData, PlayerId } from '../domain/model';
+
+export type AppErrorCode =
+  | 'VALIDATION'
+  | 'VERSION'
+  | 'UNAUTHORIZED'
+  | 'CONFLICT'
+  | 'NOT_FOUND'
+  | 'FUTURE'
+  | 'ROUND'
+  | 'TOO_LARGE'
+  | 'NETWORK'
+  | 'SERVER'
+  | 'INTERNAL';
+
+export interface AppError {
+  readonly code: AppErrorCode;
+  readonly message: string;
+}
+
+export type Result<T, E = AppError> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: E };
+
+export function ok<T>(value: T): Result<T, never> {
+  return { ok: true, value };
+}
+
+export function fail(code: AppErrorCode, message: string): Result<never, AppError> {
+  return { ok: false, error: { code, message } };
+}
+
+export interface RemoteSnapshot {
+  readonly rev: number;
+  readonly updatedAt: string;
+  readonly data: LedgerData;
+}
+
+export interface EvidenceUpload {
+  readonly roundId: string;
+  readonly playerId: PlayerId;
+  readonly nightDate: string;
+  readonly clock: string;
+  readonly image: {
+    /** 压缩后的 JPEG 原始字节；走二进制请求体，避开网关 100KB 文本请求体限制。 */
+    readonly bytes: ArrayBuffer;
+    readonly width: number;
+    readonly height: number;
+  };
+}
+
+export interface EvidenceUrl {
+  readonly url: string;
+  readonly expiresIn: number;
+}
+
+/**
+ * 云端账本端口。UI 与领域只依赖这些方法；以后把后端从 CloudBase 换掉，
+ * 或加离线队列、另一套账号体系，只替换基础设施实现即可。
+ */
+export interface LedgerGateway {
+  getState(token: string): Promise<Result<RemoteSnapshot>>;
+  submitEvidence(token: string, input: EvidenceUpload): Promise<Result<RemoteSnapshot>>;
+  deleteEvidence(
+    token: string,
+    input: { playerId: PlayerId; nightDate: string; baseRev: number },
+  ): Promise<Result<RemoteSnapshot>>;
+  startNewRound(token: string, baseRev: number): Promise<Result<RemoteSnapshot>>;
+  rotateInvite(
+    token: string,
+    baseRev: number,
+  ): Promise<Result<{ token: string; snapshot: RemoteSnapshot }>>;
+  getEvidenceUrl(token: string, evidenceId: string): Promise<Result<EvidenceUrl>>;
+}
+
+export interface SessionData {
+  readonly token: string | null;
+  readonly playerId: PlayerId | null;
+}
+
+export interface SessionStorage {
+  read(): SessionData;
+  write(session: SessionData): void;
+}
+
+export interface SnapshotCache {
+  read(token: string): unknown;
+  write(token: string, snapshot: RemoteSnapshot): void;
+  clear(): void;
+}

@@ -1,0 +1,471 @@
+import { describe, expect, it } from 'vitest';
+import { createLedgerStore } from './ledgerStore';
+import {
+  fail,
+  ok,
+  type EvidenceUpload,
+  type LedgerGateway,
+  type RemoteSnapshot,
+  type Result,
+  type SessionData,
+  type SessionStorage,
+  type SnapshotCache,
+} from './ports';
+import type { LedgerData, PlayerId } from '../domain/model';
+import { clone, makeLedger, makeRecord } from '../test/fixtures';
+import { parseLedgerDocument } from '../infrastructure/schema';
+
+const TOKEN = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v';
+const TOKEN2 = 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2H1g0F9e8D7c';
+
+class MemorySession implements SessionStorage {
+  data: SessionData;
+  writes = 0;
+  constructor(data: SessionData = { token: null, playerId: null }) {
+    this.data = data;
+  }
+  read(): SessionData {
+    return { ...this.data };
+  }
+  write(session: SessionData): void {
+    this.data = { ...session };
+    this.writes += 1;
+  }
+}
+
+class MemoryCache implements SnapshotCache {
+  entries = new Map<string, unknown>();
+  clears = 0;
+  read(token: string): unknown {
+    return this.entries.has(token) ? clone(this.entries.get(token)) : null;
+  }
+  write(token: string, snapshot: RemoteSnapshot): void {
+    this.entries.set(token, clone(snapshot));
+  }
+  clear(): void {
+    this.entries.clear();
+    this.clears += 1;
+  }
+}
+
+type GatewayHandlers = Partial<Record<keyof LedgerGateway, (...args: any[]) => Promise<any>>>;
+
+function snapshotWith(overrides: Partial<RemoteSnapshot> = {}): RemoteSnapshot {
+  return {
+    rev: 3,
+    updatedAt: '2026-12-24T02:00:00.000Z',
+    data: makeLedger(),
+    ...overrides,
+  };
+}
+
+function makeGateway(handlers: GatewayHandlers = {}, initial: RemoteSnapshot = snapshotWith()) {
+  const calls: Array<{ method: keyof LedgerGateway; args: unknown[] }> = [];
+  const defaultHandlers: LedgerGateway = {
+    getState: async () => ok(initial),
+    submitEvidence: async (_token, _input) => ok(initial),
+    deleteEvidence: async () => ok(initial),
+    startNewRound: async () => ok(initial),
+    rotateInvite: async () => ok({ token: TOKEN2, snapshot: initial }),
+    getEvidenceUrl: async () => ok({ url: 'https://example.test/temp.jpg', expiresIn: 600 }),
+  };
+  const gateway = {} as LedgerGateway;
+  for (const method of Object.keys(defaultHandlers) as Array<keyof LedgerGateway>) {
+    (gateway as any)[method] = async (...args: unknown[]) => {
+      calls.push({ method, args });
+      const handler = handlers[method];
+      if (handler) return handler(...args);
+      return (defaultHandlers[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+    };
+  }
+  return { gateway, calls };
+}
+
+function makeStore(options: {
+  gateway?: LedgerGateway;
+  session?: MemorySession;
+  cache?: MemoryCache;
+  hash?: string;
+  token?: string | null;
+  playerId?: PlayerId | null;
+}) {
+  const session = options.session ?? new MemorySession({
+    token: options.token ?? null,
+    playerId: options.playerId ?? null,
+  });
+  const cache = options.cache ?? new MemoryCache();
+  let consumed = 0;
+  const { gateway, calls } = options.gateway ? { gateway: options.gateway, calls: [] } : makeGateway();
+  const store = createLedgerStore({
+    gateway,
+    sessionStorage: session,
+    cache,
+    hash: options.hash ?? '',
+    onHashConsumed: () => {
+      consumed += 1;
+    },
+  });
+  return { store, session, cache, calls, consumed: () => consumed };
+}
+
+function validData(): LedgerData {
+  return makeLedger({
+    records: [
+      makeRecord({
+        id: 'rec-1',
+        roundId: 'r1',
+        playerId: 'moyu',
+        nightDate: '2026-12-23',
+        sleptAt: '2026-12-24T01:26',
+      }),
+    ],
+  });
+}
+
+const IMAGE = { bytes: new ArrayBuffer(8), width: 1170, height: 2532 };
+const EVIDENCE_INPUT = { roundId: 'r1', playerId: 'owen' as PlayerId, nightDate: '2026-12-23', clock: '01:26', image: IMAGE } satisfies EvidenceUpload;
+
+describe('入座：邀请链接与会话', () => {
+  it('没有 session 也没有 hash 时停在邀请页，不发任何请求', async () => {
+    const { store, calls } = makeStore({});
+    expect(store.getState()).toMatchObject({ phase: 'invite', token: null, sync: 'idle' });
+    await store.bootstrap();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('从 #k= 入座：立刻抹掉地址栏 fragment，加载成功后写缓存', async () => {
+    const { store, session, cache, calls, consumed } = makeStore({ hash: `#k=${TOKEN}` });
+    expect(consumed()).toBe(1);
+    expect(store.getState()).toMatchObject({ phase: 'loading', token: TOKEN, playerId: null });
+    expect(session.data.token).toBe(TOKEN);
+
+    const result = await store.bootstrap();
+    expect(result.ok).toBe(true);
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'synced', token: TOKEN });
+    expect(store.getState().snapshot?.rev).toBe(3);
+    expect(calls.map((call) => call.method)).toEqual(['getState']);
+    expect(cache.entries.get(TOKEN)).toBeTruthy();
+  });
+
+  it('已入座的 session 自动续用，localStorage 里没有明文 token 以外的秘密', async () => {
+    const { store, calls } = makeStore({ token: TOKEN, playerId: 'owen' });
+    expect(store.getState()).toMatchObject({ phase: 'loading', playerId: 'owen', token: TOKEN });
+    await store.bootstrap();
+    expect(store.getState().phase).toBe('ready');
+    expect(calls[0].args[0]).toBe(TOKEN);
+  });
+
+  it('粘贴整条邀请链接和直接贴邀请码都能入座；无效输入不发请求', async () => {
+    const { store, calls } = makeStore({});
+    const invalid = await store.submitInvite('随便写的');
+    expect(invalid.ok).toBe(false);
+    expect(store.getState().message).toContain('没认出邀请链接');
+    expect(calls).toHaveLength(0);
+
+    const result = await store.submitInvite(`快入座 https://moyuboy.github.io/after-one/#k=${TOKEN}`);
+    expect(result.ok).toBe(true);
+    expect(store.getState()).toMatchObject({ phase: 'ready', token: TOKEN });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('无效或已失效的邀请函返回邀请页，清掉失效 token 与缓存，并保留座位选择', async () => {
+    const cache = new MemoryCache();
+    cache.write(TOKEN, snapshotWith());
+    const { gateway } = makeGateway({
+      getState: async () => fail('UNAUTHORIZED', '这张邀请函失效了。'),
+    });
+    const { store, session } = makeStore({ gateway, token: TOKEN, playerId: 'moyu', cache });
+    await store.bootstrap();
+    expect(store.getState()).toMatchObject({
+      phase: 'invite',
+      token: null,
+      snapshot: null,
+      playerId: 'moyu',
+    });
+    expect(store.getState().message).toContain('邀请函失效');
+    expect(session.data.token).toBeNull();
+    expect(cache.entries.size).toBe(0);
+  });
+});
+
+describe('同步：缓存、离线与并发', () => {
+  it('有本地缓存时先显示上次内容，即使网络失败也能看账本（无法提交）', async () => {
+    const cache = new MemoryCache();
+    const cached = snapshotWith({ rev: 5, data: validData() });
+    cache.write(TOKEN, cached);
+    const { gateway, calls } = makeGateway({
+      getState: async () => fail('NETWORK', '连不上'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, cache });
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'syncing', snapshot: { rev: 5 } });
+
+    await store.bootstrap();
+    expect(calls).toHaveLength(1);
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'offline' });
+    expect(store.getState().snapshot?.data.records).toHaveLength(1);
+    expect(store.getState().message).toContain('先看上次同步的内容');
+  });
+
+  it('网络恢复后的静默刷新会覆盖旧缓存并清除离线提示', async () => {
+    const cache = new MemoryCache();
+    cache.write(TOKEN, snapshotWith({ rev: 4 }));
+    let online = false;
+    const latest = snapshotWith({ rev: 6, data: validData() });
+    const { gateway } = makeGateway({
+      getState: async () => (online ? ok(latest) : fail('NETWORK', '连不上')),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, cache });
+    await store.bootstrap();
+    expect(store.getState().sync).toBe('offline');
+
+    online = true;
+    const result = await store.refresh({ silent: true });
+    expect(result.ok).toBe(true);
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'synced', message: null, snapshot: { rev: 6 } });
+  });
+
+  it('第一次入座没有缓存又断网时进入错误页，不伪装成空账本', async () => {
+    const { gateway } = makeGateway({
+      getState: async () => fail('NETWORK', '连不上'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN });
+    await store.bootstrap();
+    expect(store.getState()).toMatchObject({ phase: 'error', snapshot: null, sync: 'idle' });
+    expect(store.getState().message).toContain('第一次入座需要联网');
+  });
+
+  it('并发 refresh 会合并成一个请求；结束后可再次请求', async () => {
+    let resolveFetch!: (value: Result<RemoteSnapshot>) => void;
+    let calls = 0;
+    const { gateway } = makeGateway({
+      getState: async () => {
+        calls += 1;
+        return new Promise<Result<RemoteSnapshot>>((resolve) => { resolveFetch = resolve; });
+      },
+    });
+    const { store } = makeStore({ gateway, token: TOKEN });
+    const first = store.refresh();
+    const second = store.refresh();
+    expect(calls).toBe(1);
+    resolveFetch(ok(snapshotWith({ rev: 8 })));
+    await Promise.all([first, second]);
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'synced', snapshot: { rev: 8 } });
+
+    const third = store.refresh({ silent: true });
+    expect(calls).toBe(2);
+    resolveFetch(ok(snapshotWith({ rev: 9 })));
+    await third;
+    expect(store.getState().snapshot?.rev).toBe(9);
+  });
+
+  it('服务端返回脏数据时当作服务错误，不污染现有快照', async () => {
+    const bad = { rev: 9, updatedAt: '2026-12-24T02:00:00.000Z', data: { schemaVersion: 1 } };
+    const { gateway } = makeGateway({
+      getState: async () => ok(bad as unknown as RemoteSnapshot),
+    });
+    const cache = new MemoryCache();
+    cache.write(TOKEN, snapshotWith({ rev: 2 }));
+    const { store } = makeStore({ gateway, token: TOKEN, cache });
+    await store.bootstrap();
+    expect(store.getState().phase).toBe('ready');
+    expect(store.getState().sync).toBe('offline');
+    expect(store.getState().snapshot).toMatchObject({ rev: 2 });
+
+    // 没有缓存时，同样的脏响应只能进入错误页，绝不显示成空账本。
+    const second = makeStore({
+      gateway: makeGateway({ getState: async () => ok(bad as unknown as RemoteSnapshot) }).gateway,
+      token: TOKEN,
+    });
+    await second.store.bootstrap();
+    expect(second.store.getState().phase).toBe('error');
+    expect(second.store.getState().snapshot).toBeNull();
+  });
+});
+
+describe('身份与提交凭证', () => {
+  async function readyStore(playerId: PlayerId | null = 'moyu') {
+    const env = makeStore({ token: TOKEN, playerId });
+    await env.store.bootstrap();
+    return env;
+  }
+
+  it('setPlayerId 只改本地座位并持久化，不调用后端', async () => {
+    const { store, session, calls } = await readyStore('moyu');
+    store.setPlayerId('owen');
+    expect(store.getState().playerId).toBe('owen');
+    expect(session.data.playerId).toBe('owen');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('没认领座位时不能交凭证，也不会调用网络', async () => {
+    const { store, calls } = await readyStore(null);
+    const result = await store.submitEvidence('r1', '2026-12-23', '01:26', IMAGE);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toContain('认领座位');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('交凭证成功：带上当前身份、局与图片元数据，写回新快照和缓存', async () => {
+    const next = snapshotWith({ rev: 4, data: validData() });
+    const { gateway, calls } = makeGateway({
+      submitEvidence: async () => ok(next),
+    });
+    const cache = new MemoryCache();
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'owen', cache });
+    await store.bootstrap();
+    const result = await store.submitEvidence('r1', '2026-12-23', '01:26', IMAGE);
+    expect(result.ok).toBe(true);
+    const call = calls.find((item) => item.method === 'submitEvidence')!;
+    expect(call.args).toEqual([TOKEN, EVIDENCE_INPUT]);
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'synced', snapshot: { rev: 4 } });
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 4 });
+  });
+
+  it('交凭证断网：保留表单结果交给调用方提示，账本标记离线', async () => {
+    const { gateway } = makeGateway({
+      submitEvidence: async () => fail('NETWORK', '断网了'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const result = await store.submitEvidence('r1', '2026-12-23', '01:26', IMAGE);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('NETWORK');
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'offline' });
+  });
+
+  it('交凭证时邀请函失效：送回邀请页', async () => {
+    const { gateway } = makeGateway({
+      submitEvidence: async () => fail('UNAUTHORIZED', '失效'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const result = await store.submitEvidence('r1', '2026-12-23', '01:26', IMAGE);
+    expect(result.ok).toBe(false);
+    expect(store.getState()).toMatchObject({ phase: 'invite', token: null, snapshot: null });
+  });
+
+  it('撤回凭证成功更新快照；409 冲突会先刷新再提示重试', async () => {
+    const next = snapshotWith({ rev: 6, data: makeLedger() });
+    let rejectConflict = true;
+    const refreshed = snapshotWith({ rev: 7, data: validData() });
+    const { gateway, calls } = makeGateway({
+      deleteEvidence: async () =>
+        rejectConflict
+          ? fail('CONFLICT', '对方刚更新了')
+          : ok(next),
+      getState: async () => ok(refreshed),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'owen' });
+    await store.bootstrap();
+    const conflict = await store.deleteEvidence('2026-12-22');
+    expect(conflict.ok).toBe(false);
+    if (!conflict.ok) {
+      expect(conflict.error.code).toBe('CONFLICT');
+      expect(conflict.error.message).toContain('已经刷新');
+    }
+    expect(store.getState().snapshot?.rev).toBe(7);
+
+    rejectConflict = false;
+    const result = await store.deleteEvidence('2026-12-22');
+    expect(result.ok).toBe(true);
+    expect(store.getState().snapshot?.rev).toBe(6);
+    const deleteCalls = calls.filter((call) => call.method === 'deleteEvidence');
+    expect(deleteCalls[1].args[1]).toEqual({ playerId: 'owen', nightDate: '2026-12-22', baseRev: 7 });
+  });
+});
+
+describe('开局、轮换邀请函与本地退出', () => {
+  it('开新局成功返回新快照；失败保留当前局', async () => {
+    let success = false;
+    const { gateway, calls } = makeGateway({
+      startNewRound: async (_token, baseRev) =>
+        success ? ok(snapshotWith({ rev: baseRev + 1 })) : fail('ROUND', '这一局还没开单'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const bad = await store.startNewRound();
+    expect(bad.ok).toBe(false);
+    expect(store.getState().snapshot?.rev).toBe(3);
+
+    success = true;
+    const good = await store.startNewRound();
+    expect(good.ok).toBe(true);
+    expect(store.getState().snapshot?.rev).toBe(4);
+    const callsToRound = calls.filter((call) => call.method === 'startNewRound');
+    expect(callsToRound[0].args).toEqual([TOKEN, 3]);
+  });
+
+  it('换邀请函成功：新 token 写入 session，旧 token 的缓存清空，后续请求使用新 token', async () => {
+    const nextSnapshot = snapshotWith({ rev: 5 });
+    const { gateway, calls } = makeGateway({
+      rotateInvite: async () => ok({ token: TOKEN2, snapshot: nextSnapshot }),
+      getState: async () => ok(snapshotWith({ rev: 6 })),
+    });
+    const { store, session, cache } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const rotated = await store.rotateInvite();
+    expect(rotated).toEqual({ ok: true, value: TOKEN2 });
+    expect(session.data.token).toBe(TOKEN2);
+    expect(store.getState().token).toBe(TOKEN2);
+    expect(cache.read(TOKEN)).toBeNull();
+    expect(cache.read(TOKEN2)).toMatchObject({ rev: 5 });
+
+    await store.refresh({ silent: true });
+    expect(calls[calls.length - 1].args[0]).toBe(TOKEN2);
+  });
+
+  it('换邀请函遇到 409 会刷新并返回重试提示，不更换本地 token', async () => {
+    const { gateway } = makeGateway({
+      rotateInvite: async () => fail('CONFLICT', '更新了'),
+      getState: async () => ok(snapshotWith({ rev: 9 })),
+    });
+    const { store, session } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const rotated = await store.rotateInvite();
+    expect(rotated.ok).toBe(false);
+    if (!rotated.ok) expect(rotated.error.code).toBe('CONFLICT');
+    expect(store.getState().token).toBe(TOKEN);
+    expect(session.data.token).toBe(TOKEN);
+    expect(store.getState().snapshot?.rev).toBe(9);
+  });
+
+  it('获取凭证原图链接：成功透传；401 时回邀请页；不把图片写进缓存', async () => {
+    const { gateway, calls } = makeGateway();
+    const cache = new MemoryCache();
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu', cache });
+    await store.bootstrap();
+    const result = await store.getEvidenceUrl('ev-1');
+    expect(result).toEqual({ ok: true, value: 'https://example.test/temp.jpg' });
+    expect(calls.find((call) => call.method === 'getEvidenceUrl')?.args).toEqual([TOKEN, 'ev-1']);
+    expect(JSON.stringify([...cache.entries.values()])).not.toContain('example.test');
+  });
+
+  it('本地退出只清本机 token、缓存，保留认好的座位；不影响云端', async () => {
+    const { store, session, cache } = makeStore({ token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    cache.write(TOKEN, snapshotWith());
+    store.signOutLocal();
+    expect(store.getState()).toMatchObject({ phase: 'invite', token: null, snapshot: null, playerId: 'moyu' });
+    expect(session.data).toEqual({ token: null, playerId: 'moyu' });
+    expect(cache.entries.size).toBe(0);
+  });
+});
+
+describe('缓存容错', () => {
+  it('损坏或版本过高的缓存被忽略，回到 loading 等网络，而不是崩掉', () => {
+    const cache = new MemoryCache();
+    cache.entries.set(TOKEN, { rev: 2, updatedAt: 'x', data: { schemaVersion: 99 } });
+    const { store } = makeStore({ token: TOKEN, cache });
+    expect(store.getState()).toMatchObject({ phase: 'loading', snapshot: null });
+  });
+
+  it('缓存数据必须通过同一套 schema 校验', () => {
+    const cache = new MemoryCache();
+    const invalid = clone(snapshotWith().data) as any;
+    invalid.activeRoundId = 'ghost';
+    cache.entries.set(TOKEN, { rev: 2, updatedAt: '2026-12-24T00:00:00.000Z', data: invalid });
+    const { store } = makeStore({ token: TOKEN, cache });
+    expect(store.getState().phase).toBe('loading');
+    expect(parseLedgerDocument(invalid).ok).toBe(false);
+  });
+});

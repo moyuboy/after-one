@@ -1,0 +1,757 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(40px, 6.5vw, 82px) 0 clamp(64px, 8vw, 108px);
+  border-bottom: 1.5px solid var(--ink);
+  overflow: clip;
+}
+
+.hero::before {
+  content: '02';
+  position: absolute;
+  right: -0.02em;
+  bottom: -0.27em;
+  z-index: -1;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: clamp(13rem, 30vw, 29rem);
+  line-height: 0.72;
+  letter-spacing: -0.08em;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(29, 26, 21, 0.09);
+  user-select: none;
+  pointer-events: none;
+}
+
+.heroGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(350px, 0.82fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: center;
+}
+
+.heroCopy {
+  position: relative;
+  z-index: 2;
+}
+
+.heroKicker {
+  margin-bottom: clamp(16px, 2.8vw, 30px);
+  animation: riseIn 600ms var(--ease-out) both;
+}
+
+.heroNumberWrap {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin-left: -0.045em;
+  margin-bottom: 14px;
+}
+
+.heroNumber {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(6.8rem, 16vw, 14rem);
+  line-height: 0.78;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  color: var(--ink);
+  animation: riseIn 700ms 50ms var(--ease-out) both;
+}
+
+.heroNumberNote {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: clamp(10px, 2vw, 24px);
+  padding-left: 10px;
+  border-left: 2px solid var(--red);
+  color: var(--red);
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 1.6vw, 1.3rem);
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  transform: rotate(-2deg);
+  white-space: nowrap;
+}
+
+.heroNumberNote small {
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+.heroTitle {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(3.1rem, 5.6vw, 5.4rem);
+  line-height: 1.04;
+  letter-spacing: 0.015em;
+  animation: riseIn 650ms 120ms var(--ease-out) both;
+}
+
+.heroHighlight {
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+  padding: 0 0.08em;
+}
+
+.heroHighlight::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: -0.06em;
+  bottom: 0.07em;
+  left: -0.03em;
+  height: 0.33em;
+  background: var(--yolk);
+  transform: skewX(-11deg) rotate(-1.1deg);
+  opacity: 0.92;
+}
+
+.heroLead {
+  max-width: 35em;
+  margin-top: clamp(16px, 2.2vw, 24px);
+  color: var(--ink-soft);
+  font-size: clamp(0.96rem, 1.15vw, 1.06rem);
+  line-height: 1.95;
+  animation: riseIn 650ms 180ms var(--ease-out) both;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.heroSteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 22px;
+  padding-top: 13px;
+  border-top: 1px solid var(--ink-line);
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  animation: riseIn 650ms 230ms var(--ease-out) both;
+}
+
+.heroSteps span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.heroSteps b {
+  color: var(--red);
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  margin-top: 22px;
+  animation: riseIn 650ms 270ms var(--ease-out) both;
+}
+
+.heroBillLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 3px;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  line-height: 1.2;
+  transition: color 150ms ease, border-color 150ms ease, gap 150ms ease;
+}
+
+.heroBillLink:hover {
+  gap: 12px;
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.heroRuleLink {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 4px;
+}
+
+.heroRuleLink:hover {
+  color: var(--red);
+}
+
+.doodle {
+  width: 228px;
+  height: auto;
+  margin-top: 28px;
+  color: var(--ink);
+  transform: rotate(-2deg);
+  animation: riseIn 700ms 320ms var(--ease-out) both;
+}
+
+.receiptCol {
+  position: relative;
+  z-index: 3;
+  min-width: 0;
+}
+
+.receiptStage {
+  width: 100%;
+  max-width: 410px;
+  margin-left: auto;
+  filter: drop-shadow(7px 7px 0 var(--ink));
+  transform: rotate(-1.6deg);
+  animation: riseIn 800ms 200ms var(--ease-out) both;
+}
+
+.receipt {
+  position: relative;
+  padding: 28px 28px 38px;
+  background-color: var(--paper-3);
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent 24%),
+    repeating-linear-gradient(0deg, rgba(29, 26, 21, 0.018) 0 1px, transparent 1px 4px);
+  clip-path: var(--zigzag);
+  color: var(--ink);
+}
+
+.receiptStampStatic {
+  position: absolute;
+  top: 19px;
+  right: 19px;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 6px;
+  border: 3px double var(--red);
+  border-radius: 50%;
+  color: var(--red);
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  line-height: 1.05;
+  letter-spacing: 0;
+  text-align: center;
+  transform: rotate(11deg);
+  opacity: 0.84;
+}
+
+.receiptHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 58px;
+}
+
+.receiptShop {
+  font-family: var(--font-display);
+  font-size: 1.38rem;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+}
+
+.receiptTable {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+}
+
+.receiptSerial {
+  flex: 0 0 auto;
+  padding-top: 3px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.receiptRule {
+  margin: 15px 0;
+}
+
+.receiptMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.receiptDate {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+}
+
+.receiptNightTag {
+  flex: 0 0 auto;
+  padding: 2px 8px 3px;
+  border: 1px solid var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.08em;
+  transform: rotate(1.5deg);
+}
+
+.receiptRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.receiptRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 58px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(29, 26, 21, 0.15);
+}
+
+.receiptRow:last-child {
+  border-bottom: 0;
+}
+
+.receiptWho {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.personDot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.moyu {
+  background: var(--green);
+}
+
+.owen {
+  background: var(--brown);
+}
+
+.receiptWhen {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.receiptNextDay {
+  color: var(--ink-soft);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.receiptTime {
+  font-family: var(--font-mono);
+  font-size: 1.4rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.receiptLate {
+  padding: 3px 6px 2px;
+  border: 1.5px solid var(--red);
+  color: var(--red);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  transform: rotate(-2deg);
+}
+
+.receiptCalm {
+  padding: 2px 5px;
+  border: 1px solid var(--ink-line-strong);
+  color: var(--ink-soft);
+  font-size: 0.68rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.receiptLateSubmit {
+  color: var(--red);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.receiptEmpty {
+  flex: 0 0 auto;
+  padding-bottom: 2px;
+  border-bottom: 1px dashed var(--ink-line-strong);
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.receiptTotalRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.receiptTotalRow strong {
+  font-family: var(--font-mono);
+  font-size: 1.68rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+
+.receiptTotalRow i {
+  margin: 0 6px;
+  color: var(--red);
+  font-style: normal;
+}
+
+.receiptBtn {
+  min-height: 56px;
+  font-size: 1.32rem;
+  border-width: 2px;
+}
+
+.receiptPeek {
+  display: block;
+  max-width: 100%;
+  margin: 14px auto 0;
+  padding: 2px 4px;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  text-align: center;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.receiptPeek:hover {
+  color: var(--red);
+}
+
+.receiptFoot {
+  margin-top: 15px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  line-height: 1.5;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.currentNightNote {
+  max-width: 370px;
+  margin: 24px 6px 0 auto;
+  padding-right: 8px;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  line-height: 1.75;
+  text-align: right;
+}
+
+.currentNightNote span {
+  margin-right: 4px;
+  color: var(--red);
+  font-family: var(--font-mono);
+}
+
+.heroMargin {
+  position: absolute;
+  top: 50%;
+  right: 22px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  color: rgba(29, 26, 21, 0.38);
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  line-height: 1;
+  letter-spacing: 0.2em;
+  writing-mode: vertical-rl;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+@media (min-width: 1420px) {
+  .heroMargin {
+    display: flex;
+  }
+}
+
+@media (max-width: 1120px) {
+  .heroGrid {
+    grid-template-columns: minmax(0, 1.03fr) minmax(336px, 0.82fr);
+    gap: 32px;
+  }
+
+  .receipt {
+    padding: 26px 23px 36px;
+  }
+
+  .receiptHead {
+    padding-right: 48px;
+  }
+
+  .receiptStampStatic {
+    top: 17px;
+    right: 15px;
+    width: 54px;
+    height: 54px;
+    font-size: 0.84rem;
+  }
+
+  .receiptSerial {
+    display: none;
+  }
+
+  .doodle {
+    width: 198px;
+  }
+}
+
+@media (max-width: 880px) {
+  .hero {
+    padding-top: 34px;
+    padding-bottom: 58px;
+  }
+
+  .heroGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .heroCopy {
+    max-width: 640px;
+  }
+
+  .heroTitle {
+    font-size: clamp(3.3rem, 9vw, 5.2rem);
+  }
+
+  .heroLead {
+    max-width: 38em;
+  }
+
+  .doodle {
+    position: absolute;
+    right: 0;
+    bottom: -8px;
+    width: 176px;
+    margin: 0;
+    opacity: 0.85;
+    pointer-events: none;
+  }
+
+  .heroActions {
+    padding-right: 176px;
+  }
+
+  .receiptStage {
+    max-width: 438px;
+    margin: 8px auto 0;
+    transform: rotate(-1deg);
+  }
+
+  .currentNightNote {
+    max-width: 438px;
+    margin: 20px auto 0;
+    padding: 0 8px;
+    text-align: left;
+  }
+}
+
+@media (max-width: 600px) {
+  .hero {
+    padding-top: 26px;
+    padding-bottom: 48px;
+  }
+
+  .heroKicker {
+    margin-bottom: 16px;
+    font-size: 0.63rem;
+  }
+
+  .heroNumberWrap {
+    gap: 10px;
+    margin-bottom: 9px;
+  }
+
+  .heroNumber {
+    font-size: clamp(6.5rem, 33vw, 9rem);
+  }
+
+  .heroNumberNote {
+    margin-bottom: 8px;
+    padding-left: 8px;
+    font-size: 0.92rem;
+  }
+
+  .heroNumberNote small {
+    font-size: 0.47rem;
+  }
+
+  .heroTitle {
+    font-size: clamp(2.85rem, 12vw, 4rem);
+  }
+
+  .heroLead {
+    margin-top: 16px;
+    font-size: 0.94rem;
+    line-height: 1.88;
+  }
+
+  .heroSteps {
+    gap: 7px 13px;
+    margin-top: 18px;
+    font-size: 0.76rem;
+  }
+
+  .heroSteps b {
+    font-size: 0.63rem;
+  }
+
+  .heroActions {
+    margin-top: 18px;
+    padding-right: 0;
+  }
+
+  .heroBillLink {
+    font-size: 1.12rem;
+  }
+
+  .doodle {
+    display: none;
+  }
+
+  .receiptStage {
+    margin-top: 18px;
+    filter: drop-shadow(5px 5px 0 var(--ink));
+    transform: rotate(-0.7deg);
+  }
+
+  .receipt {
+    padding: 23px 20px 35px;
+  }
+
+  .receiptStampStatic {
+    top: 14px;
+    right: 12px;
+    width: 52px;
+    height: 52px;
+    font-size: 0.8rem;
+  }
+
+  .receiptHead {
+    padding-right: 46px;
+  }
+
+  .receiptShop {
+    font-size: 1.24rem;
+  }
+
+  .receiptTable {
+    font-size: 0.5rem;
+  }
+
+  .receiptDate {
+    font-size: 1.2rem;
+  }
+
+  .receiptRow {
+    min-height: 56px;
+    padding: 11px 0;
+  }
+
+  .receiptWho {
+    font-size: 1.15rem;
+  }
+
+  .receiptTime {
+    font-size: 1.3rem;
+  }
+
+  .receiptLate {
+    font-size: 0.78rem;
+  }
+
+  .receiptBtn {
+    min-height: 54px;
+    font-size: 1.24rem;
+  }
+
+  .currentNightNote {
+    margin-top: 17px;
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 350px) {
+  .receipt {
+    padding: 21px 16px 33px;
+  }
+
+  .receiptRow {
+    gap: 6px;
+  }
+
+  .receiptWhen {
+    gap: 4px;
+  }
+
+  .receiptNextDay {
+    font-size: 0.62rem;
+  }
+
+  .receiptTime {
+    font-size: 1.2rem;
+  }
+
+  .receiptLate {
+    font-size: 0.72rem;
+    padding: 3px 4px 2px;
+  }
+}
