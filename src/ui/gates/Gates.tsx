@@ -45,7 +45,7 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
             <span className={styles.marked}>一张夜账。</span>
           </h1>
           <p className={styles.lead}>
-            这里是摸鱼和 Owen 的 2 号桌。第二天白天，各自交一张 iPhone「屏幕使用时间」截图，再确认前一晚几点睡；过了凌晨 01:00 的次数多，谁请对方吃饭。
+            这里是摸鱼和 Owen 的 2 号桌。第二天白天，各自交一张 iPhone「屏幕使用时间」截图，再确认前一晚几点睡；谁在凌晨 01:00 后入睡的次数更多，谁请对方吃饭，平局算摸鱼的。
           </p>
 
           <ul className={styles.facts} aria-label="2号桌的三条规矩">
@@ -134,7 +134,7 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
     <div className={styles.page} id="top">
       <header className={styles.top}>
         <Brand />
-        <span className={styles.topTag}>TABLE 02 · 已入席</span>
+        <span className={styles.topTag}>TABLE 02 · 留了位子</span>
       </header>
 
       <main className={`container ${styles.identityWrap}`}>

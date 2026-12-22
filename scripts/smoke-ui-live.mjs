@@ -62,10 +62,8 @@ if (initial.payload.data.records.length > 0) {
 }
 console.log(`线上页面 ${PAGE}；真实账本为空（rev=${initial.payload.rev}）。测试夜 ${nightDate} @ ${clock}`);
 
-let submittedEvidenceId = null;
-let activeRoundId = initial.payload.data.activeRoundId;
+let attempted = false;
 const browser = await chromium.launch({ executablePath: EDGE_PATH, headless: true });
-let cleanupRecord = null;
 try {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -97,6 +95,7 @@ try {
   await dialog.locator('input[type="time"]').fill(clock);
   await page.locator('#evidence-file').setInputFiles(imagePath);
   await page.waitForFunction(() => document.querySelector('dialog[open]')?.innerText.includes('截图已就绪'), null, { timeout: 15_000 });
+  attempted = true;
   await dialog.locator('[data-testid="evidence-submit"]').click();
   await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
   await page.waitForFunction(() => document.querySelector('[data-testid="toast"]')?.innerText.includes('已入账'), null, { timeout: 10_000 });
@@ -106,16 +105,8 @@ try {
   const after = await api('GET', '/api/state');
   const record = after.payload.data.records.find((r) => r.playerId === 'moyu' && r.nightDate === nightDate);
   if (!record) throw new Error('真实账本里找不到刚提交的记录');
-  submittedEvidenceId = record.evidence.id;
-  cleanupRecord = { nightDate, playerId: 'moyu' };
-  activeRoundId = after.payload.data.activeRoundId;
   console.log(`✓ 真实入账：evidence=${record.evidence.id}，${record.evidence.width}×${record.evidence.height}，${Math.round(record.evidence.bytes / 1024)}KB，rev=${after.payload.rev}`);
 
-  await page.locator('[data-testid="dock-evidence-cta"]').click();
-  await page.locator('dialog[open] input[type="file"]').waitFor({ state: 'attached' });
-  // 直接从当前小票进入详情看原图：先关闭交凭证抽屉，再点当前夜票根。
-  await page.locator('dialog[open]').getByRole('button', { name: '先不合上' }).click();
-  await page.locator('dialog[open]').waitFor({ state: 'hidden' });
   const ticket = page.locator(`[data-testid="night-ticket-${nightDate}"]`);
   await ticket.scrollIntoViewIfNeeded();
   await ticket.click();
@@ -136,8 +127,8 @@ try {
   await confirmBox.getByRole('button', { name: '确认撤回', exact: true }).click();
   await detail.waitFor({ state: 'hidden', timeout: 15_000 });
   await page.waitForFunction(() => document.querySelector('[data-testid="toast"]')?.innerText.includes('已撤回'), null, { timeout: 10_000 });
-  cleanupRecord = null;
-  await page.waitForFunction(() => document.querySelector('[data-testid="score-moyu"]')?.textContent.trim() === '00', null, { timeout: 10_000 });
+  attempted = false;
+  await page.waitForFunction(() => document.querySelector('[data-testid="score-moyu"]')?.textContent.trim() === '0', null, { timeout: 10_000 });
   console.log('✓ 线上撤回成功，对账单回到 00:00');
 
   if (errors.length) throw new Error('浏览器出现未预期错误：\n' + errors.join('\n'));
@@ -145,11 +136,12 @@ try {
   console.log('真实线上页面冒烟通过。');
 } finally {
   await browser.close().catch(() => undefined);
-  if (cleanupRecord) {
+  // 开始提交后无论哪一步失败，都尝试撤回本次测试记录（脚本只在账本初始为空时运行）。
+  if (attempted) {
     const state = await api('GET', '/api/state').catch(() => null);
-    const current = state?.payload?.data?.records?.find((r) => r.playerId === cleanupRecord.playerId && r.nightDate === cleanupRecord.nightDate);
+    const current = state?.payload?.data?.records?.find((r) => r.playerId === 'moyu' && r.nightDate === nightDate);
     if (current && state.payload.rev) {
-      const cleaned = await api('POST', '/api/delete', { ...cleanupRecord, baseRev: state.payload.rev }).catch(() => null);
+      const cleaned = await api('POST', '/api/delete', { playerId: 'moyu', nightDate, baseRev: state.payload.rev }).catch(() => null);
       console.log(cleaned?.status === 200 ? '已自动清理失败的线上冒烟记录。' : '警告：线上测试记录可能残留，请运行 node scripts/init-cloud.cjs --force。');
     }
   }

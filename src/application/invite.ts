@@ -49,3 +49,12 @@ export function buildInviteUrl(currentHref: string, token: string): string {
   const base = currentHref.split('#')[0].split('?')[0];
   return `${base}#k=${token}`;
 }
+
+/** 256-bit 新邀请 token，由浏览器生成后才能安全地处理“轮换响应丢失”。 */
+export function generateInviteToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}

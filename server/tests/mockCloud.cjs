@@ -95,9 +95,10 @@ class MockCloud {
   }
 
   async getTempFileURL({ fileList }) {
-    if (this.failNextUrl) return { fileList: fileList.map((fileID) => ({ fileID, code: 'MOCK_FAIL' })) };
+    const normalized = fileList.map((item) => (typeof item === 'string' ? item : item.fileID));
+    if (this.failNextUrl) return { fileList: normalized.map((fileID) => ({ fileID, code: 'MOCK_FAIL' })) };
     return {
-      fileList: fileList.map((fileID) => ({
+      fileList: normalized.map((fileID) => ({
         fileID,
         code: this.files.has(fileID) ? 'SUCCESS' : 'STORAGE_FILE_NONEXIST',
         tempFileURL: this.files.has(fileID) ? `https://mock.files.invalid/${encodeURIComponent(fileID)}?sig=test` : undefined,

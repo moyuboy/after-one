@@ -38,15 +38,16 @@ export function createBrowserSessionStorage(): SessionStorage {
   return {
     read(): SessionData {
       const raw = safeGet(SESSION_KEY);
-      if (!raw) return { token: null, playerId: null };
+      if (!raw) return { token: null, playerId: null, pendingToken: null };
       try {
         const value = JSON.parse(raw) as Record<string, unknown>;
         return {
           token: isPlausibleInviteToken(value.token) ? value.token : null,
           playerId: isPlayerId(value.playerId) ? value.playerId : null,
+          pendingToken: isPlausibleInviteToken(value.pendingToken) ? value.pendingToken : null,
         };
       } catch {
-        return { token: null, playerId: null };
+        return { token: null, playerId: null, pendingToken: null };
       }
     },
     write(session: SessionData): void {
@@ -55,6 +56,7 @@ export function createBrowserSessionStorage(): SessionStorage {
         JSON.stringify({
           token: isPlausibleInviteToken(session.token) ? session.token : null,
           playerId: isPlayerId(session.playerId) ? session.playerId : null,
+          pendingToken: isPlausibleInviteToken(session.pendingToken) ? session.pendingToken : null,
         }),
       );
     },

@@ -253,7 +253,7 @@ section[id] {
 }
 
 .btn--small {
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 13px;
   border-width: 1.5px;
   box-shadow: 3px 3px 0 var(--ink);
@@ -423,5 +423,14 @@ dialog::backdrop {
 @media (max-width: 760px) {
   body {
     font-size: 15px;
+  }
+
+  .btn--small {
+    min-height: 44px;
+  }
+
+  .iconBtn {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

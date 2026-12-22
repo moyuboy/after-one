@@ -311,22 +311,20 @@ export function EvidenceSheet({
               </div>
             )}
           </div>
-          <p className={styles.fieldHint}>
-            {lockNight
-              ? `这一张从夜账小票点开，只改 ${formatMonthDay(nightDate)}；要换夜，请合上后点别的小票。`
-              : '18:00 开夜，到第二天 17:59 都算这一夜；凌晨的入睡时间会自动归到次日早上，仍记在这一夜。'}
-          </p>
           <div className={styles.pickedNightLine} aria-live="polite">
             <span>正在记</span>
             <strong>{dateLabel}</strong>
-            <span>这一夜</span>
+            <span>这一夜 · 18:00 至次日 17:59</span>
             {nightDate === vm.currentNight && <em>当前</em>}
           </div>
+          {lockNight && (
+            <p className={styles.fieldHint}>只改这一夜；要换夜，请合上后点别的小票。</p>
+          )}
         </div>
 
         <div className={styles.timeBlock}>
           <div className={styles.blockHead}>
-            <span className={styles.fieldLabel}>昨晚几点睡的</span>
+            <span className={styles.fieldLabel}>这一夜几点睡的</span>
             <span className={styles.blockHint}>按实际放下手机、准备入睡的时间填，按分钟记</span>
           </div>
 
@@ -381,12 +379,7 @@ export function EvidenceSheet({
                 计入 {previewParts.nextDay ? '次日 ' : '当天 '}
                 <b>{previewParts.clock}</b>
                 {' · '}
-                {previewLate ? '已过早睡线，记 1 次过点' : '仍在线内，不算过点'}
-              </p>
-            )}
-            {previewFuture && (
-              <p className={`${styles.timePreview} ${styles.timePreviewError}`}>
-                现在是北京时间 {nowClock}，这个时间还没发生，不能提前签字。
+                {previewLate ? '过了 01:00，记 1 次过点' : '未过 01:00，不计过点'}
               </p>
             )}
           </div>
@@ -395,7 +388,7 @@ export function EvidenceSheet({
         <div className={styles.uploadBlock}>
           <div className={styles.blockHead}>
             <span className={styles.fieldLabel}>屏幕使用时间截图</span>
-            <span className={styles.blockHint}>有图才算凭证 · 第二天 18:00 前交算按时</span>
+            <span className={styles.blockHint}>有图才算凭证 · 不晚于次日 18:00 交算按时</span>
           </div>
 
           <input
@@ -474,7 +467,7 @@ export function EvidenceSheet({
 
         <div className={styles.sheetActions}>
           <button type="button" className="btn" disabled={submitting} onClick={onClose}>
-            先不合上
+            先不交
           </button>
           <button
             type="submit"

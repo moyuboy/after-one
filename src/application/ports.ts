@@ -69,6 +69,7 @@ export interface LedgerGateway {
   rotateInvite(
     token: string,
     baseRev: number,
+    nextToken: string,
   ): Promise<Result<{ token: string; snapshot: RemoteSnapshot }>>;
   getEvidenceUrl(token: string, evidenceId: string): Promise<Result<EvidenceUrl>>;
 }
@@ -76,6 +77,8 @@ export interface LedgerGateway {
 export interface SessionData {
   readonly token: string | null;
   readonly playerId: PlayerId | null;
+  /** 轮换邀请函时先生成、待确认的新 token；用于响应丢失后的恢复。 */
+  readonly pendingToken?: string | null;
 }
 
 export interface SessionStorage {

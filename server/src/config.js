@@ -8,7 +8,7 @@ const CONFIG = Object.freeze({
   apiPrefix: '/after-one-api',
   allowedOrigins: Object.freeze(['https://moyuboy.github.io']),
   localOriginPattern: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
-  gatewayOriginPattern: /^https:\/\/[a-z0-9-]+\.app\.tcloudbase\.com$/,
+  gatewayOriginPattern: /^https:\/\/cloud1-d1g9c82fbbbbd6406-1504393417\.ap-shanghai\.app\.tcloudbase\.com$/,
   utcOffsetMinutes: 8 * 60,
   maxImageBytes: 2_800_000,
   maxJsonChars: 160_000,

@@ -22,6 +22,7 @@ interface HeroSectionProps {
   vm: ViewModel;
   data: LedgerData;
   playerId: PlayerId;
+  offline: boolean;
   onRecord: () => void;
   onOpenNight: (nightDate: string) => void;
 }
@@ -65,7 +66,7 @@ function ReceiptRow({
     return (
       <div className={styles.receiptRow}>
         <span className={styles.receiptWho}>
-          <i className={`${styles.personDot} ${styles[playerId]}`} aria-hidden="true" />
+          <i className={`${styles.personDot} ${styles[playerId]} ${styles.lampOff}`} aria-hidden="true" />
           {meta.name}
         </span>
         <span className={styles.receiptEmpty}>还没交凭证</span>
@@ -79,7 +80,7 @@ function ReceiptRow({
   return (
     <div className={styles.receiptRow}>
       <span className={styles.receiptWho}>
-        <i className={`${styles.personDot} ${styles[playerId]}`} aria-hidden="true" />
+        <i className={`${styles.personDot} ${styles[playerId]} ${styles.lampOn}`} aria-hidden="true" />
         {meta.name}
       </span>
       <span className={styles.receiptWhen}>
@@ -94,7 +95,7 @@ function ReceiptRow({
   );
 }
 
-export function HeroSection({ vm, data, playerId, onRecord, onOpenNight }: HeroSectionProps) {
+export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight }: HeroSectionProps) {
   const records = selectNightRecords(data, vm.activeRound.id, vm.currentNight);
   const ownRecord = records[playerId];
   const partnerId = otherPlayer(playerId);
@@ -120,7 +121,7 @@ export function HeroSection({ vm, data, playerId, onRecord, onOpenNight }: HeroS
             <span className={styles.heroHighlight}>算加餐。</span>
           </h1>
           <p className={styles.heroLead}>
-            摸鱼和 Owen 的入睡时间，都记在这张小票上。第二天白天，各自交一张<span className={styles.nowrap}>「屏幕使用时间」</span>截图，再确认前一晚几点睡。过了 01:00 的夜，多记一道。
+            摸鱼和 Owen 的入睡时间，都记在这张小票上。第二天白天，各自交一张<span className={styles.nowrap}>「屏幕使用时间」</span>截图，再确认前一晚几点睡。过了 01:00 的夜，过点次数就加 1。
           </p>
 
           <div className={styles.heroSteps} aria-label="玩法分三步">
@@ -169,21 +170,20 @@ export function HeroSection({ vm, data, playerId, onRecord, onOpenNight }: HeroS
 
               <div className={styles.receiptTotalRow}>
                 <span>本轮过点</span>
-                <strong>
-                  {String(vm.tally.late.moyu).padStart(2, '0')}
-                  <i>:</i>
-                  {String(vm.tally.late.owen).padStart(2, '0')}
-                </strong>
+                <span className={styles.receiptTotalValue}>
+                  摸鱼 <b>{vm.tally.late.moyu}</b> 次 <i>·</i> Owen <b>{vm.tally.late.owen}</b> 次
+                </span>
               </div>
 
               <button
                 type="button"
                 className={`btn btn--primary btn--block ${styles.receiptBtn}`}
                 onClick={onRecord}
+                disabled={offline}
                 data-testid="hero-evidence-cta"
               >
                 {ownRecord ? <IconImage size={19} /> : <IconCamera size={19} />}
-                {ownRecord ? '改我的凭证' : '交这一夜的凭证'}
+                {offline ? '离线中 · 先看账本' : ownRecord ? '改我的凭证' : '交这一夜的凭证'}
               </button>
 
               {anyRecord && (

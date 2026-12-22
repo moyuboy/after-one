@@ -89,6 +89,9 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
     if (!PLAYERS.includes(playerId)) throw httpError(400, 'VALIDATION', '还没认领座位（摸鱼或 Owen）');
     const nightDate = body.nightDate;
     if (!isValidDateString(nightDate)) throw httpError(400, 'VALIDATION', '这一夜的日期无效');
+    if (nightDate < config.minBackfillNight) {
+      throw httpError(400, 'VALIDATION', `只能补记 ${config.minBackfillNight} 及之后的夜晚`);
+    }
     const nowDate = now();
     if (nightDate > currentNightDate(nowDate)) {
       throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
@@ -129,6 +132,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       return res(503, { ok: false, code: 'SERVER', error: '账本还没初始化，请先运行初始化脚本' });
     }
     requireAuth(event, doc);
+    const authTokenHash = doc.tokenHash;
     if (Array.isArray(doc.pendingDeletes) && doc.pendingDeletes.length) {
       try {
         doc = await store.flushPendingDeletes(doc);
@@ -151,11 +155,12 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       if (!record) return res(404, { ok: false, code: 'NOT_FOUND', error: '这张凭证不存在，可能已经被重交或撤回' });
       const fileId = (doc.evidenceFiles || {})[evidenceId];
       if (!fileId) return res(404, { ok: false, code: 'NOT_FOUND', error: '凭证图片暂时找不到，请稍后再试' });
+      // SDK 只认 fileList 元素上的 maxAge；放顶层不会生效。
       let signed;
       try {
-        signed = await cloud.getTempFileURL({ fileList: [fileId], maxAge: 600 });
+        signed = await cloud.getTempFileURL({ fileList: [{ fileID: fileId, maxAge: 600 }] });
       } catch (_) {
-        try { signed = await cloud.getTempFileURL({ fileList: [fileId] }); } catch (_) { signed = null; }
+        signed = null;
       }
       const item = signed && signed.fileList && signed.fileList[0];
       if (!item || !item.tempFileURL || (item.code && item.code !== 'SUCCESS')) {
@@ -180,7 +185,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
         clock: getQueryString(query.clock),
         roundId: getQueryString(query.roundId),
       };
-      return handleEvidence(event, payload, query, res);
+      return handleEvidence(event, payload, query, res, authTokenHash);
     }
 
     let body;
@@ -195,7 +200,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
     if (path === '/api/rotate') return handleRotate(body, res);
     return res(404, { ok: false, error: '接口不存在' });
 
-    async function handleEvidence(requestEvent, payload, query, respond) {
+    async function handleEvidence(requestEvent, payload, query, respond, tokenHashAtAuth) {
       if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
       const { playerId, nightDate } = validateSlot(payload);
       const clock = payload.clock;
@@ -235,6 +240,10 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
         updated = await store.mutate({
           maxAttempts: 4,
           transform: (current) => {
+            // 鉴权后到写入前若邀请函已被轮换，旧链接发起的在途上传必须失败，不能“续命”写进账本。
+            if (current.tokenHash !== tokenHashAtAuth) {
+              throw httpError(401, 'UNAUTHORIZED', '邀请函刚刚更换，这次上传没有入账；请用新链接重新入座。');
+            }
             const data = current.data;
             const round = data.rounds.find((item) => item.id === roundId);
             if (!round) throw httpError(400, 'ROUND', '找不到要记账的那一局，请刷新后再试');
@@ -379,7 +388,16 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
 
     async function handleRotate(payload, respond) {
       const baseRev = parseBaseRev(payload.baseRev);
-      const newToken = crypto.randomBytes(32).toString('base64url');
+      // 客户端可先生成并保存 nextToken 再发起轮换，解决“服务端已切换但响应丢失”的锁死窗口。
+      let newToken;
+      if (payload.newToken !== undefined) {
+        if (typeof payload.newToken !== 'string' || !/^[A-Za-z0-9_-]{20,200}$/.test(payload.newToken)) {
+          throw httpError(400, 'VALIDATION', '新邀请函格式无效');
+        }
+        newToken = payload.newToken;
+      } else {
+        newToken = crypto.randomBytes(32).toString('base64url');
+      }
       const newHash = sha256(newToken);
       const updated = await store.mutate({
         baseRev,

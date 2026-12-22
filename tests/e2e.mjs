@@ -136,7 +136,8 @@ const images = [1, 2, 3, 4, 5].map((variant) => makeEvidencePng(path.join(ARTIFA
 async function startMockApi(cloud) {
   let port = 0;
   cloud.getTempFileURL = async ({ fileList }) => ({
-    fileList: fileList.map((fileID) => {
+    fileList: fileList.map((item) => {
+      const fileID = typeof item === 'string' ? item : item.fileID;
       const exists = cloud.files.has(fileID);
       return {
         fileID,
@@ -446,8 +447,8 @@ async function main() {
       await shot(pageA, '02-seat-gate-mobile.png');
       await pageA.locator('[data-testid="seat-moyu"]').click();
       await pageA.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible' });
-      await waitScore(pageA, 'moyu', '00');
-      await waitScore(pageA, 'owen', '00');
+      await waitScore(pageA, 'moyu', '0');
+      await waitScore(pageA, 'owen', '0');
       await waitPayer(pageA, '还没开张');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '先交第一张凭证');
       await assertNoHorizontalOverflow(pageA, '手机首页');
@@ -479,8 +480,8 @@ async function main() {
       await dialog.locator('[data-testid="evidence-submit"]').click();
       await dialog.waitFor({ state: 'hidden', timeout: 15_000 });
       await waitToast(pageA, '已入账');
-      await waitScore(pageA, 'moyu', '01');
-      await waitScore(pageA, 'owen', '00');
+      await waitScore(pageA, 'moyu', '1');
+      await waitScore(pageA, 'owen', '0');
       await waitPayer(pageA, '摸鱼');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '摸鱼比 Owen 多熬了 1 晚');
       const receipt = await pageA.locator('aside').filter({ hasText: '夜宵铺 · 2号桌' }).innerText();
@@ -497,8 +498,8 @@ async function main() {
       assert.equal(pageB.url().includes('#k='), false, 'Owen 的 URL token 也应被抹掉');
       await pageB.locator('[data-testid="seat-owen"]').click();
       await pageB.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible' });
-      await waitScore(pageB, 'moyu', '01');
-      await waitScore(pageB, 'owen', '00');
+      await waitScore(pageB, 'moyu', '1');
+      await waitScore(pageB, 'owen', '0');
       await waitPayer(pageB, '摸鱼');
       const heroCta = await pageB.locator('[data-testid="hero-evidence-cta"]').innerText();
       assert.ok(heroCta.includes('交这一夜的凭证'), 'Owen 自己还没交，按钮应是交凭证');
@@ -510,7 +511,7 @@ async function main() {
       await openEvidence(pageB, '[data-testid="hero-evidence-cta"]');
       await submitEvidence(pageB, { clock: '00:48', file: images[1] });
       await waitToast(pageB, '两盏灯都亮了');
-      await waitScore(pageB, 'owen', '00');
+      await waitScore(pageB, 'owen', '0');
       await waitPayer(pageB, '摸鱼');
       const slip = await pageB.locator('[data-testid="bill-slip"]').innerText();
       assert.ok(slip.includes('摸鱼比 Owen 多熬了 1 晚'), '00:48 不计过点，比分仍 1:0');
@@ -536,34 +537,34 @@ async function main() {
       await openEvidence(pageB, '[data-testid="ledger-evidence-cta"]');
       await submitEvidence(pageB, { date: '2026-12-22', clock: '01:10', file: images[2] });
       await waitToast(pageB, '迟交，次数照算');
-      await waitScore(pageB, 'moyu', '01');
-      await waitScore(pageB, 'owen', '01');
+      await waitScore(pageB, 'moyu', '1');
+      await waitScore(pageB, 'owen', '1');
       await waitPayer(pageB, '摸鱼');
       const slip = await pageB.locator('[data-testid="bill-slip"]').innerText();
       assert.ok(slip.includes('平局') && slip.includes('老规矩本人'), '平局应为摸鱼买单，并给出老规矩本人鉴定');
-      await waitScore(pageA, 'owen', '01');
+      await waitScore(pageA, 'owen', '1');
       await waitPayer(pageA, '摸鱼');
     });
 
     await step('Owen 再补 12-21 的 02:05：次数 1:2，晚睡更多的 Owen 请客', async () => {
       await openEvidence(pageB, '[data-testid="ledger-evidence-cta"]');
       await submitEvidence(pageB, { date: '2026-12-21', clock: '02:05', file: images[2] });
-      await waitScore(pageB, 'owen', '02');
+      await waitScore(pageB, 'owen', '2');
       await waitPayer(pageB, 'Owen');
       const slip = await pageB.locator('[data-testid="bill-slip"]').innerText();
       assert.ok(slip.includes('Owen 比摸鱼多熬了 1 晚') && slip.includes('开饭报幕员'), 'Owen 多熬 1 晚应显示 Owen 请客');
       await settleUi(pageB);
       await scrollSection(pageB, '#bill');
       await shot(pageB, '09-desktop-bill-owen-pays.png');
-      await waitScore(pageA, 'owen', '02');
+      await waitScore(pageA, 'owen', '2');
       await waitPayer(pageA, 'Owen');
     });
 
     await step('边界 01:00 整不算：摸鱼补 12-20 的 01:00，只记准点不涨次数', async () => {
       await openEvidence(pageA, '[data-testid="dock-evidence-cta"]');
       await submitEvidence(pageA, { date: '2026-12-20', clock: '01:00', file: images[3] });
-      await waitScore(pageA, 'moyu', '01');
-      await waitScore(pageA, 'owen', '02');
+      await waitScore(pageA, 'moyu', '1');
+      await waitScore(pageA, 'owen', '2');
       await waitPayer(pageA, 'Owen');
       const ticket = pageA.locator('[data-testid="night-ticket-2026-12-20"]');
       await ticket.scrollIntoViewIfNeeded();
@@ -597,14 +598,14 @@ async function main() {
       await editDialog.locator('[data-testid="evidence-submit"]').click();
       await editDialog.waitFor({ state: 'hidden', timeout: 15_000 });
       await waitToast(pageA, '已重交');
-      await waitScore(pageA, 'moyu', '02');
-      await waitScore(pageA, 'owen', '02');
+      await waitScore(pageA, 'moyu', '2');
+      await waitScore(pageA, 'owen', '2');
       await waitPayer(pageA, '摸鱼');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '平局');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '老规矩本人');
       // 等 Owen 的桌面轮询也拿到改到 01:01 的最新战况，再拍桌面截图。
-      await waitScore(pageB, 'moyu', '02');
-      await waitScore(pageB, 'owen', '02');
+      await waitScore(pageB, 'moyu', '2');
+      await waitScore(pageB, 'owen', '2');
       await waitPayer(pageB, '摸鱼');
       await waitText(pageB.locator('[data-testid="bill-slip"]'), '老规矩本人');
       const ticketText = await pageA.locator('[data-testid="night-ticket-2026-12-20"]').innerText();
@@ -628,8 +629,8 @@ async function main() {
       await openEvidence(pageB, '[data-testid="ledger-evidence-cta"]');
       await submitEvidence(pageB, { date: '2026-12-19', clock: '00:30', file: images[1] });
       await waitToast(pageB, '已入账');
-      await waitScore(pageB, 'moyu', '02');
-      await waitScore(pageB, 'owen', '02');
+      await waitScore(pageB, 'moyu', '2');
+      await waitScore(pageB, 'owen', '2');
       await settleUi(pageB);
 
       const extraTicket = pageB.locator('[data-testid="night-ticket-2026-12-19"]');
@@ -647,8 +648,8 @@ async function main() {
       await editDialog.waitFor({ state: 'hidden', timeout: 10_000 });
       await waitToast(pageB, '已撤回 Owen 在 12.19 这一夜的凭证');
       await waitText(extraTicket, '空着，点此补交');
-      await waitScore(pageB, 'moyu', '02');
-      await waitScore(pageB, 'owen', '02');
+      await waitScore(pageB, 'moyu', '2');
+      await waitScore(pageB, 'owen', '2');
       await waitPayer(pageB, '摸鱼');
       await settleUi(pageB);
     });
@@ -678,11 +679,11 @@ async function main() {
       await confirm.getByRole('button', { name: '封账，开新局', exact: true }).click();
       await settings.waitFor({ state: 'hidden', timeout: 10_000 });
       await waitToast(pageB, '第 02 局开张');
-      await waitScore(pageB, 'moyu', '00');
-      await waitScore(pageB, 'owen', '00');
+      await waitScore(pageB, 'moyu', '0');
+      await waitScore(pageB, 'owen', '0');
       await waitPayer(pageB, '还没开张');
       await waitText(pageB.locator('#bill'), '第 02 局 · 已交 0 夜');
-      await waitScore(pageA, 'moyu', '00');
+      await waitScore(pageA, 'moyu', '0');
       await waitPayer(pageA, '还没开张');
 
       await settleUi(pageB);
@@ -732,7 +733,7 @@ async function main() {
       await pageA.getByRole('button', { name: /凭邀请函入座/ }).click();
       await pageA.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible', timeout: 10_000 });
       // 身份是这台设备自己的座位，换邀请函不会丢；再确认页面上仍是摸鱼。
-      await waitScore(pageA, 'moyu', '00');
+      await waitScore(pageA, 'moyu', '0');
       await waitPayer(pageA, '还没开张');
       await settleUi(pageA);
       await scrollSection(pageA, '#top');
@@ -740,7 +741,7 @@ async function main() {
 
       await settings.getByRole('button', { name: '关闭账本管理' }).click();
       await settings.waitFor({ state: 'hidden' });
-      await waitScore(pageB, 'moyu', '00');
+      await waitScore(pageB, 'moyu', '0');
       await waitPayer(pageB, '还没开张');
     });
 
@@ -752,11 +753,59 @@ async function main() {
       await offlineBar.waitFor({ state: 'visible', timeout: 10_000 });
       await waitText(offlineBar, '离线中');
       assert.equal(await pageA.locator('[data-testid="hero-evidence-cta"]').isVisible(), true, '离线时仍能看缓存');
+      assert.equal(await pageA.locator('[data-testid="hero-evidence-cta"]').isDisabled(), true, '离线时首页交凭证按钮应禁用');
+      assert.equal(await pageA.locator('[data-testid="dock-evidence-cta"]').isDisabled(), true, '离线时手机底栏交凭证按钮应禁用');
       await pageA.waitForTimeout(200);
       await shot(pageA, '19-mobile-offline-cache.png');
       controlA.offline = false;
       await offlineBar.getByRole('button', { name: '重试' }).click();
       await offlineBar.waitFor({ state: 'hidden', timeout: 10_000 });
+      assert.equal(await pageA.locator('[data-testid="dock-evidence-cta"]').isDisabled(), false, '重连后交凭证按钮恢复');
+    });
+
+    await step('窄屏 320px 兜底：入席页、首页、交凭证与设置底部抽屉都不横向溢出', async () => {
+      const contextC = await browser.newContext({
+        viewport: { width: 320, height: 720 },
+        deviceScaleFactor: 1,
+        isMobile: true,
+        hasTouch: true,
+        locale: 'zh-CN',
+      });
+      await attachApiMock(contextC, api.port);
+      const pageC = await contextC.newPage();
+      watchPage(pageC, '窄屏-320');
+      await pageC.clock.install({ time: BROWSER_NOW });
+      await pageC.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+      await pageC.getByRole('heading', { name: /两位常客/ }).waitFor();
+      await assertNoHorizontalOverflow(pageC, '320 入席页');
+      await scrollSection(pageC, '#top');
+      await shot(pageC, '20-narrow-320-invite.png');
+
+      await pageC.goto('about:blank');
+      await pageC.goto(newInviteUrl, { waitUntil: 'domcontentloaded' });
+      await pageC.locator('[data-testid="seat-owen"]').click();
+      await pageC.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible' });
+      await assertNoHorizontalOverflow(pageC, '320 首页');
+      await scrollSection(pageC, '#top');
+      await shot(pageC, '21-narrow-320-hero.png');
+
+      await pageC.locator('[data-testid="dock-evidence-cta"]').click();
+      const sheetPanel = pageC.locator('dialog[open] > div').first();
+      await sheetPanel.waitFor({ state: 'visible' });
+      const sheetOverflow = await sheetPanel.evaluate((el) => el.scrollWidth - el.clientWidth);
+      assert.ok(sheetOverflow <= 1, `320 交凭证抽屉出现横向溢出：${sheetOverflow}px`);
+      await shot(pageC, '22-narrow-320-evidence.png');
+      await pageC.locator('dialog[open]').getByRole('button', { name: '先不交' }).click();
+      await pageC.locator('dialog[open]').waitFor({ state: 'hidden' });
+
+      await pageC.locator('[data-testid="open-settings"]').click();
+      const settingsPanel = pageC.locator('dialog[open] > div').first();
+      await settingsPanel.waitFor({ state: 'visible' });
+      await waitText(settingsPanel, '2 号桌的抽屉');
+      const settingsOverflow = await settingsPanel.evaluate((el) => el.scrollWidth - el.clientWidth);
+      assert.ok(settingsOverflow <= 1, `320 账本管理抽屉出现横向溢出：${settingsOverflow}px`);
+      await shot(pageC, '23-narrow-320-settings.png');
+      await contextC.close();
     });
 
     await step('收尾检查：无未捕获异常、无控制台错误、准备退出', async () => {

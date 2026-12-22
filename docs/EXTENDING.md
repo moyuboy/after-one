@@ -78,7 +78,9 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 
 ## 4. 并发、缓存与失败
 
-- 服务端写入口是 `server/src/store.js`：所有状态变更通过 `mutate` → `where({_id, rev}).update(...)`。严格操作传 `baseRev`（删除、开局、轮换）；凭证上传不传 `baseRev`，CAS 冲突时基于最新文档重跑纯变换，最多 4 次。不要绕过 `store.mutate` 直接写 collection。
+- 服务端写入口是 `server/src/store.js`：所有状态变更通过 `mutate` → `where({_id, rev}).update(...)`。严格操作传 `baseRev`（删除、开局、轮换）；凭证上传不传 `baseRev`，CAS 冲突时基于最新文档重跑纯变换，最多 4 次，并且写入前复核 `tokenHash` 与鉴权时一致（防止轮换与在途上传竞态）。不要绕过 `store.mutate` 直接写 collection。
+- 轮换邀请函的 token 由前端 `generateInviteToken()` 先生成，作为 `pendingToken` 写进 session 后才请求服务端；若响应丢失，用新 token 探测 `/api/state` 判断是否已切换，旧 token 的 401 也优先采用本机 pending/更新的 session。改轮换流程时保留这层，不要把新 token 只放在响应里。
+- 多标签页下 `expireSession(failedToken)` 先看 sessionStorage 里是否有比 failedToken 更新的 token 或 pendingToken，有就采用并重新加载，绝不把另一个标签页刚写好的新邀请函清掉。
 - 凭证替换：同一 `(roundId, playerId, nightDate)` 的新证据复用旧记录 `id/createdAt`，新证据分配新 `evidenceId`；旧云文件进 `pendingDeletes`，由 `flushPendingDeletes` 清；上传/变更失败时必须删掉刚上传的新文件，避免孤儿。
 - 前端“先落盘再显示成功”的次序同样重要：`acceptSnapshot` 验证后才写缓存、更新 UI；失败不提交，保留已填表单和图片。
 - 轮询 4.5 秒；`refresh` 内部合并并发请求；401 会清本地 token 与缓存回入席页；网络错误时如有缓存则显示离线横幅，不伪装成空账。
@@ -96,16 +98,16 @@ CloudBase 默认网关：
 ## 6. 验收命令与门槛
 
 ```powershell
-npm test               # 领域/状态机/schema；97 条
-npm run test:api       # handler+store+mockCloud；17 组
+npm test               # 领域/状态机/schema/对账展示；105 条
+npm run test:api       # handler+store+mockCloud；21 组
 npm run build          # tsc + Vite 单文件，约 1.0MB
-npm run test:e2e       # 真实 Edge：14 组（手机 390 摸鱼 + 桌面 1440 Owen）
+npm run test:e2e       # 真实 Edge：15 组（手机 390 摸鱼 + 桌面 1440 Owen + 320 窄屏）
 node scripts/smoke-cloud.cjs   # 真实 CloudBase API 冒烟（会撤回测试记录）
 node scripts/smoke-ui-live.mjs # 真实线上页面冒烟（会撤回测试记录）
 ```
 
 - 修改结算/时间/凭证门槛：三套测试都必须动；不能只改 UI 文案或只改单测。
-- 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前记得覆盖。
+- 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前记得覆盖。改文案若引入子集外的字，按 `scripts/subset-fonts.py` 说明重做字体子集。
 - 修改服务端后必须 `tcb fn deploy ...` 再跑 `smoke-cloud.cjs` 或真线上验收。
 - 任何真实云端测试结束后，确认真实账本 `records=0`（可 `node scripts/init-cloud.cjs --force`），别把测试凭证留到两人的正式账本里。
 

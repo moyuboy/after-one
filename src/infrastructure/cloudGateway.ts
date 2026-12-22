@@ -193,16 +193,17 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
     async rotateInvite(
       token: string,
       baseRev: number,
+      nextToken: string,
     ): Promise<Result<{ token: string; snapshot: RemoteSnapshot }>> {
       const response = await requestJson<Record<string, unknown>>(token, base, '/api/rotate', {
         method: 'POST',
         timeoutMs: 25_000,
-        body: { baseRev },
+        body: { baseRev, newToken: nextToken },
       });
       if (!response.ok) return response;
       const snapshot = parseSnapshot(response.value);
       if (!snapshot.ok) return snapshot;
-      if (typeof response.value.token !== 'string' || response.value.token.length < 20) {
+      if (response.value.token !== nextToken) {
         return fail('SERVER', '新邀请链接生成异常，请稍后再试。');
       }
       return ok({ token: response.value.token, snapshot: snapshot.value });

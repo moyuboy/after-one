@@ -171,8 +171,10 @@
 }
 
 .offlineRetry {
+  display: inline-flex;
+  align-items: center;
   flex: 0 0 auto;
-  min-height: 34px;
+  min-height: 44px;
   padding: 5px 8px;
   font-family: var(--font-display);
   font-size: 0.95rem;
@@ -239,7 +241,7 @@
 
 .footerCols p {
   color: rgba(255, 250, 240, 0.72);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   line-height: 1.75;
 }
 
@@ -251,7 +253,7 @@
   padding-top: 15px;
   color: rgba(255, 250, 240, 0.5);
   font-family: var(--font-mono);
-  font-size: 0.57rem;
+  font-size: 0.62rem;
   line-height: 1.7;
   letter-spacing: 0.06em;
 }
@@ -442,7 +444,7 @@
   }
 
   .footerCols p {
-    font-size: 0.77rem;
+    font-size: 0.8rem;
   }
 
   .footerMotto {
@@ -454,7 +456,7 @@
     flex-direction: column;
     gap: 4px;
     padding-top: 13px;
-    font-size: 0.52rem;
+    font-size: 0.6rem;
   }
 
   .mobileDock {
@@ -484,7 +486,7 @@
 
   .dockLabel {
     color: rgba(255, 250, 240, 0.58);
-    font-size: 0.62rem;
+    font-size: 0.67rem;
     line-height: 1.4;
     letter-spacing: 0.04em;
     white-space: nowrap;
@@ -492,7 +494,7 @@
 
   .dockScore strong {
     font-family: var(--font-display);
-    font-size: 1.15rem;
+    font-size: 1.1rem;
     font-weight: 400;
     line-height: 1.1;
     letter-spacing: 0.02em;
@@ -527,7 +529,7 @@
     width: calc(100vw - 24px);
     max-width: none;
     padding: 10px 8px 10px 12px;
-    font-size: 0.78rem;
+    font-size: 0.82rem;
   }
 }
 

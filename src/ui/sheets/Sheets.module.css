@@ -82,7 +82,7 @@
 .sheetSub {
   margin-top: 8px;
   color: var(--ink-soft);
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   line-height: 1.7;
 }
 
@@ -222,7 +222,7 @@
 }
 
 .quickBtn {
-  min-height: 34px;
+  min-height: 40px;
   padding: 5px 10px;
   border: 1px solid var(--ink-line-strong);
   background: transparent;
@@ -288,7 +288,7 @@
 
 .blockHint {
   color: var(--ink-soft);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   line-height: 1.6;
 }
 
@@ -410,7 +410,7 @@
 }
 
 .nowBtn {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 0.88rem;
   box-shadow: 3px 3px 0 var(--ink);
 }
@@ -501,7 +501,7 @@
 
 .uploadText small {
   color: var(--ink-soft);
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   line-height: 1.55;
 }
 
@@ -546,7 +546,7 @@
 .fileName {
   overflow: hidden;
   color: var(--ink);
-  font-size: 0.84rem;
+  font-size: 0.88rem;
   font-weight: 700;
   line-height: 1.5;
   text-overflow: ellipsis;
@@ -555,7 +555,7 @@
 
 .fileMeta {
   color: var(--ink-soft);
-  font-size: 0.69rem;
+  font-size: 0.75rem;
   line-height: 1.55;
 }
 
@@ -592,7 +592,7 @@
 
 .privacyNote {
   color: var(--ink-soft);
-  font-size: 0.72rem;
+  font-size: 0.79rem;
   line-height: 1.7;
 }
 
@@ -614,7 +614,7 @@
   border: 1px solid var(--ink-line);
   background: rgba(29, 26, 21, 0.045);
   color: var(--ink-soft);
-  font-size: 0.74rem;
+  font-size: 0.79rem;
   line-height: 1.72;
 }
 
@@ -637,11 +637,12 @@
   align-items: center;
   align-self: flex-start;
   gap: 6px;
-  padding: 3px 0;
+  min-height: 40px;
+  padding: 7px 0;
   border: 0;
   background: none;
   color: var(--red-deep);
-  font-size: 0.76rem;
+  font-size: 0.81rem;
   line-height: 1.5;
   text-align: left;
   text-decoration: underline;
@@ -959,7 +960,7 @@
 .detailFootNote {
   margin-top: 16px;
   color: var(--ink-soft);
-  font-size: 0.71rem;
+  font-size: 0.77rem;
   line-height: 1.75;
 }
 
@@ -972,7 +973,7 @@
   border: 1px solid var(--ink-line);
   background: rgba(255, 250, 240, 0.4);
   color: var(--ink-soft);
-  font-size: 0.78rem;
+  font-size: 0.83rem;
   line-height: 1.78;
 }
 
@@ -1010,6 +1011,7 @@
   font-size: 1.5rem;
   font-weight: 400;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .settingsNotice {
@@ -1057,7 +1059,7 @@
 
 .settingText p {
   color: var(--ink-soft);
-  font-size: 0.77rem;
+  font-size: 0.82rem;
   line-height: 1.75;
 }
 
@@ -1171,7 +1173,7 @@
 .newLinkBox p {
   margin-top: 9px;
   color: rgba(255, 250, 240, 0.62);
-  font-size: 0.7rem;
+  font-size: 0.77rem;
   line-height: 1.7;
 }
 
@@ -1182,7 +1184,7 @@
 .settingsFoot {
   margin-top: 15px;
   color: var(--ink-soft);
-  font-size: 0.68rem;
+  font-size: 0.74rem;
   line-height: 1.7;
   text-align: right;
 }
@@ -1230,8 +1232,8 @@
   }
 
   .sheetHeader :global(.iconBtn) {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 
   .sheetTitle {
@@ -1239,7 +1241,7 @@
   }
 
   .sheetSub {
-    font-size: 0.77rem;
+    font-size: 0.83rem;
     line-height: 1.65;
   }
 
@@ -1262,7 +1264,11 @@
 
   .quickBtn {
     flex: 1;
-    min-height: 36px;
+    min-height: 44px;
+  }
+
+  .blockHint {
+    font-size: 0.77rem;
   }
 
   .sleeperCard {
@@ -1302,6 +1308,11 @@
     gap: 10px;
   }
 
+  .dangerLink {
+    min-height: 44px;
+    padding: 10px 0;
+  }
+
   .sheetActions > :global(.btn:not(.btn--primary)) {
     flex: 1 1 96px;
   }
@@ -1319,6 +1330,7 @@
   .detailFacts > div {
     flex-direction: column;
     gap: 1px;
+    font-size: 0.81rem;
   }
 
   .detailFacts dt {
@@ -1338,15 +1350,15 @@
   }
 
   .statBox {
-    padding: 9px 9px 10px;
+    padding: 9px 8px 10px;
   }
 
   .statBox strong {
-    font-size: 1.2rem;
+    font-size: 1.12rem;
   }
 
   .statBox span {
-    font-size: 0.63rem;
+    font-size: 0.68rem;
   }
 
   .settingRow {
@@ -1388,6 +1400,23 @@
   .panel {
     padding-right: 14px;
     padding-left: 14px;
+  }
+
+  .settingsStats {
+    gap: 5px;
+  }
+
+  .statBox {
+    padding: 7px 6px 8px;
+  }
+
+  .statBox strong {
+    font-size: 0.93rem;
+  }
+
+  .statBox span {
+    font-size: 0.59rem;
+    letter-spacing: 0;
   }
 
   .nowBtn {

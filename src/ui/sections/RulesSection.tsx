@@ -28,7 +28,7 @@ export function RulesSection() {
             </p>
             <div className={styles.ruleFoot}>
               <span className={styles.dotRule} aria-hidden="true" />
-              按时线 · 第二天 18:00 前
+              按时线 · 不晚于次日 18:00
             </div>
           </article>
 

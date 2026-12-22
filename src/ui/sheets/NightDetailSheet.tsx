@@ -103,7 +103,7 @@ function PlayerEvidence({
               <dt>本人确认入睡</dt>
               <dd>
                 {clock?.nextDay ? '次日 ' : '当天 '}
-                {clock?.clock} · {late ? '过点，记 1 次' : '在线内，不计过点'}
+                {clock?.clock} · {late ? '过了 01:00，记 1 次过点' : '未过 01:00，不计过点'}
               </dd>
             </div>
             <div>
@@ -146,7 +146,7 @@ function PlayerEvidence({
             <p>
               {isOwn
                 ? '这一夜你还没交截图，先交凭证才算入账。'
-                : `${meta.name}还没交这一夜的凭证，等本人来交。凭证不能代交。`}
+                : `${meta.name}还没交这一夜的凭证，等本人来交。请让本人自己交这张凭证。`}
             </p>
             {!readOnly && isOwn && (
               <button type="button" className="btn btn--small btn--primary" onClick={onEditOwn}>
@@ -215,7 +215,7 @@ export function NightDetailSheet({
           <p className={styles.sheetSub}>
             {readOnly
               ? '这一局已经封账，凭证只读留档。'
-              : '两人各交各的截图、各自签时间；对方的凭证只能看，不能代交或代改。'}
+              : '两人各交各的截图、各自签时间。页面上只能操作自己座位的凭证；同桌的人，请别替对方代交或代改。'}
           </p>
         </div>
         <button type="button" className="iconBtn" aria-label="关闭这一夜详情" onClick={onClose}>

@@ -31,9 +31,12 @@ function createStore({ db, cloud, config = CONFIG }) {
     try {
       const res = await cloud.deleteFile({ fileList: [fileId] });
       const item = res && res.fileList && res.fileList[0];
-      if (res && item && (item.code === 'SUCCESS' || (!item.code && !item.message))) return true;
+      const code = String((item && item.code) || '');
+      const message = String((item && item.message) || '');
+      // 不存在的文件就是已经清理干净了；把“删除成功”和“幂等消失”都视为完成，避免队列死头。
+      if (res && item && (code === 'SUCCESS' || (!item.code && !item.message) || /NONEXIST|NOT[_-]?EXIST|NoSuchKey|NOT[_-]?FOUND/i.test(`${code} ${message}`))) return true;
       if (res && Array.isArray(res.fileList) && res.fileList.length && !item && !res.code) return true;
-      console.warn('AFTERONE_DELETE_FILE_PARTIAL', item && item.code);
+      console.warn('AFTERONE_DELETE_FILE_PARTIAL', code);
       return false;
     } catch (err) {
       console.error('AFTERONE_DELETE_FILE_ERROR', err && err.message);
@@ -87,7 +90,7 @@ function createStore({ db, cloud, config = CONFIG }) {
   /** 尽力清理队列里的旧文件；删不掉就留到下次访问或写入时再试，不阻塞主操作。 */
   async function flushPendingDeletes(doc) {
     let current = doc;
-    const queue = [...(current.pendingDeletes || [])].slice(0, 20);
+    const queue = [...(current.pendingDeletes || [])].slice(0, 50);
     for (const item of queue) {
       if (!item || typeof item.fileId !== 'string' || typeof item.evidenceId !== 'string') continue;
       if (!(current.pendingDeletes || []).some((x) => x.evidenceId === item.evidenceId)) continue;

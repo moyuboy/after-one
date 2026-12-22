@@ -263,10 +263,11 @@ function AppView() {
           vm={vm}
           data={data}
           playerId={playerId}
+          offline={state.sync === 'offline'}
           onRecord={openDefaultEvidence}
           onOpenNight={(nightDate) => openNightDetail(vm.activeRound.id, nightDate)}
         />
-        <BillSection vm={vm} onRecord={openDefaultEvidence} />
+        <BillSection vm={vm} offline={state.sync === 'offline'} onRecord={openDefaultEvidence} />
         <LedgerSection vm={vm} data={data} onRecord={openDefaultEvidence} onOpenNight={openNightDetail} />
         <RulesSection />
       </main>
@@ -302,19 +303,18 @@ function AppView() {
         <div className={styles.dockScore}>
           <span className={styles.dockLabel}>第 {roundLabel} 局 · 本轮过点</span>
           <strong>
-            摸鱼 {String(vm.tally.late.moyu).padStart(2, '0')}
-            <i>:</i>
-            {String(vm.tally.late.owen).padStart(2, '0')} Owen
+            摸鱼 {vm.tally.late.moyu} 次 <i>·</i> Owen {vm.tally.late.owen} 次
           </strong>
         </div>
         <button
           type="button"
           className={`btn btn--primary ${styles.dockBtn}`}
           onClick={openDefaultEvidence}
+          disabled={state.sync === 'offline'}
           data-testid="dock-evidence-cta"
         >
           <IconCamera size={18} />
-          交凭证
+          {state.sync === 'offline' ? '离线中' : '交凭证'}
         </button>
       </div>
 

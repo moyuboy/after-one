@@ -1,80 +1,26 @@
 import {
-  PLAYER_META,
   formatRoundNumber,
-  type PlayerId,
 } from '../../domain/model';
-import type { Settlement } from '../../domain/settlement';
 import type { ViewModel } from '../../application/selectors';
+import { getBarAriaLabel, getBillCopy, getGapLabel } from '../../application/billPresentation';
 import styles from './BillSection.module.css';
 
 interface BillSectionProps {
   vm: ViewModel;
+  offline: boolean;
   onRecord: () => void;
 }
 
-interface BillCopy {
-  payerName: string;
-  payerId: PlayerId | null;
-  verdict: string;
-  title: string;
-}
-
-function billCopy(settlement: Settlement): BillCopy {
-  if (!settlement.hasRecords || !settlement.payer) {
-    return {
-      payerName: '还没开张',
-      payerId: null,
-      verdict: '先交第一张凭证，账单才有人认领。老规矩还在：平局算摸鱼的。',
-      title: '还没落座',
-    };
-  }
-
-  const { moyu, owen } = settlement.late;
-  const payer = settlement.payer;
-  const payerName = PLAYER_META[payer].name;
-
-  if (settlement.tie) {
-    return {
-      payerName,
-      payerId: payer,
-      verdict: `${moyu} : ${owen}，平局。按老规矩，这顿摸鱼请。菜单让 Owen 先看。`,
-      title: '老规矩本人',
-    };
-  }
-
-  if (settlement.leader === 'moyu') {
-    return {
-      payerName,
-      payerId: payer,
-      verdict: `摸鱼比 Owen 多熬了 ${settlement.gap} 晚。这顿摸鱼请，Owen，菜单慢慢看。`,
-      title: '账单快递员',
-    };
-  }
-
-  return {
-    payerName,
-    payerId: payer,
-    verdict: `Owen 比摸鱼多熬了 ${settlement.gap} 晚。这顿 Owen 请，摸鱼，别跟请客的人客气。`,
-    title: '开饭报幕员',
-  };
-}
-
-export function BillSection({ vm, onRecord }: BillSectionProps) {
+export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
   const { settlement, tally, activeRound } = vm;
-  const copy = billCopy(settlement);
+  const copy = getBillCopy(settlement);
   const totalLate = tally.totalLate;
   const moyuWidth = totalLate > 0 ? `${(tally.late.moyu / totalLate) * 100}%` : '0%';
   const owenWidth = totalLate > 0 ? `${(tally.late.owen / totalLate) * 100}%` : '0%';
   const roundLabel = formatRoundNumber(activeRound.number);
   const payerIsMoyu = copy.payerId === 'moyu';
   const payerIsOwen = copy.payerId === 'owen';
-
-  const gapText =
-    totalLate === 0
-      ? '还没开单'
-      : settlement.tie
-        ? `平手 · ${tally.late.moyu} : ${tally.late.owen}`
-        : `相差 ${settlement.gap} 次`;
+  const gapText = getGapLabel(settlement);
 
   return (
     <section className={styles.bill} id="bill" aria-labelledby="bill-title">
@@ -101,16 +47,19 @@ export function BillSection({ vm, onRecord }: BillSectionProps) {
                   <span>摸鱼</span>
                   <small>MOYU</small>
                 </div>
-                <strong className={styles.scoreNumber} data-testid="score-moyu">
-                  {String(tally.late.moyu).padStart(2, '0')}
-                </strong>
+                <div className={styles.scoreFigure}>
+                  <strong className={styles.scoreNumber} data-testid="score-moyu">
+                    {tally.late.moyu}
+                  </strong>
+                  <span className={styles.scoreUnit}>次</span>
+                </div>
                 <span className={styles.scoreLabel}>1 点后入睡次数</span>
                 <span className={`${styles.payerTag} ${payerIsMoyu ? '' : styles.payerTagHidden}`} aria-hidden={!payerIsMoyu}>
                   {settlement.hasRecords && payerIsMoyu ? '这顿他请' : '暂时安全'}
                 </span>
               </div>
 
-              <span className={styles.colon} aria-hidden="true">:</span>
+              <span className={styles.vs} aria-hidden="true">比</span>
 
               <div className={`${styles.playerCell} ${styles.playerCellRight} ${styles.playerOwen}`}>
                 <div className={styles.playerHead}>
@@ -118,9 +67,12 @@ export function BillSection({ vm, onRecord }: BillSectionProps) {
                   <span>Owen</span>
                   <small>OWEN</small>
                 </div>
-                <strong className={styles.scoreNumber} data-testid="score-owen">
-                  {String(tally.late.owen).padStart(2, '0')}
-                </strong>
+                <div className={styles.scoreFigure}>
+                  <strong className={styles.scoreNumber} data-testid="score-owen">
+                    {tally.late.owen}
+                  </strong>
+                  <span className={styles.scoreUnit}>次</span>
+                </div>
                 <span className={styles.scoreLabel}>1 点后入睡次数</span>
                 <span className={`${styles.payerTag} ${payerIsOwen ? '' : styles.payerTagHidden}`} aria-hidden={!payerIsOwen}>
                   {settlement.hasRecords && payerIsOwen ? '这顿他请' : '暂时安全'}
@@ -136,7 +88,7 @@ export function BillSection({ vm, onRecord }: BillSectionProps) {
               <div
                 className={styles.barTrack}
                 role="img"
-                aria-label={totalLate > 0 ? `过点次数占比：摸鱼 ${tally.late.moyu} 次，Owen ${tally.late.owen} 次` : '还没有过点记录'}
+                aria-label={getBarAriaLabel(settlement)}
               >
                 {totalLate > 0 ? (
                   <>
@@ -189,8 +141,8 @@ export function BillSection({ vm, onRecord }: BillSectionProps) {
                 <div className={`ruleDotted ${styles.slipRule}`} />
                 <div className={styles.slipFoot}>
                   <span>照次数，不照嗓门</span>
-                  <button type="button" className={styles.slipAction} onClick={onRecord}>
-                    去交凭证 →
+                  <button type="button" className={styles.slipAction} onClick={onRecord} disabled={offline}>
+                    {offline ? '离线中 · 先看账' : '去交凭证 →'}
                   </button>
                 </div>
               </aside>

@@ -450,6 +450,79 @@ test('轮换邀请函：旧 token 立即失效、新 token 可用、公开响应
   assert.equal(wrongRev.status, 409);
 });
 
+test('轮换邀请函可由客户端先给 nextToken（应对响应丢失）；非法 nextToken 被拒', async () => {
+  const { call, getDoc } = setup();
+  const state = await call('GET', '/api/state');
+  const clientChosen = 'ClientChosenNextToken_0123456789abcdefghijklmnopqrstuvwxyz';
+  const rotated = await call('POST', '/api/rotate', {
+    body: { baseRev: state.body.rev, newToken: clientChosen },
+  });
+  assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
+  assert.equal(rotated.body.token, clientChosen);
+  assert.equal(getDoc().tokenHash, sha256(clientChosen));
+  const withNew = await call('GET', '/api/state', { token: clientChosen });
+  assert.equal(withNew.status, 200);
+
+  const invalid = await call('POST', '/api/rotate', {
+    token: clientChosen,
+    body: { baseRev: withNew.body.rev, newToken: 'short' },
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.code, 'VALIDATION');
+  const stillWorks = await call('GET', '/api/state', { token: clientChosen });
+  assert.equal(stillWorks.status, 200);
+});
+
+test('轮换与在途上传竞态：旧链接鉴权通过后邀请函被轮换，上传不得入账且清理新文件', async () => {
+  const { call, cloud, getDoc } = setup();
+  const originalUpload = cloud.uploadFile.bind(cloud);
+  let rotated = false;
+  cloud.uploadFile = async (args) => {
+    if (!rotated) {
+      rotated = true;
+      const state = await call('GET', '/api/state');
+      const rotation = await call('POST', '/api/rotate', { body: { baseRev: state.body.rev } });
+      assert.equal(rotation.status, 200);
+    }
+    return originalUpload(args);
+  };
+  const response = await call('POST', '/api/evidence', { body: evidenceBody() });
+  assert.equal(response.status, 401, JSON.stringify(response.body));
+  assert.equal(response.body.code, 'UNAUTHORIZED');
+  assert.equal(getDoc().data.records.length, 0);
+  assert.equal(cloud.files.size, 0, '失败的上传文件必须被删除');
+  assert.equal(getDoc().pendingDeletes.length, 0);
+});
+
+test('凭证签名地址按要求传 per-file maxAge=600，旧签名的顶层 maxAge 写法不再使用', async () => {
+  const { call, cloud } = setup();
+  const submitted = await call('POST', '/api/evidence', { body: evidenceBody() });
+  const evidenceId = submitted.body.data.records[0].evidence.id;
+  const seen = [];
+  const original = cloud.getTempFileURL.bind(cloud);
+  cloud.getTempFileURL = async (args) => {
+    seen.push(args);
+    return original(args);
+  };
+  const result = await call('GET', '/api/evidence-url', { query: { evidenceId } });
+  assert.equal(result.status, 200);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].maxAge, undefined);
+  assert.deepEqual(seen[0].fileList.map((item) => ({ fileID: item.fileID, maxAge: item.maxAge })), [
+    { fileID: seen[0].fileList[0].fileID, maxAge: 600 },
+  ]);
+});
+
+test('过老的补记夜被服务端拒绝，与前端日期下限一致', async () => {
+  const { call, cloud } = setup();
+  const response = await call('POST', '/api/evidence', {
+    body: evidenceBody({ nightDate: '2024-12-31', clock: '01:30' }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(response.body.code, 'VALIDATION');
+  assert.equal(cloud.files.size, 0);
+});
+
 test('删改与新开局失败时账本保持原样', async () => {
   const { call, getDoc } = setup();
   const before = getDoc().rev;

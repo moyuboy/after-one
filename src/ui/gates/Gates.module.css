@@ -245,7 +245,8 @@
 }
 
 .inviteInput::placeholder {
-  color: rgba(98, 88, 74, 0.55);
+  color: #7a6e5e;
+  opacity: 1;
 }
 
 .inviteInput:focus {
@@ -274,7 +275,7 @@
   margin-top: 15px;
   padding-right: 46px;
   color: var(--ink-soft);
-  font-size: 0.7rem;
+  font-size: 0.77rem;
   line-height: 1.75;
 }
 
@@ -423,7 +424,7 @@
 .seatLatin {
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.65rem;
   line-height: 1.5;
   letter-spacing: 0.1em;
 }
@@ -467,7 +468,7 @@
   max-width: 620px;
   margin: 27px auto 0;
   color: var(--ink-soft);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   line-height: 1.8;
   text-align: center;
 }

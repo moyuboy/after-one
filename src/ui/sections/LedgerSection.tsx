@@ -159,7 +159,7 @@ function RecordNight({
 
       <div className={styles.recordActions}>
         <span className={night.complete ? styles.recordStatusDone : styles.recordStatusPending}>
-          {night.complete ? '两位都交了' : `还差 ${pendingNames}`}
+          {night.complete ? '两位都交了' : editable ? `还差 ${pendingNames}` : `${pendingNames}未交`}
         </span>
         <button type="button" className={`btn btn--small ${styles.recordOpenBtn}`} onClick={onOpen}>
           {editable ? '看 / 改凭证' : '看凭证'}
@@ -191,7 +191,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
             <p className="kicker">NIGHT LEDGER / 夜账明细</p>
             <h2 id="ledger-title" className={`sectionTitle ${styles.title}`}>每一夜，都留着票根。</h2>
             <p className="sectionLead">
-              点一张小票，看截图、交凭证或重交自己的时间。第二天 18:00 前交算按时，晚交能补，盖个「迟交」章。
+              点一张小票，看截图、交凭证或重交自己的时间。不晚于第二天 18:00（含整点）交算按时，晚交能补，盖个「迟交」章。
             </p>
           </div>
 
