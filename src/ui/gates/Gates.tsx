@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { PLAYER_META, PLAYERS, type PlayerId } from '../../domain/model';
 import type { Result } from '../../application/ports';
 import { Brand } from '../components/Brand';
-import { IconArrowRight, IconRefresh, IconSeat } from '../components/Icons';
+import { IconArrowRight, IconMoon, IconRefresh, IconSeat, IconStar, IconSun } from '../components/Icons';
+import { PixelDuoScene, PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import { useTheme } from '../hooks/useTheme';
 import styles from './Gates.module.css';
 
@@ -16,7 +17,7 @@ function GateThemeButton() {
       aria-label={theme === 'dark' ? '切换到开灯模式（浅色）' : '切换到关灯模式（深色）'}
       title={theme === 'dark' ? '开灯' : '关灯'}
     >
-      <span aria-hidden="true">{theme === 'dark' ? '☼' : '☾'}</span>
+      {theme === 'dark' ? <IconSun size={22} /> : <IconMoon size={22} />}
     </button>
   );
 }
@@ -57,10 +58,9 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
 
       <main className={`container ${styles.inviteGrid}`}>
         <div className={styles.inviteCopy}>
-          <p className={`kicker ${styles.inviteKicker}`}>INVITATION ONLY / 凭函入座</p>
+          <p className={`kicker ${styles.inviteKicker}`}>插入卡带 · 开启双人夜账</p>
           <h1 className={styles.giantTitle}>
-            两位常客，
-            <br />
+            两位常客，<br className={styles.titleBreak} />
             <span className={styles.marked}>一张夜账。</span>
           </h1>
           <p className={styles.lead}>
@@ -72,52 +72,71 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
             <li><b>02</b><span>01:00 整不算，01:01 起才算过点。</span></li>
             <li><b>03</b><span>次数多的人请客；平局，算摸鱼的。</span></li>
           </ul>
+          <div className={styles.sceneDesktop} aria-hidden="true">
+            <PixelDuoScene />
+          </div>
         </div>
 
         <div className={styles.inviteCardFrame}>
-          <form className={styles.inviteCard} onSubmit={(event) => void handleSubmit(event)} noValidate>
-            <div className={styles.cardHead}>
-              <span>入 席 登 记</span>
+          <div className={styles.sceneMobile} aria-hidden="true">
+            <div className={styles.sceneMobileCanvas}>
+              <PixelDuoScene compact />
             </div>
-            <h2 className={styles.cardTitle}>把邀请函放这儿。</h2>
-            <p className={styles.cardDesc}>粘贴对方发来的整条邀请链接，或只贴后面的邀请码。</p>
+          </div>
 
-            <div className={styles.field}>
-              <label htmlFor="invite-input" className={styles.inputLabel}>邀请链接 / 邀请码</label>
-              <input
-                id="invite-input"
-                type="text"
-                className={styles.inviteInput}
-                value={input}
-                onChange={(event) => {
-                  setInput(event.target.value);
-                  if (error) setError(null);
-                }}
-                placeholder="粘贴邀请链接（带 #k=…）"
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? 'invite-error' : undefined}
-              />
+          <div className={styles.cartridge}>
+            <div className={styles.cartTop} aria-hidden="true">
+              <span className={styles.cartLabel}>CARTRIDGE · 2P</span>
+              <span className={styles.cartLed} />
             </div>
+            <div className={styles.cartRidges} aria-hidden="true">
+              <i /><i /><i /><i /><i /><i />
+            </div>
+            <form className={styles.inviteCard} onSubmit={(event) => void handleSubmit(event)} noValidate>
+              <div className={styles.cardHead}>
+                <span>入 席 登 记</span>
+                <span className={styles.cardHeadCode}>NO.02</span>
+              </div>
+              <h2 className={styles.cardTitle}>把邀请函放这儿。</h2>
+              <p className={styles.cardDesc}>粘贴对方发来的整条邀请链接，或只贴后面的邀请码。</p>
 
-            {error && (
-              <p id="invite-error" className={styles.gateError} role="alert">
-                {error}
+              <div className={styles.field}>
+                <label htmlFor="invite-input" className={styles.inputLabel}>邀请链接 / 邀请码</label>
+                <input
+                  id="invite-input"
+                  type="text"
+                  className={styles.inviteInput}
+                  value={input}
+                  onChange={(event) => {
+                    setInput(event.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="粘贴邀请链接（带 #k=…）"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? 'invite-error' : undefined}
+                />
+              </div>
+
+              {error && (
+                <p id="invite-error" className={styles.gateError} role="alert">
+                  {error}
+                </p>
+              )}
+
+              <button type="submit" className={`btn btn--primary btn--block ${styles.inviteBtn}`} disabled={busy}>
+                <IconSeat size={19} />
+                {busy ? '正在对暗号…' : '凭邀请函入座'}
+              </button>
+
+              <p className={styles.cardFoot}>
+                手里没有链接？找摸鱼或 Owen 再发一次。
               </p>
-            )}
-
-            <button type="submit" className={`btn btn--primary btn--block ${styles.inviteBtn}`} disabled={busy}>
-              <IconSeat size={19} />
-              {busy ? '正在对暗号…' : '凭邀请函入座'}
-            </button>
-
-            <p className={styles.cardFoot}>
-              手里没有链接？找摸鱼或 Owen 再发一次。
-            </p>
-          </form>
+            </form>
+          </div>
         </div>
       </main>
 
@@ -142,7 +161,7 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
 
       <main className={`container ${styles.identityWrap}`}>
         <div className={styles.identityHead}>
-          <p className="kicker">TAKE YOUR SEAT / 对号入座</p>
+          <p className="kicker">选择你的角色 · SELECT PLAYER</p>
           <h1 className={styles.identityTitle}>先认领<span className={styles.marked}>你的座位。</span></h1>
           <p className={styles.lead}>
             这台设备是谁在用？只决定新交的凭证记在谁名下；之后随时能在右上角「账本」里换座。
@@ -159,13 +178,19 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
               data-testid={`seat-${id}`}
             >
               <span className={styles.seatTop}>
-                <span className={styles.seatNo}>{index === 0 ? 'A' : 'B'}</span>
-                <span className={styles.seatLatin}>{PLAYER_META[id].latin} · 常客</span>
+                <span className={styles.seatNo}>{index === 0 ? '1P' : '2P'}</span>
+                <span className={styles.seatLatin}>
+                  <span className={styles.seatCursor} aria-hidden="true">▶</span>
+                  {PLAYER_META[id].latin}
+                </span>
               </span>
-              <span className={styles.seatName}>{PLAYER_META[id].name}</span>
+              <span className={styles.avatarFrame}>
+                {id === 'moyu' ? <PixelMoyu size={112} /> : <PixelOwen size={112} />}
+              </span>
+              <span className={styles.seatName}>{index === 0 ? '1P · 摸鱼' : '2P · Owen'}</span>
               <span className={styles.seatAction}>
                 我是{PLAYER_META[id].name}
-                <IconArrowRight size={19} />
+                <IconArrowRight size={16} />
               </span>
             </button>
           ))}
@@ -181,7 +206,10 @@ export function LoadingScreen() {
     <div className={styles.centerPage} role="status" aria-live="polite">
       <div className={styles.loadingWrap}>
         <div className={styles.loadingCard}>
-          <Brand />
+          <div className={styles.loadingHead}>
+            <Brand />
+            <span className={styles.pixelTag}>LOADING</span>
+          </div>
           <div className={styles.loadingRule} aria-hidden="true" />
           <div className={styles.loadingRow}>
             <i className={styles.bigSpinner} aria-hidden="true" />
@@ -189,6 +217,9 @@ export function LoadingScreen() {
               <strong>正在翻账本…</strong>
               <span>把 2 号桌的小票找出来</span>
             </div>
+          </div>
+          <div className={styles.pixelBar} aria-hidden="true">
+            <i /><i /><i /><i /><i /><i /><i /><i />
           </div>
         </div>
       </div>
@@ -207,7 +238,12 @@ export function ErrorScreen({ message, busy, onRetry, onReenter }: ErrorScreenPr
   return (
     <div className={styles.centerPage}>
       <div className={styles.errorCard} role="alert">
-        <Brand />
+        <div className={styles.errorTop}>
+          <Brand />
+          <div className={styles.errorSprite} aria-hidden="true">
+            <PixelMoyu size={84} mood="tired" />
+          </div>
+        </div>
         <p className={`kicker ${styles.errorKicker}`}>LEDGER UNAVAILABLE / 暂时断线</p>
         <h1 className={styles.errorTitle}>账本暂时没翻开。</h1>
         <p className={styles.errorText}>
@@ -222,7 +258,10 @@ export function ErrorScreen({ message, busy, onRetry, onReenter }: ErrorScreenPr
             换一张邀请函
           </button>
         </div>
-        <p className={styles.errorFoot}>没有缓存可以看的时候，2 号桌不会假装账本是空的。</p>
+        <p className={styles.errorFoot}>
+          <IconStar size={14} aria-hidden="true" />
+          没有缓存可以看的时候，2 号桌不会假装账本是空的。
+        </p>
       </div>
     </div>
   );

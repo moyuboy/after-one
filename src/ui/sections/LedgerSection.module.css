@@ -1,8 +1,8 @@
 .ledger {
   position: relative;
-  padding: clamp(58px, 7vw, 96px) 0 clamp(66px, 8vw, 108px);
-  overflow: hidden;
-  overflow: clip;
+  padding: 48px 0 56px;
+  border-bottom: 3px solid var(--ink);
+  color: var(--ink);
 }
 
 .head {
@@ -10,8 +10,8 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 22px 32px;
-  margin-bottom: clamp(26px, 3.8vw, 40px);
+  gap: 20px 28px;
+  margin-bottom: 28px;
 }
 
 .headCopy {
@@ -20,7 +20,10 @@
 }
 
 .title {
-  margin-top: 12px;
+  margin-top: 10px;
+  color: var(--ink);
+  font-size: 36px;
+  line-height: 1.25;
 }
 
 .controls {
@@ -28,27 +31,27 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding-bottom: 4px;
 }
 
 .tabs {
   display: inline-flex;
-  border: 1.5px solid var(--ink);
-  background: var(--paper-3);
-  box-shadow: 3px 3px 0 var(--ink);
+  border: 3px solid var(--ink);
+  background: var(--paper-2);
+  box-shadow: 4px 4px 0 var(--ink);
+  border-radius: 0;
 }
 
 .tab {
-  min-height: 40px;
-  padding: 0 15px;
-  border-left: 1px solid var(--ink);
+  min-height: 44px;
+  padding: 0 16px;
+  border-left: 2px solid var(--ink);
   background: transparent;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 1.01rem;
+  font-size: 14px;
   line-height: 1;
-  letter-spacing: 0.02em;
-  transition: background-color 150ms ease, color 150ms ease;
+  border-radius: 0;
+  transition: none;
 }
 
 .tab:first-child {
@@ -56,153 +59,192 @@
 }
 
 .tab[aria-pressed='true'] {
-  background: var(--dark-bg);
-  color: var(--dark-ink);
+  background: #ffd964;
+  color: #261c18;
 }
 
 .tab:hover:not([aria-pressed='true']) {
-  background: var(--yolk);
+  background: var(--surface-hover);
+}
+
+.ledgerCta {
+  min-height: 46px;
+  border: 3px solid #261c18 !important;
+  background: #c93420 !important;
+  color: #fff9eb !important;
+  box-shadow: 4px 4px 0 var(--ink) !important;
+  font-size: 16px !important;
+  border-radius: 0 !important;
+  transition: none !important;
+}
+
+.ledgerCta:hover:not(:disabled) {
+  background: #b32b1a !important;
+  transform: none !important;
+}
+
+.ledgerCta:active:not(:disabled) {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 2px 2px 0 var(--ink) !important;
 }
 
 .recentPanel {
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 18px;
+  min-width: 0;
 }
 
 .emptyNote {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 17px;
-  padding: 13px 16px;
-  border: 1.5px dashed var(--ink-line-strong);
-  background: var(--surface-tint);
+  gap: 12px 16px;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
+  box-shadow: 4px 4px 0 var(--ink);
+  border-radius: 0;
 }
 
 .emptyMark {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  border: 1.5px solid var(--ink);
-  border-radius: 50%;
-  color: var(--red-text);
+  width: 36px;
+  height: 36px;
+  border: 2px solid #261c18;
+  background: #ffd964;
+  color: #261c18;
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 16px;
   line-height: 1;
-  transform: rotate(-8deg);
+  border-radius: 0;
 }
 
 .emptyNote p {
-  flex: 1 1 280px;
+  flex: 1 1 240px;
   color: var(--ink-soft);
-  font-size: 0.86rem;
-  line-height: 1.78;
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 .emptyNote b {
   color: var(--ink);
+  font-size: 14px;
 }
 
+/* —— 近 7 夜：像素存档槽 —— */
 .ticketGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 15px 12px;
+  gap: 16px 12px;
   align-items: stretch;
 }
 
 .ticketItem {
   display: flex;
   min-width: 0;
-  filter: drop-shadow(3px 3px 0 var(--ink));
-  transition: transform 180ms var(--ease-out), filter 180ms var(--ease-out);
-}
-
-.ticketItem:hover {
-  filter: drop-shadow(5px 6px 0 var(--ink));
-  transform: translateY(-4px) rotate(-0.55deg);
+  transition: none;
 }
 
 .ticket {
-  --ink-2: #2c271f;
-  color: #1d1a15;
   position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
-  min-height: 188px;
-  padding: 14px 12px 24px;
-  background-color: #fffaf0;
-  
-  clip-path: var(--zigzag);
-  color: #1d1a15;
-  --ink: #1d1a15;
-  --ink-soft: #5d5346;
-  --red-text: #b23e27;
-  --ink-line-strong: rgba(29, 26, 21, 0.5);
+  min-height: 204px;
+  padding: 12px 11px 12px;
+  border: 3px solid var(--ink);
+  background-color: var(--paper-3);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  border-radius: 0;
   text-align: left;
+  transition: none;
+}
+
+.ticket:hover {
+  background-color: var(--surface-hover);
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+.ticket:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .ticketCurrent {
-  background-color: var(--surface-selected);
+  border-color: #d9412b;
+  background-color: var(--paper-3);
+  box-shadow: 4px 4px 0 #d9412b;
+}
+
+.ticketCurrent:hover {
+  background-color: var(--paper-3);
+  box-shadow: 5px 5px 0 #d9412b;
 }
 
 .ticketQuiet {
-  background-color: var(--surface-tint);
-}
-
-.currentFlag {
-  position: absolute;
-  top: 10px;
-  right: 9px;
-  padding: 1px 5px 2px;
-  background: var(--red);
-  color: var(--on-accent-light);
-  font-size: 0.56rem;
-  font-weight: 700;
-  line-height: 1.45;
-  letter-spacing: 0.03em;
-  transform: rotate(3deg);
+  background-color: var(--paper-2);
 }
 
 .ticketTop {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 5px;
-  padding-right: 42px;
+  gap: 2px 5px;
+  padding-right: 0;
 }
 
 .ticketDate {
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 1.55rem;
-  line-height: 1;
-  letter-spacing: 0.015em;
+  font-size: 24px;
+  line-height: 1.1;
   white-space: nowrap;
 }
 
 .ticketWeekday {
   color: var(--ink-soft);
-  font-size: 0.66rem;
+  font-size: 12px;
   line-height: 1.3;
   white-space: nowrap;
 }
 
-.ticketRule {
+.currentFlag {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 5px;
+  padding: 1px 5px;
+  border: 2px solid #261c18;
+  background: #b32b1a;
+  color: #fff9eb;
+  font-size: 12px;
+  line-height: 1.25;
+  border-radius: 0;
+  white-space: nowrap;
+}
+
+.slotRule {
+  display: block;
   flex: 0 0 auto;
-  margin: 10px 0 3px;
+  height: 3px;
+  margin: 9px 0 4px;
+  background: var(--ink-line);
 }
 
 .ticketRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  min-height: 32px;
-  padding: 3px 0;
-  border-bottom: 1px solid var(--ink-line);
+  gap: 4px 6px;
+  min-height: 34px;
+  padding: 4px 0;
+  border-bottom: 2px solid var(--ink-line);
 }
 
 .ticketWho {
@@ -211,91 +253,91 @@
   gap: 5px;
   flex: 0 0 auto;
   color: var(--ink);
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
 }
 
-.personDot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
+.miniAvatar {
+  display: inline-grid;
+  place-items: center;
   flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ink);
+  background: #fff9eb;
+  border-radius: 0;
+  overflow: hidden;
 }
 
-.moyu {
-  background: var(--green);
-}
-
-.owen {
-  background: var(--brown);
+.miniAvatar svg {
+  width: 20px;
+  height: 20px;
 }
 
 .ticketMissing {
   flex: 0 0 auto;
-  padding-bottom: 1px;
-  border-bottom: 1px dashed var(--ink-line-strong);
+  padding: 1px 4px;
+  border: 2px dashed var(--ink-soft);
   color: var(--ink-soft);
-  font-size: 0.68rem;
-  line-height: 1.3;
+  font-size: 12px;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
 .ticketWhen {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 3px;
+  gap: 2px 4px;
   min-width: 0;
-  white-space: nowrap;
 }
 
 .ticketWhen small {
   color: var(--ink-soft);
-  font-size: 0.55rem;
-  font-weight: 700;
-  line-height: 1;
+  font-size: 12px;
+  line-height: 1.1;
 }
 
 .ticketWhen b {
+  color: var(--ink);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .miniLate,
 .miniCalm {
   font-style: normal;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
 .miniLate {
-  padding: 0 3px 1px;
-  border: 1px solid var(--red);
-  color: var(--red);
-  font-family: var(--font-display);
-  font-size: 0.68rem;
-  transform: rotate(-3deg);
+  padding: 0 3px;
+  border: 2px solid #b32b1a;
+  background: #ffe1d6;
+  color: #a52313;
+  font-size: 12px;
+  border-radius: 0;
 }
 
 .miniCalm {
   color: var(--ink-soft);
-  font-size: 0.58rem;
+  font-size: 12px;
 }
 
 .miniLateFlag {
-  color: var(--red);
-  font-size: 0.6rem;
+  padding: 0 3px;
+  background: #261c18;
+  color: #ffd964;
+  font-size: 12px;
   font-style: normal;
-  font-weight: 700;
-  line-height: 1;
+  line-height: 1.3;
+  border-radius: 0;
 }
 
 .ticketBottom {
@@ -304,40 +346,39 @@
   justify-content: space-between;
   gap: 4px;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 10px;
   color: var(--ink-soft);
-  font-size: 0.65rem;
-  font-weight: 700;
+  font-size: 12px;
   line-height: 1.35;
-  white-space: nowrap;
 }
 
 .ticketArrow {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--ink-line-strong);
-  border-radius: 50%;
-  transition: background-color 150ms ease, color 150ms ease;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ink);
+  background: var(--paper-3);
+  color: var(--ink);
+  border-radius: 0;
+  transition: none;
 }
 
-.ticketItem:hover .ticketArrow {
-  background: var(--dark-bg);
-  color: var(--dark-ink);
+.ticket:hover .ticketArrow {
+  background: var(--ink);
+  color: var(--paper-3);
 }
 
 .gridFoot {
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.62rem;
-  line-height: 1.7;
-  letter-spacing: 0.025em;
+  font-size: 12px;
+  line-height: 1.6;
   text-align: right;
 }
 
-/* —— 全部记录：更像账本的明细行 —— */
+/* —— 全部记录：RPG 冒险记录卡列表 —— */
 .allPanel {
   min-width: 0;
 }
@@ -353,32 +394,32 @@
 
 .roundSelectWrap {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  color: var(--ink-soft);
-  font-size: 0.76rem;
-  font-weight: 700;
+  color: var(--ink);
+  font-size: 12px;
   line-height: 1.5;
 }
 
 .roundSelect {
   appearance: none;
   -webkit-appearance: none;
-  max-width: min(270px, 70vw);
-  min-height: 39px;
+  min-width: 0;
+  max-width: min(290px, 76vw);
+  min-height: 44px;
   padding: 7px 34px 7px 12px;
-  border: 1.5px solid var(--ink);
+  border: 3px solid var(--ink);
   border-radius: 0;
-  background-color: #fffaf0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23b23e27' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-color: var(--paper-3);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23b32b1a' d='M0 0h12v2H0zM2 2h8v2H2zM4 4h4v2H4zM5 6h2v2H5z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 11px center;
-  background-size: 10px 7px;
-  box-shadow: 2px 2px 0 var(--ink);
+  background-position: right 10px center;
+  background-size: 12px 8px;
+  box-shadow: 4px 4px 0 var(--ink);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 0.79rem;
-  font-weight: 700;
+  font-size: 16px;
   line-height: 1.4;
   cursor: pointer;
 }
@@ -390,69 +431,74 @@
   gap: 8px 10px;
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 12px;
   line-height: 1.6;
 }
 
 .archivedTag {
-  padding: 1px 7px 2px;
-  border: 1px solid var(--ink-line-strong);
-  color: var(--ink-2);
+  padding: 2px 7px;
+  border: 2px solid var(--ink);
+  background: var(--paper-3);
+  color: var(--ink);
   font-family: var(--font-body);
-  font-size: 0.69rem;
-  font-weight: 700;
-  transform: rotate(-1.2deg);
+  font-size: 12px;
+  border-radius: 0;
 }
 
 .archivedNote {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   padding: 10px 14px;
-  border: 1.5px dashed var(--ink-line-strong);
-  background: var(--surface-tint);
-  color: var(--ink-soft);
-  font-size: 0.8rem;
-  line-height: 1.75;
+  border: 2px solid var(--ink);
+  background: #ffd964;
+  color: #261c18;
+  box-shadow: 4px 4px 0 var(--ink);
+  font-size: 12px;
+  line-height: 1.7;
+  border-radius: 0;
 }
 
 .recordList {
   display: flex;
   flex-direction: column;
-  border-top: 2px solid var(--ink);
+  gap: 14px;
 }
 
 .recordRow {
   display: grid;
-  grid-template-columns: 106px minmax(0, 1fr) auto;
+  grid-template-columns: 100px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 18px 24px;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--ink-line);
+  gap: 16px 24px;
+  padding: 14px 16px;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
+  box-shadow: 4px 4px 0 var(--ink);
+  border-radius: 0;
 }
 
 .recordDate {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .recordDate strong {
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: 2rem;
-  line-height: 1;
-  letter-spacing: 0.01em;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 1.1;
 }
 
 .recordDate span {
   color: var(--ink-soft);
-  font-size: 0.72rem;
+  font-size: 12px;
   line-height: 1.4;
 }
 
 .recordPlayers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 26px;
+  gap: 12px 22px;
 }
 
 .recordPlayer {
@@ -466,14 +512,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 14px;
   line-height: 1.2;
-}
-
-.recordWho .personDot {
-  width: 8px;
-  height: 8px;
 }
 
 .recordWhen {
@@ -492,37 +534,38 @@
 
 .recordTimeWrap small {
   color: var(--ink-soft);
-  font-size: 0.63rem;
-  font-weight: 700;
+  font-size: 12px;
 }
 
 .recordTimeWrap b {
+  color: var(--ink);
   font-family: var(--font-mono);
-  font-size: 1.02rem;
-  font-weight: 500;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .recordLate {
-  padding: 1px 5px 2px;
-  border: 1px solid var(--red);
-  color: var(--red);
-  font-family: var(--font-display);
-  font-size: 0.78rem;
+  padding: 1px 5px;
+  border: 2px solid #b32b1a;
+  background: #ffe1d6;
+  color: #a52313;
+  font-size: 12px;
   font-style: normal;
-  line-height: 1.2;
+  line-height: 1.25;
+  border-radius: 0;
   white-space: nowrap;
-  transform: rotate(-2deg);
 }
 
 .recordCalm {
-  padding: 1px 4px;
-  border: 1px solid var(--ink-line-strong);
-  color: var(--ink-soft);
-  font-size: 0.65rem;
+  padding: 1px 5px;
+  border: 2px solid #1d5638;
+  background: #d6f0cf;
+  color: #1d5638;
+  font-size: 12px;
   font-style: normal;
-  line-height: 1.4;
+  line-height: 1.25;
+  border-radius: 0;
   white-space: nowrap;
 }
 
@@ -532,30 +575,27 @@
   align-items: center;
   gap: 3px 5px;
   color: var(--ink-soft);
-  font-size: 0.69rem;
+  font-size: 12px;
   line-height: 1.5;
 }
 
 .recordSubmit i {
   font-style: normal;
-  font-weight: 700;
 }
 
 .onTimeMark {
-  color: var(--green);
+  color: var(--ink-soft);
 }
 
 .lateMark {
-  color: var(--red);
+  color: var(--red-text);
 }
 
 .recordMissing {
   width: fit-content;
-  padding-bottom: 2px;
-  border-bottom: 1px dashed var(--ink-line-strong);
   color: var(--ink-soft);
-  font-size: 0.79rem;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .recordActions {
@@ -566,23 +606,29 @@
 }
 
 .recordStatusDone {
-  color: var(--green);
-  font-size: 0.73rem;
-  font-weight: 700;
+  color: var(--ink-soft);
+  font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;
 }
 
 .recordStatusPending {
-  color: var(--red);
-  font-size: 0.73rem;
-  font-weight: 700;
+  color: var(--red-text);
+  font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;
 }
 
 .recordOpenBtn {
-  min-width: 104px;
+  min-width: 112px;
+  min-height: 44px;
+  border: 2px solid var(--ink) !important;
+  background: var(--paper-3) !important;
+  color: var(--ink) !important;
+  box-shadow: 3px 3px 0 var(--ink) !important;
+  font-size: 14px !important;
+  border-radius: 0 !important;
+  transition: none !important;
 }
 
 .emptyList {
@@ -591,50 +637,31 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 26px 20px;
-  border: 1.5px dashed var(--ink-line-strong);
+  padding: 24px 20px;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
   color: var(--ink-soft);
-  font-size: 0.9rem;
-  line-height: 1.8;
+  font-size: 14px;
+  line-height: 1.7;
+  border-radius: 0;
 }
 
 @media (max-width: 1180px) {
   .ticketGrid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px 14px;
+    gap: 14px;
   }
 
   .ticket {
-    min-height: 178px;
-    padding: 15px 15px 24px;
-  }
-
-  .ticketRow {
-    min-height: 33px;
-  }
-
-  .ticketWho {
-    font-size: 0.84rem;
-  }
-
-  .ticketWhen b {
-    font-size: 0.88rem;
-  }
-
-  .ticketMissing {
-    font-size: 0.72rem;
-  }
-
-  .ticketBottom {
-    font-size: 0.7rem;
+    min-height: 190px;
+    padding: 12px 13px;
   }
 }
 
 @media (max-width: 900px) {
   .recordRow {
     grid-template-columns: 90px minmax(0, 1fr);
-    gap: 13px 18px;
-    padding: 16px 0;
+    gap: 12px 18px;
   }
 
   .recordActions {
@@ -646,18 +673,26 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .ledger {
-    padding: 48px 0 56px;
+    padding: 32px 0 38px;
   }
 
   .head {
-    gap: 18px;
-    margin-bottom: 26px;
+    margin-bottom: 16px;
+    gap: 14px;
   }
 
   .headCopy {
     flex-basis: auto;
+  }
+
+  .headCopy .sectionLead {
+    display: none;
+  }
+
+  .title {
+    font-size: 24px;
   }
 
   .controls {
@@ -667,61 +702,64 @@
   }
 
   .tabs {
-    flex: 1 1 220px;
+    flex: 1 1 190px;
+    border-width: 2px;
+    box-shadow: 3px 3px 0 var(--ink);
   }
 
   .tab {
     flex: 1;
-    min-height: 41px;
-    padding: 0 11px;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 14px;
   }
 
+  .ledgerCta {
+    min-height: 46px;
+    padding: 0 12px;
+    font-size: 14px !important;
+  }
+
+  /* 手机横向滑动票夹 */
   .ticketGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 13px 11px;
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding: 2px 4px 10px 2px;
+    margin-inline: -2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .ticketGrid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ticketItem {
+    flex: 0 0 176px;
+    width: 176px;
+    scroll-snap-align: start;
   }
 
   .ticket {
-    min-height: 180px;
-    padding: 14px 12px 23px;
+    min-height: 204px;
+    padding: 10px 10px 10px;
+    box-shadow: 3px 3px 0 var(--ink);
   }
 
   .ticketDate {
-    font-size: 1.58rem;
-  }
-
-  .ticketWho {
-    font-size: 0.81rem;
-  }
-
-  .ticketWhen {
-    gap: 4px;
-  }
-
-  .ticketWhen b {
-    font-size: 0.85rem;
-  }
-
-  .ticketMissing {
-    font-size: 0.7rem;
+    font-size: 22px;
   }
 
   .gridFoot {
-    font-size: 0.58rem;
     text-align: left;
   }
 
   .emptyNote {
-    align-items: flex-start;
-    padding: 13px 13px;
-  }
-
-  .emptyNote p {
-    font-size: 0.82rem;
-  }
-
-  .emptyNote :global(.btn) {
-    margin-left: 55px;
+    padding: 11px 12px;
+    box-shadow: 3px 3px 0 var(--ink);
   }
 
   .allToolbar {
@@ -737,12 +775,14 @@
   .roundSelect {
     flex: 1;
     max-width: none;
+    min-height: 48px;
+    font-size: 16px;
   }
 
   .recordRow {
     grid-template-columns: minmax(0, 1fr);
-    gap: 11px;
-    padding: 16px 0;
+    gap: 10px;
+    padding: 12px;
   }
 
   .recordDate {
@@ -751,18 +791,15 @@
     gap: 8px;
   }
 
-  .recordDate strong {
-    font-size: 1.75rem;
-  }
-
   .recordPlayers {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: 10px;
   }
 
   .recordPlayer {
-    padding-left: 10px;
-    border-left: 2px solid var(--ink-line);
+    padding: 6px 8px;
+    border: 2px solid var(--ink-line);
+    background: var(--paper-3);
   }
 
   .recordActions {
@@ -771,111 +808,9 @@
   }
 }
 
-@media (max-width: 350px) {
-  .ticketGrid {
-    grid-template-columns: minmax(0, 1fr);
+@media (prefers-reduced-motion: reduce) {
+  .ledger * {
+    transition: none !important;
+    animation: none !important;
   }
-
-  .ticket {
-    min-height: 166px;
-    padding: 14px 15px 23px;
-  }
-}
-
-@media (max-width: 760px) {
-  .ledger {
-    padding: 36px 0 40px;
-  }
-
-  .head {
-    margin-bottom: 16px;
-  }
-
-  .headCopy .sectionLead {
-    display: none;
-  }
-
-  .title {
-    font-size: 2.2rem;
-  }
-
-  /* 票根横向滑动的票夹：一屏看 2 张多，不再竖排 4 行 */
-  .ticketGrid {
-    display: flex;
-    gap: 11px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-    padding: 4px 2px 12px;
-    margin-inline: -2px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .ticketGrid::-webkit-scrollbar {
-    display: none;
-  }
-
-  .ticketItem {
-    flex: 0 0 154px;
-    width: 154px;
-    filter: drop-shadow(3px 3px 0 var(--ink));
-    transform: none;
-  }
-
-  .ticketItem:hover {
-    transform: none;
-    filter: drop-shadow(3px 3px 0 var(--ink));
-  }
-
-  .ticket {
-    min-height: 174px;
-  }
-
-  .emptyNote {
-    padding: 11px 12px;
-  }
-
-  .roundSelect {
-    font-size: 16px;
-    min-height: 44px;
-  }
-
-  .tabs .tab {
-    min-height: 44px;
-  }
-}
-
-.ticket,
-.ticketCurrent,
-.ticketQuiet {
-  background-color: #fffaf0;
-  background-image: none;
-  color: #1d1a15;
-}
-
-.ticketCurrent {
-  background-color: #f5e6bf;
-}
-
-.ticketWeekday,
-.ticketMissing,
-.ticketBottom,
-.miniCalm,
-.ticketWhen small {
-  color: #5d5346;
-  font-size: 0.7rem;
-}
-
-.ticketWeekday {
-  font-size: 0.68rem;
-}
-
-.miniLate {
-  color: #b23e27;
-  font-size: 0.74rem;
-}
-
-.miniLateFlag {
-  color: #b23e27;
 }

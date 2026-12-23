@@ -11,7 +11,7 @@ import { buildInviteUrl } from '../../application/invite';
 import { copyText } from '../../lib/clipboard';
 import { useConfirm } from './ConfirmProvider';
 import { Sheet, useSheetClose } from './Sheet';
-import { IconCheck, IconClose, IconCopy, IconRefresh, IconTrash } from '../components/Icons';
+import { IconCheck, IconClose, IconCopy, IconRefresh, IconSettings, IconTrash } from '../components/Icons';
 import styles from './Sheets.module.css';
 
 interface SettingsSheetProps {
@@ -159,7 +159,12 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
       <div className={styles.sheetHeader}>
         <div>
           <p className={`kicker ${styles.kicker}`}>LEDGER DESK / 账本管理</p>
-          <h2 id={titleId} className={styles.sheetTitle}>2 号桌的抽屉</h2>
+          <div className={styles.titleRow}>
+            <span className={styles.titleAvatar} aria-hidden="true">
+              <IconSettings size={20} />
+            </span>
+            <h2 id={titleId} className={styles.sheetTitle}>2 号桌的抽屉</h2>
+          </div>
           <p className={styles.sheetSub}>账本和截图都在云端，只给摸鱼和 Owen 的邀请函看。</p>
         </div>
         <button type="button" className="iconBtn" aria-label="关闭账本管理" onClick={closeSheet}>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IconCamera, IconClock, IconCoin } from '../components/Icons';
 import styles from './RulesSection.module.css';
 
 export function RulesSection() {
@@ -29,7 +30,7 @@ export function RulesSection() {
       <div className="container">
         <header className={styles.head}>
           <div>
-            <p className="kicker">HOUSE RULES / 桌规三则</p>
+            <p className="kicker">HOW TO PLAY · 玩法说明书</p>
             <h2 id="rules-title" className={`sectionTitle ${styles.title}`}>先把规矩摆上桌。</h2>
           </div>
           <p className={styles.intro}>
@@ -53,9 +54,12 @@ export function RulesSection() {
         {showBody && (
           <>
             <div className={styles.grid} id="rules-grid-body">
-              <article className={styles.rule}>
+              <article className={`${styles.rule} ${styles.ruleItemA}`}>
                 <div className={styles.ruleTop}>
-                  <span className={styles.ruleNo}>01</span>
+                  <span className={styles.itemIconBox} aria-hidden="true">
+                    <IconCamera size={24} />
+                  </span>
+                  <span className={styles.ruleNo}>ITEM 01</span>
                   <span className={styles.ruleTag}>先留证据</span>
                 </div>
                 <h3 className={styles.ruleTitle}>截图作凭证，<br />时间本人签。</h3>
@@ -68,9 +72,12 @@ export function RulesSection() {
                 </div>
               </article>
 
-              <article className={styles.rule}>
+              <article className={`${styles.rule} ${styles.ruleItemB}`}>
                 <div className={styles.ruleTop}>
-                  <span className={styles.ruleNo}>02</span>
+                  <span className={styles.itemIconBox} aria-hidden="true">
+                    <IconClock size={24} />
+                  </span>
+                  <span className={styles.ruleNo}>ITEM 02</span>
                   <span className={styles.ruleTag}>按分钟算</span>
                 </div>
                 <h3 className={styles.ruleTitle}>一点整不算，<br />一点零一才加餐。</h3>
@@ -86,9 +93,12 @@ export function RulesSection() {
                 </p>
               </article>
 
-              <article className={styles.rule}>
+              <article className={`${styles.rule} ${styles.ruleItemC}`}>
                 <div className={styles.ruleTop}>
-                  <span className={styles.ruleNo}>03</span>
+                  <span className={styles.itemIconBox} aria-hidden="true">
+                    <IconCoin size={24} />
+                  </span>
+                  <span className={styles.ruleNo}>ITEM 03</span>
                   <span className={styles.ruleTag}>愿赌服输</span>
                 </div>
                 <h3 className={styles.ruleTitle}>多熬的人请客，<br />平局算摸鱼的。</h3>
@@ -103,9 +113,9 @@ export function RulesSection() {
             </div>
 
             <aside className={styles.note}>
-              <span className={styles.noteTape} aria-hidden="true">备注</span>
+              <span className={styles.noteTape}>备注</span>
               <p>
-                <b>晚交能补，但会盖「迟交」章。</b>
+                <b>晚交能补，但会标「迟交」。</b>
                 只改时间不会重算提交时间；换图重交或迟到补交仍按原提交时间算。开新一局后，上一局封账留档。
               </p>
             </aside>

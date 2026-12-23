@@ -1,119 +1,133 @@
 :root {
-  /* 语义纸面色板（会随“关灯”切换） */
-  --paper: #f1e6cf;
-  --paper-2: #f7edd9;
-  --paper-3: #fffaf0;
-  --paper-deep: #e2d1b1;
-  --surface-tint: rgba(255, 250, 240, 0.55);
-  --surface-solid: #fffaf0;
-  --surface-input: #fffaf0;
-  --surface-hover: rgba(255, 250, 240, 0.8);
-  --surface-selected: #f8ecc9;
+  /* ===== 像素游戏机色板（开灯 / 日间像素小票） =====
+   * 原则：全部硬边 2px 像素描边、4px 硬偏移无模糊阴影、方角（radius=0）、无圆角柔和渐变。
+   * 为了让各个组件协作一致，以下变量名保持与旧代码同名（--paper / --ink / --red 等），
+   * 但映射为像素风色板；另补充 --pixel-* 专用变量供新组件直接使用。
+   */
+  --paper: #f7e7c4;          /* 主背景：FC 游戏机卡带米黄 */
+  --paper-2: #fff2d6;        /* 抽屉/面板纸面 */
+  --paper-3: #fff9eb;        /* 高亮像素卡片底 */
+  --paper-deep: #e5c894;     /* 深一档像素米色（桌/地面暗部） */
+  --surface-tint: #f1dab0;
+  --surface-solid: #fff9eb;
+  --surface-input: #fff9eb;
+  --surface-hover: #ffe3a3;
+  --surface-selected: #ffd964;
 
-  /* 语义墨色（会随“关灯”切换为暖白） */
-  --ink: #1d1a15;
-  --ink-2: #2c271f;
-  --ink-soft: #62584a;
-  --ink-line: rgba(29, 26, 21, 0.22);
-  --ink-line-strong: rgba(29, 26, 21, 0.52);
+  --ink: #261c18;            /* 像素深色描边墨（暖黑，非纯黑） */
+  --ink-2: #3d2b23;
+  --ink-soft: #6b4e3b;       /* 次文本（在米黄底上对比度 > 5:1） */
+  --ink-line: #bfa07a;
+  --ink-line-strong: #261c18;
 
-  /* 恒定深底与深底文字（账单区、底栏、黑底提示、图片预览底）：任何模式下都不翻转 */
-  --dark-bg: #1d1a15;
-  --dark-bg-2: #27221b;
-  --dark-ink: #fffaf0;
-  --on-dark-muted: rgba(255, 250, 240, 0.74);
-  --on-dark-line: rgba(255, 250, 240, 0.24);
-  --paper-line: rgba(255, 250, 240, 0.2);
-  --on-accent-light: #fffaf0; /* 红按钮上的字：恒定浅 */
-  --on-accent-dark: #1d1a15; /* 黄标上的字：恒定深 */
-  --danger-surface: #fbebe1;
-  --danger-text: #8d2c1b;
-  --topbar-bg: #f2e7d1;
-  --page-bg-a: #f4ead6;
-  --page-bg-b: #f0e4cc;
-  --page-bg-c: #eee1c6;
-  --stroke-decor: rgba(29, 26, 21, 0.08);
-  --stamp-paper: rgba(255, 250, 240, 0.96);
-  --seat-moyu-bg: linear-gradient(145deg, #fbf3e2 8%, #e4ebdf 100%);
-  --seat-owen-bg: linear-gradient(145deg, #fbf3e2 8%, #efddcd 100%);
+  /* 恒定深底（像素夜空、底栏 HUD、对账单深色区） */
+  --dark-bg: #1d1b2e;        /* 深靛蓝像素夜空 */
+  --dark-bg-2: #2b2844;
+  --dark-ink: #fff4d4;
+  --on-dark-muted: #c9c2dc;
+  --on-dark-line: #4a456c;
+  --paper-line: #4a456c;
+  --on-accent-light: #fff9eb;
+  --on-accent-dark: #261c18;
+  --danger-surface: #ffd9cc;
+  --danger-text: #9c2828;
+  --topbar-bg: #f7e7c4;
+  --page-bg-a: #f7e7c4;
+  --page-bg-b: #f3dfb8;
+  --page-bg-c: #edd3a4;
+  --stroke-decor: #e5c894;
+  --stamp-paper: #fff9eb;
+  --seat-moyu-bg: #d6f0cf;
+  --seat-owen-bg: #ffe1b8;
 
-  --red: #b23e27;
-  --red-deep: #8d2c1b;
-  --red-text: #b23e27; /* 浅底上的文字红 */
-  --red-bright: #d4563d; /* 深底上的文字红 */
-  --yolk: #efb43d;
-  --green: #355f4c;
-  --green-bright: #a9cdb5;
-  --brown: #7a4b2a;
-  --brown-bright: #dbb08a;
-  --dark-soft: #39332a;
-  --focus-ring: #355f4c;
+  --red: #d9412b;            /* 8-bit 砖红：主行动按钮、爱心血条 */
+  --red-deep: #b32b1a;
+  --red-text: #b32b1a;
+  --red-bright: #ff6b4a;
+  --yolk: #ffc928;           /* 金币黄 */
+  --green: #2e8b57;          /* 像素草绿（摸鱼） */
+  --green-bright: #a8e68b;
+  --brown: #d97724;          /* 像素橙棕（Owen） */
+  --brown-bright: #ffbe6b;
+  --dark-soft: #3c3958;
+  --focus-ring: #1d6fb8;     /* 像素蓝焦点框 */
+  --pixel-blue: #2f80ed;
+  --pixel-sky: #6ecbf5;
 
-  --font-display: 'Smiley Sans', 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  --font-body: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
-  --font-mono: 'DM Mono', 'SFMono-Regular', Consolas, monospace;
+  --font-display: 'Fusion Pixel', monospace;
+  --font-body: 'Fusion Pixel', monospace;
+  --font-mono: 'Fusion Pixel', monospace;
 
-  --page-max: 1220px;
-  --gutter: clamp(18px, 4vw, 40px);
-  --radius: 2px;
-  --hard-shadow: 5px 5px 0 var(--ink);
+  --page-max: 1180px;
+  --gutter: 20px;
+  --radius: 0px;             /* 全局像素方角 */
+  /* 硬像素阴影：0 模糊、整数像素位移 */
+  --pixel-shadow: 4px 4px 0 #261c18;
+  --pixel-shadow-sm: 3px 3px 0 #261c18;
+  --pixel-shadow-lg: 6px 6px 0 #261c18;
+  --pixel-shadow-dark: 4px 4px 0 #0d0c16;
+  --pixel-border: 3px solid #261c18;
+  --pixel-border-thin: 2px solid #261c18;
+  --hard-shadow: 4px 4px 0 var(--ink);
   --hard-shadow-sm: 3px 3px 0 var(--ink);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: steps(4, end);
 
   --dock-h: 76px;
-  --topbar-h: 68px;
+  --topbar-h: 64px;
   --z-dock: 40;
   --z-stamp: 65;
   --z-toast: 75;
 
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .12 0 0 0 0 .07 0 0 0 .8 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.42'/%3E%3C/svg%3E");
-
-  --zigzag: polygon(
-    0 0, 100% 0, 100% calc(100% - 8px),
-    97.5% 100%, 95% calc(100% - 8px), 92.5% 100%, 90% calc(100% - 8px),
-    87.5% 100%, 85% calc(100% - 8px), 82.5% 100%, 80% calc(100% - 8px),
-    77.5% 100%, 75% calc(100% - 8px), 72.5% 100%, 70% calc(100% - 8px),
-    67.5% 100%, 65% calc(100% - 8px), 62.5% 100%, 60% calc(100% - 8px),
-    57.5% 100%, 55% calc(100% - 8px), 52.5% 100%, 50% calc(100% - 8px),
-    47.5% 100%, 45% calc(100% - 8px), 42.5% 100%, 40% calc(100% - 8px),
-    37.5% 100%, 35% calc(100% - 8px), 32.5% 100%, 30% calc(100% - 8px),
-    27.5% 100%, 25% calc(100% - 8px), 22.5% 100%, 20% calc(100% - 8px),
-    17.5% 100%, 15% calc(100% - 8px), 12.5% 100%, 10% calc(100% - 8px),
-    7.5% 100%, 5% calc(100% - 8px), 2.5% 100%, 0 calc(100% - 8px)
-  );
+  --grain: none;
+  /* 像素阶梯锯齿（规则方形锯齿，不用 2.5% 斜切 polygon） */
+  --zigzag: none;
 }
 
 :root[data-theme='dark'] {
-  --paper: #171614;
-  --paper-2: #211e1a;
-  --paper-3: #2b2722;
-  --paper-deep: #383229;
-  --surface-tint: rgba(255, 246, 223, 0.05);
-  --surface-solid: #2b2722;
-  --surface-input: #2b2722;
-  --surface-hover: rgba(255, 246, 223, 0.1);
-  --surface-selected: #3d3423;
+  /* ===== 关灯 / 夜间像素街机（夜晚星空 HUD） ===== */
+  --paper: #17162a;          /* 深夜蓝紫黑 */
+  --paper-2: #232240;        /* 面板深靛 */
+  --paper-3: #2e2c52;        /* 高亮块 */
+  --paper-deep: #141326;
+  --surface-tint: #2a284b;
+  --surface-solid: #2e2c52;
+  --surface-input: #2e2c52;
+  --surface-hover: #3d3a68;
+  --surface-selected: #5b4a1c;
 
-  --ink: #f2e8d5;
-  --ink-2: #e5d9c1;
-  --ink-soft: #b8aa92;
-  --ink-line: rgba(242, 232, 213, 0.16);
-  --ink-line-strong: rgba(242, 232, 213, 0.38);
+  --ink: #f7e7c4;            /* 深底上的米黄像素字与描边 */
+  --ink-2: #fff2d6;
+  --ink-soft: #bfb6d9;       /* 深底次文本（对比度 > 6:1） */
+  --ink-line: #4a4675;
+  --ink-line-strong: #8f88b8;
 
-  --red-text: #e5785f;
-  --red-bright: #e5785f;
-  --red-deep: #e5785f;
-  --danger-surface: rgba(178, 62, 39, 0.2);
-  --danger-text: #f3a28d;
-  --topbar-bg: #1d1b18;
-  --page-bg-a: #1a1815;
-  --page-bg-b: #171614;
-  --page-bg-c: #141311;
-  --stroke-decor: rgba(242, 232, 213, 0.09);
-  --stamp-paper: rgba(43, 39, 34, 0.97);
-  --seat-moyu-bg: linear-gradient(145deg, #2b2722 8%, #232d26 100%);
-  --seat-owen-bg: linear-gradient(145deg, #2b2722 8%, #31271f 100%);
-  --green: #a9cdb5;
-  --brown: #dbb08a;
-  --focus-ring: #a9cdb5;
+  --dark-bg: #141326;
+  --dark-bg-2: #1f1e38;
+  --dark-ink: #fff4d4;
+  --on-dark-muted: #bfb6d9;
+  --on-dark-line: #3f3b63;
+
+  --danger-surface: #4b2030;
+  --danger-text: #ff8a70;
+  --topbar-bg: #1d1b34;
+  --page-bg-a: #1a1833;
+  --page-bg-b: #17162a;
+  --page-bg-c: #131224;
+  --stroke-decor: #2a284b;
+  --stamp-paper: #2e2c52;
+  --seat-moyu-bg: #1f3b2e;
+  --seat-owen-bg: #3d2a1b;
+
+  --red: #e84a30;
+  --red-deep: #ff6b4a;
+  --red-text: #ff7d63;
+  --red-bright: #ff8a70;
+  --green: #7be09c;
+  --brown: #ffb35c;
+  --focus-ring: #6ecbf5;
+  --pixel-shadow: 4px 4px 0 #090812;
+  --pixel-shadow-sm: 3px 3px 0 #090812;
+  --pixel-shadow-lg: 6px 6px 0 #090812;
+  --hard-shadow: 4px 4px 0 #090812;
+  --hard-shadow-sm: 3px 3px 0 #090812;
 }

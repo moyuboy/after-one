@@ -23,6 +23,7 @@ import { useConfirm } from './ConfirmProvider';
 import { EvidenceImage } from './EvidenceImage';
 import { Sheet, useSheetClose } from './Sheet';
 import { IconCamera, IconClose, IconTrash } from '../components/Icons';
+import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './Sheets.module.css';
 
 interface NightDetailSheetProps {
@@ -67,7 +68,16 @@ function PlayerEvidenceCard({
     <article className={styles.detailCard} data-testid={`detail-card-${playerId}`}>
       <div className={styles.detailCardHead}>
         <div className={styles.detailPerson}>
-          <i className={`${styles.seatDot} ${styles[playerId]}`} aria-hidden="true" />
+          <span
+            className={`${styles.detailAvatar}${playerId === 'owen' ? ` ${styles.detailAvatarOwen}` : ''}`}
+            aria-hidden="true"
+          >
+            {playerId === 'moyu' ? (
+              <PixelMoyu size={26} mood={record ? (late ? 'tired' : 'normal') : 'tired'} />
+            ) : (
+              <PixelOwen size={26} mood={record ? (late ? 'tired' : 'happy') : 'normal'} />
+            )}
+          </span>
           <span className={styles.detailName}>{meta.name}</span>
           {isOwn && <small>你</small>}
         </div>

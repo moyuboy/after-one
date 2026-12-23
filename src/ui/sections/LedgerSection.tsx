@@ -4,6 +4,7 @@ import {
   PLAYERS,
   formatRoundNumber,
   type LedgerData,
+  type PlayerId,
   type SleepRecord,
 } from '../../domain/model';
 import {
@@ -18,6 +19,7 @@ import { isLateNight } from '../../domain/rules';
 import { tallyRound, type NightTally } from '../../domain/tally';
 import type { RecentNight, ViewModel } from '../../application/selectors';
 import { IconArrowRight, IconCamera } from '../components/Icons';
+import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './LedgerSection.module.css';
 
 interface LedgerSectionProps {
@@ -28,6 +30,14 @@ interface LedgerSectionProps {
 }
 
 type LedgerView = 'recent' | 'all';
+
+function MiniAvatar({ playerId }: { playerId: PlayerId }) {
+  return (
+    <span className={styles.miniAvatar} aria-hidden="true">
+      {playerId === 'moyu' ? <PixelMoyu size={32} /> : <PixelOwen size={32} />}
+    </span>
+  );
+}
 
 function recordAria(record: SleepRecord | undefined): string {
   if (!record) return '还没交凭证';
@@ -60,7 +70,7 @@ function Ticket({
           <span className={styles.ticketWeekday}>{weekdayLabel(night.nightDate)}</span>
         </span>
         {night.isCurrent && <span className={styles.currentFlag}>这一夜</span>}
-        <span className={`ruleDotted ${styles.ticketRule}`} aria-hidden="true" />
+        <span className={styles.slotRule} aria-hidden="true" />
 
         {PLAYERS.map((id) => {
           const record = night.records[id];
@@ -68,7 +78,7 @@ function Ticket({
             return (
               <span key={id} className={styles.ticketRow}>
                 <span className={styles.ticketWho}>
-                  <i className={`${styles.personDot} ${styles[id]}`} aria-hidden="true" />
+                  <MiniAvatar playerId={id} />
                   {PLAYER_META[id].name}
                 </span>
                 <span className={styles.ticketMissing}>待交</span>
@@ -81,7 +91,7 @@ function Ticket({
           return (
             <span key={id} className={styles.ticketRow}>
               <span className={styles.ticketWho}>
-                <i className={`${styles.personDot} ${styles[id]}`} aria-hidden="true" />
+                <MiniAvatar playerId={id} />
                 {PLAYER_META[id].name}
               </span>
               <span className={styles.ticketWhen}>
@@ -130,7 +140,7 @@ function RecordNight({
           return (
             <div key={id} className={styles.recordPlayer}>
               <span className={styles.recordWho}>
-                <i className={`${styles.personDot} ${styles[id]}`} aria-hidden="true" />
+                <MiniAvatar playerId={id} />
                 {PLAYER_META[id].name}
               </span>
               {record ? (
@@ -188,10 +198,10 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
       <div className="container">
         <header className={styles.head}>
           <div className={styles.headCopy}>
-            <p className="kicker">NIGHT LEDGER / 夜账明细</p>
-            <h2 id="ledger-title" className={`sectionTitle ${styles.title}`}>每一夜，都留着票根。</h2>
+            <p className="kicker">MEMORY CARD · 存档槽 / 夜账明细</p>
+            <h2 id="ledger-title" className={`sectionTitle ${styles.title}`}>每一夜，都留着存档。</h2>
             <p className="sectionLead">
-              点一张小票，看截图、交凭证或重交自己的时间。不晚于第二天 18:00（含整点）交算按时，晚交能补，盖个「迟交」章。
+              点一张存档卡，看截图、交凭证或重交自己的时间。不晚于第二天 18:00（含整点）交算按时，晚交能补，标个「迟交」。
             </p>
           </div>
 
@@ -216,7 +226,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
             </div>
             <button
               type="button"
-              className="btn btn--small btn--primary"
+              className={`btn btn--small btn--primary ${styles.ledgerCta}`}
               onClick={onRecord}
               data-testid="ledger-evidence-cta"
             >
@@ -233,7 +243,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
                 <span className={styles.emptyMark} aria-hidden="true">空</span>
                 <p>
                   <b>2 号桌还没开单。</b>
-                  点任意一晚，把第一张「屏幕使用时间」凭证交上；两盏灯都亮了，这夜才算记齐。
+                  点任意一晚，把第一张「屏幕使用时间」凭证交上；两张存档都写好，这夜才算记齐。
                 </p>
                 <button type="button" className="btn btn--small" onClick={onRecord}>
                   交第一张

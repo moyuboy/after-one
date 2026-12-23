@@ -39,7 +39,7 @@ export function useTheme(): { theme: ThemeName; toggleTheme: () => void; setThem
       document.documentElement.dataset.theme = next;
       document.documentElement.style.colorScheme = next;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next === 'dark' ? '#141311' : '#f1e6cf');
+      if (meta) meta.setAttribute('content', next === 'dark' ? '#17162a' : '#f7e7c4');
     }
     if (persist) {
       try {

@@ -10,17 +10,16 @@
 
 .page::before {
   content: '02';
-  position: absolute;
-  right: -0.02em;
-  bottom: -0.2em;
+  position: fixed;
+  right: 8px;
+  bottom: -0.18em;
   z-index: -1;
   color: transparent;
   font-family: var(--font-mono);
-  font-size: clamp(13rem, 32vw, 30rem);
-  font-weight: 500;
-  line-height: 0.72;
-  letter-spacing: -0.08em;
-  -webkit-text-stroke: 1px var(--stroke-decor);
+  font-size: clamp(12rem, 30vw, 26rem);
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  -webkit-text-stroke: 2px var(--stroke-decor);
   user-select: none;
   pointer-events: none;
 }
@@ -30,200 +29,285 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  width: min(100% - var(--gutter) * 2, 1280px);
+  width: min(100% - var(--gutter) * 2, 1180px);
   margin: 0 auto;
-  padding: 21px 0;
-  border-bottom: 1px solid var(--ink-line);
+  padding: 14px 0;
+  border-bottom: 3px solid var(--ink);
+}
+
+.topActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .topTag {
-  color: var(--ink-soft);
+  display: inline-block;
+  padding: 2px 8px;
+  border: 2px solid var(--ink);
+  background: var(--yolk);
+  color: #261c18;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
-  font-weight: 500;
+  font-size: 12px;
   line-height: 1.5;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
+.gateThemeBtn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper-3);
+  color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: none;
+}
+
+.gateThemeBtn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+/* —— 入席页：插入卡带 · 开启双人夜账 —— */
 .inviteGrid {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1.08fr) minmax(340px, 0.78fr);
+  grid-template-columns: minmax(0, 1.06fr) minmax(340px, 0.8fr);
   align-items: center;
-  gap: clamp(28px, 5vw, 72px);
-  padding-top: clamp(34px, 5vw, 70px);
-  padding-bottom: clamp(44px, 6vw, 80px);
+  gap: clamp(28px, 4.5vw, 64px);
+  padding-top: clamp(26px, 4vw, 56px);
+  padding-bottom: clamp(36px, 5vw, 68px);
 }
 
 .inviteCopy {
   min-width: 0;
-  padding-bottom: 8px;
+}
+
+.inviteKicker {
+  font-size: 12px;
 }
 
 .giantTitle {
-  margin-top: 18px;
+  margin-top: 14px;
   font-family: var(--font-display);
-  font-size: clamp(3.4rem, 6vw, 6.1rem);
+  font-size: clamp(2.4rem, 4.8vw, 3.8rem);
   font-weight: 400;
-  line-height: 1.04;
-  letter-spacing: 0.015em;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--ink);
 }
 
 .marked {
-  position: relative;
-  z-index: 0;
   display: inline-block;
-  padding: 0 0.06em;
-}
-
-.marked::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  right: -0.03em;
-  bottom: 0.07em;
-  left: -0.02em;
-  height: 0.32em;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 2px solid #261c18;
   background: var(--yolk);
-  transform: skewX(-11deg) rotate(-1deg);
-  opacity: 0.92;
+  color: #261c18;
+  box-shadow: 4px 4px 0 #261c18;
+  line-height: 1.25;
 }
 
 .lead {
-  max-width: 35em;
-  margin-top: 23px;
+  max-width: 34em;
+  margin-top: 20px;
   color: var(--ink-soft);
-  font-size: clamp(0.96rem, 1.15vw, 1.06rem);
-  line-height: 1.95;
+  font-size: 13px;
+  line-height: 1.75;
 }
 
 .facts {
   max-width: 470px;
-  margin-top: 26px;
-  border-top: 1.5px solid var(--ink);
+  margin-top: 22px;
+  border-top: 3px solid var(--ink);
 }
 
 .facts li {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--ink-line);
+  padding: 9px 0;
+  border-bottom: 2px dashed var(--ink-line);
   color: var(--ink-2);
-  font-size: 0.86rem;
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .facts b {
   flex: 0 0 auto;
+  padding: 0 4px;
+  border: 2px solid var(--ink);
+  background: var(--paper-3);
   color: var(--red-text);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 500;
-  letter-spacing: 0.05em;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
 }
 
+.mobileRuleLine {
+  display: none;
+}
+
+.sceneDesktop {
+  margin-top: 24px;
+  max-width: 480px;
+  padding: 6px;
+  border: 3px solid var(--ink);
+  background: var(--paper-3);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.sceneMobile {
+  display: none;
+}
+
+/* FC 游戏卡带外框：厚像素边 + 8px 硬阴影 + 防滑槽 */
 .inviteCardFrame {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 416px;
+  max-width: 424px;
   margin-left: auto;
-  filter: drop-shadow(7px 7px 0 var(--ink));
-  transform: rotate(1.5deg);
+  filter: none;
+  transform: none;
+}
+
+.cartridge {
+  border: 4px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper-deep);
+  box-shadow: 8px 8px 0 var(--ink);
+  color: var(--ink);
+}
+
+.cartTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px 8px;
+  border-bottom: 3px solid var(--ink);
+  background: #c42d19;
+}
+
+.cartLabel {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: #fff9eb;
+}
+
+.cartLed {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #261c18;
+  background: var(--yolk);
+}
+
+.cartRidges {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 18px;
+  border-bottom: 3px solid var(--ink);
+  background: var(--paper-deep);
+}
+
+.cartRidges i {
+  display: block;
+  width: 14px;
+  height: 6px;
+  background: var(--ink);
 }
 
 .inviteCard {
   position: relative;
-  padding: 28px 27px 40px;
-  background-color: var(--paper-3);
-  background-image:
-    linear-gradient(180deg, var(--surface-tint), transparent 25%);
-  clip-path: var(--zigzag);
-  color: #1d1a15;
-  --ink: #1d1a15;
-  --ink-2: #2c271f;
-  --ink-soft: #5d5346;
-  --ink-line: rgba(29,26,21,0.22);
-  --ink-line-strong: rgba(29,26,21,0.5);
-  --surface-input: #fffdf6;
-  --red-text: #b23e27;
+  padding: 20px 24px 24px;
+  background: var(--paper-3);
+  color: var(--ink);
 }
 
 .cardHead {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px 12px;
-  color: var(--ink-soft);
+  gap: 8px 12px;
   font-family: var(--font-mono);
-  font-size: 0.61rem;
-  line-height: 1.5;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
 }
 
-.cardHead small {
-  font-size: 0.52rem;
-  opacity: 0.86;
-}
-
-.cardRule {
-  margin: 15px 0 23px;
+.cardHeadCode {
+  padding: 1px 6px;
+  border: 2px solid var(--ink);
+  background: var(--yolk);
+  color: #261c18;
+  font-size: 12px;
 }
 
 .cardTitle {
-  margin-bottom: 9px;
+  margin-top: 12px;
+  margin-bottom: 8px;
   font-family: var(--font-display);
-  font-size: 2.1rem;
+  font-size: 24px;
   font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: 0.025em;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: var(--ink);
 }
 
 .cardDesc {
   color: var(--ink-soft);
-  font-size: 0.86rem;
-  line-height: 1.8;
-}
-
-.cardDesc code {
-  padding: 1px 4px;
-  border-radius: 2px;
-  background: var(--surface-tint);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-top: 19px;
+  gap: 6px;
+  margin-top: 16px;
 }
 
 .inputLabel {
-  color: var(--ink-2);
-  font-size: 0.74rem;
-  font-weight: 700;
-  line-height: 1.5;
-  letter-spacing: 0.05em;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+
+.inputLabel::before {
+  content: '▸ ';
+  color: var(--red-text);
 }
 
 .inviteInput {
   width: 100%;
-  min-height: 48px;
-  padding: 9px 11px;
-  border: 1.5px solid var(--ink);
+  min-height: 50px;
+  padding: 8px 12px;
+  border: 3px solid var(--ink);
   border-radius: 0;
   background: var(--surface-input);
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
   color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
+  font-family: var(--font-body);
+  font-size: 16px;
   line-height: 1.5;
-  transition: background-color 150ms ease;
+  transition: none;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] .inviteInput {
+  color-scheme: dark;
 }
 
 .inviteInput::placeholder {
@@ -232,33 +316,37 @@
 }
 
 .inviteInput:focus {
-  background: var(--surface-hover);
-  outline: 3px solid var(--green);
+  background: var(--surface-input);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .gateError {
-  margin-top: 11px;
+  margin-top: 12px;
   padding: 8px 10px;
-  border: 1.5px solid rgba(178, 62, 39, 0.35);
-  background: rgba(178, 62, 39, 0.09);
-  color: var(--red-deep);
-  font-size: 0.78rem;
-  line-height: 1.7;
+  border: 2px solid var(--danger-text);
+  background: var(--danger-surface);
+  color: var(--danger-text);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.gateError::before {
+  content: '! ';
+  font-family: var(--font-mono);
 }
 
 .inviteBtn {
   min-height: 52px;
-  margin-top: 18px;
-  font-size: 1.2rem;
+  margin-top: 16px;
+  font-size: 17px;
 }
 
 .cardFoot {
-  margin-top: 15px;
-  padding-right: 46px;
+  margin-top: 12px;
   color: var(--ink-soft);
-  font-size: 0.77rem;
-  line-height: 1.75;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .foot {
@@ -266,30 +354,30 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px 20px;
-  width: min(100% - var(--gutter) * 2, 1280px);
+  width: min(100% - var(--gutter) * 2, 1180px);
   margin: 0 auto;
-  padding: 16px 0 22px;
-  border-top: 1px solid var(--ink-line);
+  padding: 14px 0 18px;
+  border-top: 3px solid var(--ink);
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.58rem;
-  line-height: 1.7;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
 }
 
-/* —— 对号入座 —— */
+/* —— 认座页：选择你的角色 · SELECT PLAYER —— */
 .identityWrap {
   display: flex;
   flex: 1;
   flex-direction: column;
   justify-content: center;
-  max-width: 1020px;
-  padding-top: clamp(34px, 6vw, 72px);
-  padding-bottom: clamp(44px, 6vw, 76px);
+  max-width: 980px;
+  padding-top: clamp(28px, 5vw, 56px);
+  padding-bottom: clamp(36px, 5vw, 64px);
 }
 
 .identityHead {
-  max-width: 650px;
+  max-width: 680px;
   margin: 0 auto;
   text-align: center;
 }
@@ -299,50 +387,47 @@
 }
 
 .identityTitle {
-  margin-top: 17px;
+  margin-top: 14px;
   font-family: var(--font-display);
-  font-size: clamp(3rem, 5.8vw, 5.2rem);
+  font-size: clamp(2rem, 4.6vw, 3.2rem);
   font-weight: 400;
-  line-height: 1.06;
-  letter-spacing: 0.015em;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: var(--ink);
 }
 
 .identityHead .lead {
-  margin: 20px auto 0;
-  font-size: 0.96rem;
+  margin: 16px auto 0;
+  font-size: 13px;
 }
 
 .seatGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  gap: clamp(14px, 2.6vw, 28px);
   width: 100%;
-  max-width: 860px;
-  margin: 38px auto 0;
+  max-width: 780px;
+  margin: 32px auto 0;
 }
 
 .seatCard {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 264px;
-  padding: 23px 25px 22px;
-  border: 2px solid var(--ink);
-  background: var(--paper-3);
+  align-items: stretch;
+  min-height: 320px;
+  padding: 16px 18px 18px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--seat-moyu-bg);
   box-shadow: 6px 6px 0 var(--ink);
-  color: #1d1a15;
-  --ink: #1d1a15;
-  --ink-soft: #5d5346;
-  --ink-line: rgba(29,26,21,0.25);
-  --ink-line-strong: rgba(29,26,21,0.5);
-  text-align: left;
-  overflow: hidden;
-  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+  color: var(--ink);
+  text-align: center;
+  transition: none;
 }
 
-.seatCard:hover {
-  transform: translate(-3px, -3px);
-  box-shadow: 9px 9px 0 var(--ink);
+.seatCardOwen {
+  background: var(--seat-owen-bg);
 }
 
 .seatCard:active {
@@ -350,129 +435,171 @@
   box-shadow: 3px 3px 0 var(--ink);
 }
 
-.seatCardMoyu {
-  background: linear-gradient(145deg, #fbf3e2 8%, #e4ebdf 100%);
+.seatCardMoyu .avatarFrame {
+  background: var(--paper-3);
 }
 
-.seatCardOwen {
-  background: linear-gradient(145deg, #fbf3e2 8%, #efddcd 100%);
+.seatCardOwen .avatarFrame {
+  background: var(--paper-3);
 }
 
 .seatTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .seatNo {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1.5px solid var(--ink);
-  border-radius: 50%;
-  color: var(--on-accent-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  height: 32px;
+  padding: 0 6px;
+  border: 2px solid #261c18;
+  background: #261c18;
+  color: var(--yolk);
   font-family: var(--font-mono);
-  font-size: 0.82rem;
-  font-weight: 500;
+  font-size: 14px;
   line-height: 1;
-}
-
-.seatCardMoyu .seatNo {
-  background: var(--green);
-}
-
-.seatCardOwen .seatNo {
-  background: var(--brown);
+  letter-spacing: 0.02em;
 }
 
 .seatLatin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.65rem;
-  line-height: 1.5;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+}
+
+.seatCursor {
+  color: var(--red-text);
+  font-size: 12px;
+  animation: cursorBlink 960ms steps(2, end) infinite;
+}
+
+.avatarFrame {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: min(128px, 100%);
+  aspect-ratio: 1 / 1;
+  margin-top: 12px;
+  border: 3px solid var(--ink);
+  background: var(--paper-3);
+  box-shadow: 4px 4px 0 var(--ink);
+  overflow: hidden;
+}
+
+.avatarFrame :global(svg) {
+  display: block;
+  width: 112px !important;
+  height: 112px !important;
+  max-width: none;
+  image-rendering: pixelated;
 }
 
 .seatName {
-  margin-top: 24px;
+  margin-top: 14px;
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: clamp(4rem, 7vw, 5.6rem);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.015em;
-}
-
-.seatNote {
-  margin-top: 8px;
-  color: var(--ink-soft);
-  font-size: 0.78rem;
-  line-height: 1.5;
-  letter-spacing: 0.06em;
+  font-size: clamp(20px, 2.4vw, 26px);
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .seatAction {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 18px;
-  border-top: 1px solid var(--ink-line-strong);
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  margin-top: 14px;
+  padding: 6px 8px;
+  border: 2px solid var(--ink);
+  background: var(--yolk);
+  color: #261c18;
+  box-shadow: 3px 3px 0 var(--ink);
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: 15px;
   line-height: 1.2;
-  transition: color 150ms ease, gap 150ms ease;
-}
-
-.seatCard:hover .seatAction {
-  gap: 13px;
-  color: var(--red);
+  white-space: nowrap;
 }
 
 .identityNote {
   max-width: 620px;
-  margin: 27px auto 0;
+  margin: 24px auto 0;
   color: var(--ink-soft);
-  font-size: 0.82rem;
-  line-height: 1.8;
+  font-size: 12px;
+  line-height: 1.75;
   text-align: center;
 }
 
-.identityNote span {
-  margin-right: 4px;
-  color: var(--red);
+@media (hover: hover) {
+  .seatCard:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 8px 8px 0 var(--ink);
+    outline: 3px solid var(--yolk);
+    outline-offset: -7px;
+  }
+
+  .seatCard:hover .seatAction {
+    background: #d13a22;
+    color: #fff9eb;
+  }
 }
 
-/* —— 加载 / 错误 —— */
+/* —— 加载 / 错误：像素进度与像素弹窗 —— */
 .centerPage {
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding: 28px 18px;
-  background-image:
-    radial-gradient(circle at 20% 12%, var(--surface-tint), transparent 36%);
+  padding: 24px 16px;
 }
 
 .loadingWrap {
-  filter: drop-shadow(6px 6px 0 var(--ink));
+  width: min(100%, 500px);
+  filter: none;
 }
 
 .loadingCard {
-  --ink: #1d1a15;
-  --ink-soft: #5d5346;
-  color: #1d1a15;
-  background-color: #fffaf0;
-  width: min(100%, 520px);
-  padding: 30px 28px 42px;
+  width: 100%;
+  padding: 24px 24px 26px;
+  border: 4px solid var(--ink);
   background: var(--paper-3);
-  clip-path: var(--zigzag);
-  filter: drop-shadow(7px 7px 0 var(--ink));
+  box-shadow: 8px 8px 0 var(--ink);
+  color: var(--ink);
+}
+
+.loadingHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pixelTag {
+  padding: 2px 8px;
+  border: 2px solid var(--ink);
+  background: var(--yolk);
+  color: #261c18;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .loadingRule {
-  margin: 22px 0;
-  border-top: 1px dashed var(--ink-line-strong);
+  margin: 20px 0;
+  height: 2px;
+  background-image: linear-gradient(90deg, var(--ink) 50%, transparent 50%);
+  background-size: 8px 2px;
+  background-repeat: repeat-x;
 }
 
 .loadingRow {
@@ -484,93 +611,176 @@
 .loadingRow strong {
   display: block;
   font-family: var(--font-display);
-  font-size: 1.7rem;
+  font-size: 22px;
   font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: 0.03em;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--ink);
 }
 
 .loadingRow span {
   display: block;
-  margin-top: 4px;
+  margin-top: 6px;
   color: var(--ink-soft);
-  font-size: 0.82rem;
+  font-size: 12px;
   line-height: 1.6;
 }
 
 .bigSpinner {
+  position: relative;
+  display: block;
   flex: 0 0 auto;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border: 3px solid var(--ink);
-  border-right-color: var(--red);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
+  border-radius: 0;
+  background: var(--paper-2);
+  box-shadow: 3px 3px 0 var(--ink);
+  animation: pixelSpin 800ms steps(4, end) infinite;
 }
 
-.errorCard {
-  --ink: #1d1a15;
-  --ink-2: #2c271f;
-  --ink-soft: #5d5346;
-  color: #1d1a15;
-  width: min(100%, 600px);
-  padding: 30px 28px 28px;
+.bigSpinner::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 12px;
+  height: 12px;
+  background: var(--red);
+}
+
+.pixelBar {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 22px;
+}
+
+.pixelBar i {
+  height: 14px;
   border: 2px solid var(--ink);
+  background: var(--paper-2);
+  animation: pixelLoad 1.2s steps(2, end) infinite;
+}
+
+.pixelBar i:nth-child(1) { animation-delay: 0ms; }
+.pixelBar i:nth-child(2) { animation-delay: 100ms; }
+.pixelBar i:nth-child(3) { animation-delay: 200ms; }
+.pixelBar i:nth-child(4) { animation-delay: 300ms; }
+.pixelBar i:nth-child(5) { animation-delay: 400ms; }
+.pixelBar i:nth-child(6) { animation-delay: 500ms; }
+.pixelBar i:nth-child(7) { animation-delay: 600ms; }
+.pixelBar i:nth-child(8) { animation-delay: 700ms; }
+
+.errorCard {
+  width: min(100%, 580px);
+  padding: 26px 26px 24px;
+  border: 4px solid var(--ink);
+  border-radius: 0;
   background: var(--paper-3);
   box-shadow: 8px 8px 0 var(--ink);
+  color: var(--ink);
+}
+
+.errorTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.errorSprite {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
+  overflow: hidden;
+}
+
+.errorSprite :global(svg) {
+  display: block;
+  width: 84px !important;
+  height: 84px !important;
+  image-rendering: pixelated;
 }
 
 .errorKicker {
-  margin-top: 26px;
+  margin-top: 22px;
 }
 
 .errorTitle {
-  margin-top: 12px;
+  margin-top: 10px;
   font-family: var(--font-display);
-  font-size: clamp(2.4rem, 5.4vw, 3.2rem);
+  font-size: clamp(1.7rem, 4.5vw, 2.4rem);
   font-weight: 400;
-  line-height: 1.15;
+  line-height: 1.25;
   letter-spacing: 0.02em;
+  color: var(--ink);
 }
 
 .errorText {
-  margin-top: 16px;
+  margin-top: 14px;
   color: var(--ink-soft);
-  font-size: 0.94rem;
-  line-height: 1.9;
+  font-size: 13px;
+  line-height: 1.75;
 }
 
 .errorActions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 22px;
 }
 
 .errorFoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 20px;
-  padding-top: 13px;
-  border-top: 1px solid var(--ink-line);
+  padding-top: 12px;
+  border-top: 2px dashed var(--ink-line);
   color: var(--ink-soft);
-  font-size: 0.73rem;
-  line-height: 1.7;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.errorFoot :global(svg) {
+  flex: 0 0 auto;
+  color: var(--yolk);
 }
 
 .smallSpinner {
   display: inline-block;
-  width: 15px;
-  height: 15px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin 900ms linear infinite;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 3px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 0;
+  animation: pixelSpin 720ms steps(4, end) infinite;
+}
+
+@keyframes cursorBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.15; }
+}
+
+@keyframes pixelSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pixelLoad {
+  0%, 49% { background: var(--yolk); }
+  50%, 100% { background: var(--paper-2); }
 }
 
 @media (max-width: 900px) {
   .inviteGrid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
-    padding-top: 36px;
+    gap: 24px;
+    padding-top: 24px;
   }
 
   .inviteCopy {
@@ -578,96 +788,187 @@
   }
 
   .inviteCardFrame {
-    max-width: 440px;
+    max-width: 460px;
     margin: 0 auto;
-  }
-
-  .seatName {
-    font-size: clamp(3.6rem, 10vw, 4.8rem);
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
+  .page {
+    min-height: 100dvh;
+  }
+
+  .page::before {
+    font-size: 11rem;
+  }
+
   .top {
-    padding: 16px 0;
-    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 3px solid var(--ink);
   }
 
   .topTag {
-    font-size: 0.49rem;
-    letter-spacing: 0.07em;
-  }
-
-  .inviteGrid {
-    gap: 28px;
-    padding-top: 27px;
-    padding-bottom: 44px;
-  }
-
-  .giantTitle {
-    margin-top: 15px;
-    font-size: clamp(2.8rem, 12.4vw, 4rem);
-  }
-
-  .lead {
-    margin-top: 17px;
-    font-size: 0.93rem;
-    line-height: 1.88;
-  }
-
-  .facts {
-    margin-top: 21px;
-  }
-
-  .facts li {
-    padding: 9px 0;
-    font-size: 0.81rem;
-    line-height: 1.6;
-    gap: 10px;
-  }
-
-  .inviteCardFrame {
-    max-width: 430px;
-    filter: drop-shadow(5px 5px 0 var(--ink));
-    transform: rotate(0.8deg);
-  }
-
-  .inviteCard {
-    padding: 24px 20px 39px;
-  }
-
-  .cardHead small {
     display: none;
   }
 
-  .cardRule {
-    margin: 12px 0 19px;
+  .inviteGrid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding-top: 12px;
+    padding-bottom: 24px;
+  }
+
+  .inviteKicker {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+
+  .giantTitle {
+    margin-top: 0;
+    font-size: 22px;
+    line-height: 1.35;
+  }
+
+  .titleBreak {
+    display: none;
+  }
+
+  .marked {
+    margin-top: 0;
+    padding: 0 4px;
+    border-width: 2px;
+    box-shadow: 2px 2px 0 #261c18;
+  }
+
+  .lead {
+    display: none;
+  }
+
+  .mobileRuleLine {
+    display: block;
+    margin-top: 8px;
+    padding: 4px 8px;
+    border: 2px solid var(--ink);
+    background: var(--surface-tint);
+    color: var(--ink);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .facts,
+  .sceneDesktop,
+  .tableMark {
+    display: none;
+  }
+
+  .inviteCardFrame {
+    max-width: 100%;
+    width: 100%;
+    margin: 0;
+    filter: none;
+    transform: none;
+  }
+
+  /* 手机首屏里的双人像素场景横幅：总高 104px，不挤压输入框与提交按钮 */
+  .sceneMobile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 116px;
+    margin-bottom: 10px;
+    padding: 0;
+    border: 3px solid var(--ink);
+    background: #2b2230;
+    box-shadow: 4px 4px 0 var(--ink);
+    overflow: hidden;
+  }
+
+  .sceneMobileCanvas {
+    width: 200px;
+    flex: 0 0 auto;
+  }
+
+  .sceneMobileCanvas :global(svg) {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 112px;
+  }
+
+  .cartridge {
+    border-width: 3px;
+    box-shadow: 5px 5px 0 var(--ink);
+  }
+
+  .cartTop {
+    padding: 6px 12px;
+    border-bottom-width: 2px;
+  }
+
+  .cartRidges {
+    padding: 5px 14px;
+    border-bottom-width: 2px;
+  }
+
+  .cartRidges i {
+    height: 5px;
+    width: 12px;
+  }
+
+  .inviteCard {
+    padding: 12px 14px 14px;
+  }
+
+  .cardHead {
+    font-size: 12px;
   }
 
   .cardTitle {
-    font-size: 1.86rem;
+    margin-top: 6px;
+    margin-bottom: 4px;
+    font-size: 20px;
   }
 
   .cardDesc {
-    font-size: 0.82rem;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .field {
+    margin-top: 10px;
+    gap: 5px;
+  }
+
+  .inviteInput {
+    min-height: 50px;
+    padding: 7px 10px;
+    border-width: 3px;
+    font-size: 16px;
+  }
+
+  .inviteBtn {
+    min-height: 50px;
+    margin-top: 12px;
+    font-size: 16px;
   }
 
   .cardFoot {
-    padding-right: 40px;
-    font-size: 0.68rem;
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.5;
   }
 
   .foot {
-    flex-direction: column;
-    gap: 4px;
-    padding: 14px 0 19px;
-    font-size: 0.54rem;
+    display: none;
   }
 
+  /* 认座页手机端：1P / 2P 两列并排选人卡 */
   .identityWrap {
     justify-content: flex-start;
-    padding-top: 32px;
-    padding-bottom: 48px;
+    padding-top: 20px;
+    padding-bottom: 36px;
   }
 
   .identityHead {
@@ -679,53 +980,73 @@
   }
 
   .identityTitle {
-    margin-top: 14px;
-    font-size: clamp(2.6rem, 11.4vw, 3.5rem);
+    margin-top: 10px;
+    font-size: 24px;
+    line-height: 1.3;
   }
 
   .identityHead .lead {
-    margin-top: 15px;
-    font-size: 0.9rem;
-    line-height: 1.85;
+    display: block;
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.65;
   }
 
   .seatGrid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-    margin-top: 26px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 18px;
   }
 
   .seatCard {
-    min-height: 198px;
-    padding: 17px 18px 16px;
-    box-shadow: 5px 5px 0 var(--ink);
+    min-height: 0;
+    padding: 10px 10px 12px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 var(--ink);
   }
 
   .seatNo {
-    width: 32px;
-    height: 32px;
-    font-size: 0.76rem;
+    min-width: 36px;
+    height: 28px;
+    font-size: 12px;
+  }
+
+  .seatLatin {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+
+  .avatarFrame {
+    width: 100%;
+    max-width: 112px;
+    margin-top: 10px;
+    border-width: 2px;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .avatarFrame :global(svg) {
+    width: 96px !important;
+    height: 96px !important;
   }
 
   .seatName {
-    margin-top: 15px;
-    font-size: clamp(3.5rem, 16vw, 4.4rem);
-  }
-
-  .seatNote {
-    margin-top: 5px;
-    font-size: 0.73rem;
+    margin-top: 10px;
+    font-size: 16px;
   }
 
   .seatAction {
-    padding-top: 13px;
-    font-size: 1.14rem;
+    min-height: 44px;
+    margin-top: 10px;
+    padding: 4px 4px;
+    gap: 2px;
+    font-size: 13px;
+    box-shadow: 2px 2px 0 var(--ink);
   }
 
   .identityNote {
-    margin-top: 21px;
-    font-size: 0.74rem;
+    margin-top: 18px;
     text-align: left;
+    font-size: 12px;
   }
 
   .centerPage {
@@ -733,239 +1054,70 @@
   }
 
   .loadingCard {
-    padding: 25px 20px 38px;
+    padding: 20px 16px 22px;
+    border-width: 3px;
+    box-shadow: 5px 5px 0 var(--ink);
   }
 
   .errorCard {
-    padding: 24px 20px 23px;
+    padding: 20px 18px;
+    border-width: 3px;
+    box-shadow: 5px 5px 0 var(--ink);
   }
 
   .errorKicker {
-    margin-top: 22px;
+    margin-top: 18px;
   }
 
   .errorTitle {
-    font-size: clamp(2.25rem, 10vw, 2.8rem);
-  }
-
-  .errorText {
-    font-size: 0.88rem;
-    line-height: 1.85;
+    font-size: 24px;
   }
 
   .errorActions :global(.btn) {
-    flex: 1 1 140px;
+    flex: 1 1 100%;
+    width: 100%;
   }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 360px) {
   .giantTitle {
-    font-size: 2.65rem;
+    font-size: 20px;
   }
 
-  .inviteCard {
-    padding: 22px 16px 38px;
+  .cardHeadCode {
+    display: none;
+  }
+
+  .seatLatin {
+    display: none;
+  }
+
+  .seatTop {
+    justify-content: flex-start;
   }
 
   .seatName {
-    font-size: 3.4rem;
-  }
-}
-
-.topActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.gateThemeBtn {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1.5px solid var(--ink);
-  background: var(--surface-solid);
-  color: var(--ink);
-  font-size: 1.2rem;
-  line-height: 1;
-}
-
-.mobileRuleLine {
-  display: none;
-}
-
-/* 邀请票固定米纸深墨字，在夜间模式下也保持“手里一张票”的质感 */
-.inviteCard {
-  box-shadow: 4px 4px 0 #1d1a15;
-}
-
-.inviteCard .cardHead {
-  border: 0;
-  background: none;
-}
-
-.inviteInput {
-  color-scheme: light;
-}
-
-@media (max-width: 760px) {
-  .page {
-    min-height: 100dvh;
-  }
-
-  .top {
-    padding: 12px 0;
-    border-bottom-color: var(--ink-line);
-  }
-
-  .topTag {
-    display: none;
-  }
-
-  .inviteGrid {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    padding-top: 18px;
-    padding-bottom: 26px;
-  }
-
-  .inviteKicker {
-    margin-bottom: 10px;
-    font-size: 0.65rem;
-  }
-
-  .giantTitle {
-    margin-top: 0;
-    font-size: clamp(2.15rem, 9.5vw, 2.8rem);
-    line-height: 1.08;
-  }
-
-  .lead {
-    margin-top: 12px;
-    font-size: 0.86rem;
-    line-height: 1.75;
-  }
-
-  .mobileRuleLine {
-    display: block;
-    margin-top: 10px;
-    padding: 6px 9px;
-    border-left: 3px solid var(--red);
-    background: var(--surface-tint);
-    color: var(--ink-2);
-    font-size: 0.78rem;
-    font-weight: 700;
-    line-height: 1.5;
-  }
-
-  .facts,
-  .tableMark {
-    display: none;
-  }
-
-  .inviteCardFrame {
-    max-width: 100%;
-    width: 100%;
-    filter: none;
-    transform: rotate(-0.4deg);
-  }
-
-  .inviteCard {
-    padding: 18px 16px 24px;
-    box-shadow: 4px 4px 0 #1d1a15;
-  }
-
-  .cardHead {
-    font-size: 0.66rem;
-  }
-
-  .cardTitle {
-    margin-top: 8px;
-    margin-bottom: 6px;
-    font-size: 1.55rem;
-  }
-
-  .cardDesc {
-    font-size: 0.82rem;
-    line-height: 1.6;
-  }
-
-  .field {
-    margin-top: 13px;
-  }
-
-  .inviteInput {
-    min-height: 50px;
-    font-size: 16px;
-    font-family: var(--font-body);
-  }
-
-  .inviteBtn {
-    min-height: 50px;
-    margin-top: 14px;
-    font-size: 1.15rem;
-  }
-
-  .cardFoot {
-    margin-top: 10px;
-    padding-right: 0;
-    font-size: 0.76rem;
-  }
-
-  .foot {
-    display: none;
-  }
-
-  .loadingWrap {
-    width: 100%;
-    max-width: 520px;
-    filter: drop-shadow(5px 5px 0 var(--ink));
-  }
-
-  .loadingCard {
-    filter: none;
-    box-shadow: none;
-  }
-
-  .identityTitle {
-    font-size: 2.4rem;
-  }
-
-  .seatGrid {
-    margin-top: 20px;
-  }
-
-  .seatCard {
-    min-height: 168px;
-    padding: 15px 17px;
-  }
-
-  .seatName {
-    margin-top: 12px;
-    font-size: 3.1rem;
+    font-size: 14px;
   }
 
   .seatAction {
-    margin-top: 14px;
-    padding-top: 10px;
+    font-size: 12px;
+  }
+
+  .seatAction :global(svg) {
+    display: none;
   }
 }
 
-.page .inviteCard { background-color: #fffaf0; background-image: none; color: #1d1a15; }
-.page .inviteCard .cardTitle { color: #1d1a15; }
-.page .inviteCard .cardDesc { color: #5d5346; }
-.page .inviteCard .cardFoot { color: #5d5346; }
-.page .inviteCard .cardHead { color: #5d5346; }
-.page .inviteCard .inputLabel { color: #2c271f; }
-.page .inviteCard .inviteInput { background: #fffdf6; color: #1d1a15; }
+@media (prefers-reduced-motion: reduce) {
+  .seatCursor,
+  .bigSpinner,
+  .smallSpinner,
+  .pixelBar i {
+    animation: none !important;
+  }
 
-.seatCardMoyu .seatNo {
-  background: #355f4c;
-  color: #fffaf0;
-}
-
-.seatCardOwen .seatNo {
-  background: #7a4b2a;
-  color: #fffaf0;
+  .pixelBar i:nth-child(-n + 5) {
+    background: var(--yolk);
+  }
 }

@@ -1,88 +1,112 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   color: var(--ink);
   line-height: 1;
   flex: 0 0 auto;
+  text-decoration: none;
 }
 
 .seal {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  padding-top: 3px;
-  border: 1.5px solid var(--dark-bg);
-  background: var(--red);
-  color: var(--on-accent-light);
-  box-shadow: 2px 2px 0 var(--dark-bg);
-  font-family: var(--font-display);
-  font-size: 1.9rem;
-  transform: rotate(-4deg);
+  display: block;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  box-shadow: 3px 3px 0 var(--ink);
+  image-rendering: pixelated;
 }
 
 .word {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .name {
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: 1.6rem;
-  letter-spacing: 0.035em;
+  font-size: 24px;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .sub {
   font-family: var(--font-mono);
-  font-size: 0.56rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 0;
+  word-spacing: 2px;
   color: var(--ink-soft);
   white-space: nowrap;
+}
+
+.compact {
+  gap: 10px;
 }
 
 .compact .seal {
   width: 34px;
   height: 34px;
-  font-size: 1.5rem;
 }
 
 .compact .name {
-  font-size: 1.3rem;
+  font-size: 20px;
 }
 
 .light {
-  color: var(--on-accent-light);
+  color: var(--dark-ink);
 }
 
 .light .seal {
-  border-color: var(--dark-ink);
-  box-shadow: 2px 2px 0 var(--dark-ink);
+  box-shadow: 3px 3px 0 #090812;
 }
 
 .light .sub {
-  color: rgba(255, 250, 240, 0.62);
+  color: #d8d0ee;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 760px) {
   .brand {
-    gap: 9px;
+    gap: 10px;
   }
 
   .seal {
     width: 36px;
     height: 36px;
-    font-size: 1.65rem;
+    box-shadow: 2px 2px 0 var(--ink);
   }
 
   .name {
-    font-size: 1.4rem;
+    font-size: 20px;
   }
 
   .sub {
-    display: none;
+    font-size: 12px;
+    letter-spacing: -0.02em;
+    word-spacing: 1px;
+  }
+}
+
+@media (max-width: 380px) {
+  .brand {
+    gap: 8px;
+  }
+
+  .seal {
+    width: 32px;
+    height: 32px;
+  }
+
+  .name {
+    font-size: 18px;
+  }
+
+  .sub {
+    font-size: 12px;
+    letter-spacing: -0.04em;
+    word-spacing: 0;
   }
 }

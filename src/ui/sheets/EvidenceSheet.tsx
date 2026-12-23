@@ -31,6 +31,7 @@ import { useNow } from '../hooks/useNow';
 import { useConfirm } from './ConfirmProvider';
 import { Sheet, useSheetClose } from './Sheet';
 import { IconCamera, IconClose, IconImage, IconTrash } from '../components/Icons';
+import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './Sheets.module.css';
 
 export { MIN_BACKFILL_NIGHT } from '../../application/defaultNight';
@@ -395,7 +396,12 @@ function EvidenceSheetForm({
 
         <section className={styles.timeBlock} ref={timeWrapRef}>
           <div className={styles.blockHead}>
-            <span className={styles.fieldLabel}>几点睡的</span>
+            <span className={styles.fieldLabel}>
+              <span className={styles.labelAvatar} aria-hidden="true">
+                {playerId === 'moyu' ? <PixelMoyu size={26} mood="normal" /> : <PixelOwen size={26} mood="normal" />}
+              </span>
+              几点睡的
+            </span>
             {normalizedClock === null ? (
               <span className={styles.previewNone}>点一下选时间</span>
             ) : previewFuture ? (

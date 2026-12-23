@@ -3,6 +3,7 @@ import {
 } from '../../domain/model';
 import type { ViewModel } from '../../application/selectors';
 import { getBarAriaLabel, getBillCopy, getGapLabel } from '../../application/billPresentation';
+import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './BillSection.module.css';
 
 interface BillSectionProps {
@@ -27,7 +28,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
       <div className="container">
         <header className={styles.head}>
           <div>
-            <p className="kicker kicker--light">THE BILL / 本轮对账单</p>
+            <p className="kicker kicker--light">BATTLE · 回合对账单</p>
             <h2 id="bill-title" className={`sectionTitle ${styles.title}`}>这顿，归谁请？</h2>
           </div>
           <p className={styles.meta}>
@@ -40,12 +41,25 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
             className={styles.scoreBoard}
             aria-label={`本轮过点次数：摸鱼 ${tally.late.moyu} 次，Owen ${tally.late.owen} 次。${copy.payerId ? `当前买单人：${copy.payerName}。` : '账本还没开张。'}`}
           >
+            <div className={styles.boardBar}>
+              <span className={styles.boardBarText}>ROUND {roundLabel} · VS MODE</span>
+              <span className={styles.boardBarBlocks} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </div>
+
             <div className={styles.scoreRow}>
               <div className={`${styles.playerCell} ${styles.playerMoyu}`}>
                 <div className={styles.playerHead}>
-                  <i className={`${styles.personDot} ${styles.dotMoyu}`} aria-hidden="true" />
-                  <span>摸鱼</span>
-                  <small>MOYU</small>
+                  <span className={styles.avatarBox} aria-hidden="true">
+                    <PixelMoyu size={64} mood={payerIsMoyu ? 'tired' : 'normal'} />
+                  </span>
+                  <div className={styles.playerNameWrap}>
+                    <span className={styles.playerName}>摸鱼</span>
+                    <small className={styles.playerLatin}>1P · MOYU</small>
+                  </div>
                 </div>
                 <div className={styles.scoreFigure}>
                   <strong className={styles.scoreNumber} data-testid="score-moyu">
@@ -54,18 +68,27 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                   <span className={styles.scoreUnit}>次</span>
                 </div>
                 <span className={styles.scoreLabel}>1 点后入睡次数</span>
-                <span className={`${styles.payerTag} ${payerIsMoyu ? '' : styles.payerTagHidden}`} aria-hidden={!payerIsMoyu}>
+                <span
+                  className={`${styles.payerTag} ${payerIsMoyu && settlement.hasRecords ? styles.payerTagActive : ''} ${payerIsMoyu ? '' : styles.payerTagHidden}`}
+                  aria-hidden={!payerIsMoyu}
+                >
                   {settlement.hasRecords && payerIsMoyu ? '这顿他请' : '暂时安全'}
                 </span>
               </div>
 
-              <span className={styles.vs} aria-hidden="true">比</span>
+              <div className={styles.vsCol} aria-hidden="true">
+                <span className={styles.vs}>VS</span>
+              </div>
 
               <div className={`${styles.playerCell} ${styles.playerCellRight} ${styles.playerOwen}`}>
                 <div className={styles.playerHead}>
-                  <i className={`${styles.personDot} ${styles.dotOwen}`} aria-hidden="true" />
-                  <span>Owen</span>
-                  <small>OWEN</small>
+                  <span className={styles.avatarBox} aria-hidden="true">
+                    <PixelOwen size={64} mood={payerIsOwen ? 'tired' : 'normal'} />
+                  </span>
+                  <div className={styles.playerNameWrap}>
+                    <span className={styles.playerName}>Owen</span>
+                    <small className={styles.playerLatin}>2P · OWEN</small>
+                  </div>
                 </div>
                 <div className={styles.scoreFigure}>
                   <strong className={styles.scoreNumber} data-testid="score-owen">
@@ -74,7 +97,10 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                   <span className={styles.scoreUnit}>次</span>
                 </div>
                 <span className={styles.scoreLabel}>1 点后入睡次数</span>
-                <span className={`${styles.payerTag} ${payerIsOwen ? '' : styles.payerTagHidden}`} aria-hidden={!payerIsOwen}>
+                <span
+                  className={`${styles.payerTag} ${payerIsOwen && settlement.hasRecords ? styles.payerTagActive : ''} ${payerIsOwen ? '' : styles.payerTagHidden}`}
+                  aria-hidden={!payerIsOwen}
+                >
                   {settlement.hasRecords && payerIsOwen ? '这顿他请' : '暂时安全'}
                 </span>
               </div>
@@ -94,11 +120,15 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                   <>
                     <span className={styles.barMoyu} style={{ width: moyuWidth }} />
                     <span className={styles.barOwen} style={{ width: owenWidth }} />
-                    <i className={styles.barMid} aria-hidden="true" />
                   </>
                 ) : (
                   <span className={styles.barEmpty} />
                 )}
+              </div>
+              <div className={styles.barTicks} aria-hidden="true">
+                {Array.from({ length: 12 }, (_, i) => (
+                  <i key={i} />
+                ))}
               </div>
 
               {tally.hasRecords && tally.pendingNights > 0 && (
@@ -116,29 +146,32 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
             <div className={styles.slipFrame}>
               <aside className={styles.slip} data-testid="bill-slip">
                 <div className={styles.slipHead}>
-                  <span>TO BE SETTLED</span>
+                  <span>RESULT</span>
                   <span>待结账单 / 第 {roundLabel} 局</span>
                 </div>
 
-                <p className={styles.slipLabel}>{settlement.hasRecords ? '本局买单人' : '本局状态'}</p>
-                <p
-                  className={`${styles.payerName} ${payerIsMoyu ? styles.payerMoyu : ''} ${payerIsOwen ? styles.payerOwen : ''} ${settlement.hasRecords ? '' : styles.payerEmpty}`}
-                  data-testid="payer-name"
-                >
-                  {copy.payerName}
-                </p>
+                <div className={styles.slipMain}>
+                  <div className={styles.slipMainText}>
+                    <p className={styles.slipLabel}>{settlement.hasRecords ? '本局买单人' : '本局状态'}</p>
+                    <p
+                      className={`${styles.payerName} ${payerIsMoyu ? styles.payerMoyu : ''} ${payerIsOwen ? styles.payerOwen : ''} ${settlement.hasRecords ? '' : styles.payerEmpty}`}
+                      data-testid="payer-name"
+                    >
+                      {copy.payerName}
+                    </p>
+                  </div>
+                  {settlement.hasRecords && (
+                    <span className={styles.stamp} aria-hidden="true">请客</span>
+                  )}
+                </div>
+
                 <p className={styles.payerNote}>{copy.verdict}</p>
 
                 <div className={styles.slipMeta}>
-                  <span>夜猫鉴定</span>
+                  <span className={styles.slipMetaLabel}>夜猫鉴定</span>
                   <b>{copy.title}</b>
                 </div>
 
-                {settlement.hasRecords && (
-                  <span className={styles.stamp} aria-hidden="true">请客</span>
-                )}
-
-                <div className={`ruleDotted ${styles.slipRule}`} />
                 <div className={styles.slipFoot}>
                   <span>照次数，不照嗓门</span>
                   <button type="button" className={styles.slipAction} onClick={onRecord} disabled={offline}>

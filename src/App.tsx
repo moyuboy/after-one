@@ -17,7 +17,7 @@ import { BillSection } from './ui/sections/BillSection';
 import { LedgerSection } from './ui/sections/LedgerSection';
 import { RulesSection } from './ui/sections/RulesSection';
 import { Brand } from './ui/components/Brand';
-import { IconCamera, IconSettings } from './ui/components/Icons';
+import { IconCamera, IconHeart, IconMoon, IconSettings, IconSun } from './ui/components/Icons';
 import { Toast, type ToastState } from './ui/components/Toast';
 import { StampBurst, type StampState } from './ui/components/StampBurst';
 import { ConfirmProvider } from './ui/sheets/ConfirmProvider';
@@ -275,7 +275,7 @@ function AppView() {
             title={theme === 'dark' ? '开灯（浅色）' : '关灯（夜间深色）'}
             data-testid="toggle-theme"
           >
-            <span aria-hidden="true">{theme === 'dark' ? '☼' : '☾'}</span>
+            {theme === 'dark' ? <IconSun size={22} /> : <IconMoon size={22} />}
           </button>
         </div>
       </header>
@@ -340,8 +340,16 @@ function AppView() {
           onClick={() => document.getElementById('top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           aria-label="查看首屏小票与对账详情"
         >
-          <span className={styles.dockLabel}>第 {roundLabel} 局 · {vm.tally.late.moyu}:{vm.tally.late.owen}</span>
-          <strong>{dockBill.payerId ? `${dockBill.payerName}请` : '还没开张'}</strong>
+          <span className={styles.dockHpRow}>
+            <span className={styles.dockHeart} aria-hidden="true">
+              <IconHeart size={18} />
+            </span>
+            <strong className={styles.dockPayer}>{dockBill.payerId ? `${dockBill.payerName}请` : '还没开张'}</strong>
+          </span>
+          <span className={styles.dockLabel}>
+            <span className={styles.dockScoreValue}>{vm.tally.late.moyu}:{vm.tally.late.owen}</span>
+            <span className={styles.dockRound}>第 {roundLabel} 局</span>
+          </span>
         </button>
         <button
           type="button"

@@ -1,137 +1,459 @@
-import type { ReactNode, SVGProps } from 'react';
+import type { SVGProps } from 'react';
 
+/**
+ * 16×16 真像素图标集：全部用整数网格 <rect> 绘制，shapeRendering="crispEdges"。
+ * 像素统一使用 currentColor，在彩色按钮、浅色/深色顶栏上都保持清晰高对比。
+ */
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number };
+type PixelGrid = readonly string[];
 
-function IconBase({ size = 20, children, ...rest }: IconProps & { children: ReactNode }) {
+function gridToRects(rows: PixelGrid) {
+  const rects: Array<{ key: string; x: number; y: number; w: number }> = [];
+  for (let y = 0; y < rows.length; y++) {
+    const row = rows[y];
+    let x = 0;
+    while (x < row.length) {
+      const ch = row[x];
+      let end = x + 1;
+      while (end < row.length && row[end] === ch) end++;
+      if (ch !== '.') rects.push({ key: `${x}-${y}`, x, y, w: end - x });
+      x = end;
+    }
+  }
+  return rects;
+}
+
+function PixelIcon({ grid, size = 20, ...rest }: IconProps & { grid: PixelGrid }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      shapeRendering="crispEdges"
       aria-hidden="true"
-      focusable="false"
+      focusable={false}
       {...rest}
     >
-      {children}
+      {gridToRects(grid).map((r) => (
+        <rect key={r.key} x={r.x} y={r.y} width={r.w} height={1} />
+      ))}
     </svg>
   );
 }
 
+const IconSettingsGrid: PixelGrid = [
+  '................',
+  '................',
+  '.......##.......',
+  '...##.####.##...',
+  '...##########...',
+  '....########....',
+  '...####..####...',
+  '..####....####..',
+  '..####....####..',
+  '...####..####...',
+  '....########....',
+  '...##########...',
+  '...##.####.##...',
+  '.......##.......',
+  '................',
+  '................',
+];
+
+const IconCloseGrid: PixelGrid = [
+  '................',
+  '................',
+  '..##........##..',
+  '..###......###..',
+  '...###....###...',
+  '....###..###....',
+  '.....######.....',
+  '.....######.....',
+  '.....######.....',
+  '.....######.....',
+  '....###..###....',
+  '...###....###...',
+  '..###......###..',
+  '..##........##..',
+  '................',
+  '................',
+];
+
+const IconCameraGrid: PixelGrid = [
+  '................',
+  '................',
+  '................',
+  '......####......',
+  '..##.######.....',
+  '.##############.',
+  '.####......#.##.',
+  '.####.####.####.',
+  '.####.####.####.',
+  '.####.####.####.',
+  '.####.####.####.',
+  '.####......####.',
+  '.##############.',
+  '................',
+  '................',
+  '................',
+];
+
+const IconRefreshGrid: PixelGrid = [
+  '................',
+  '................',
+  '.....#######....',
+  '...############.',
+  '...##.....######',
+  '..##.......####.',
+  '..##........##..',
+  '..##........##..',
+  '..##........##..',
+  '..##........##..',
+  '.####.......##..',
+  '######.....##...',
+  '.############...',
+  '....#######.....',
+  '................',
+  '................',
+];
+
+const IconCopyGrid: PixelGrid = [
+  '................',
+  '.##########.....',
+  '.##########.....',
+  '.##......##.....',
+  '.##......##.....',
+  '.##..##########.',
+  '.##..##########.',
+  '.##..##......##.',
+  '.##..##......##.',
+  '.######......##.',
+  '.######......##.',
+  '.....##......##.',
+  '.....##......##.',
+  '.....##########.',
+  '.....##########.',
+  '................',
+];
+
+const IconCheckGrid: PixelGrid = [
+  '................',
+  '................',
+  '................',
+  '................',
+  '............##..',
+  '...........##...',
+  '..........##....',
+  '.........##.....',
+  '..##....##......',
+  '...##..##.......',
+  '....####........',
+  '.....##.........',
+  '................',
+  '................',
+  '................',
+  '................',
+];
+
+const IconTrashGrid: PixelGrid = [
+  '................',
+  '.....######.....',
+  '.....##..##.....',
+  '.##############.',
+  '..############..',
+  '..##..####..##..',
+  '..##..####..##..',
+  '..##..####..##..',
+  '..##..####..##..',
+  '..##..####..##..',
+  '..##..####..##..',
+  '..##..####..##..',
+  '..############..',
+  '..############..',
+  '................',
+  '................',
+];
+
+const IconArrowRightGrid: PixelGrid = [
+  '................',
+  '................',
+  '......##........',
+  '......####......',
+  '......######....',
+  '......#######...',
+  '.############...',
+  '.###############',
+  '.###############',
+  '.############...',
+  '......#######...',
+  '......######....',
+  '......####......',
+  '......##........',
+  '................',
+  '................',
+];
+
+const IconArrowDownGrid: PixelGrid = [
+  '................',
+  '......####......',
+  '......####......',
+  '......####......',
+  '......####......',
+  '......####......',
+  '..############..',
+  '..############..',
+  '...##########...',
+  '...##########...',
+  '....########....',
+  '....########....',
+  '.....######.....',
+  '.......##.......',
+  '.......##.......',
+  '.......##.......',
+];
+
+const IconExternalGrid: PixelGrid = [
+  '................',
+  '................',
+  '........#######.',
+  '........#######.',
+  '...........####.',
+  '..........##.##.',
+  '.####....##..##.',
+  '.####...##...##.',
+  '.##....##....##.',
+  '.##...##........',
+  '.##..##...##....',
+  '.##.##....##....',
+  '.##.......##....',
+  '.###########....',
+  '.###########....',
+  '................',
+];
+
+const IconClockGrid: PixelGrid = [
+  '................',
+  '......####......',
+  '....########....',
+  '...####..####...',
+  '..###..##..###..',
+  '..##...##..###..',
+  '.###...##.#####.',
+  '.##....####..##.',
+  '.##....###...##.',
+  '.###........###.',
+  '..##........##..',
+  '..###......###..',
+  '...####..####...',
+  '....########....',
+  '......####......',
+  '................',
+];
+
+const IconSeatGrid: PixelGrid = [
+  '................',
+  '................',
+  '....########....',
+  '....########....',
+  '....##....##....',
+  '....##....##....',
+  '....##....##....',
+  '..############..',
+  '..############..',
+  '...##......##...',
+  '...##......##...',
+  '...##########...',
+  '...##......##...',
+  '...##......##...',
+  '................',
+  '................',
+];
+
+const IconImageGrid: PixelGrid = [
+  '................',
+  '................',
+  '.##############.',
+  '.##############.',
+  '.##..........##.',
+  '.##.##.......##.',
+  '.##.##.......##.',
+  '.##....#.....##.',
+  '.##...###..#.##.',
+  '.##..##########.',
+  '.##############.',
+  '.##############.',
+  '.##############.',
+  '.##############.',
+  '................',
+  '................',
+];
+
+const IconHeartGrid: PixelGrid = [
+  '................',
+  '................',
+  '..##........##..',
+  '.####......####.',
+  '.#####....#####.',
+  '.##############.',
+  '.##############.',
+  '..############..',
+  '..############..',
+  '...##########...',
+  '....########....',
+  '.....######.....',
+  '......####......',
+  '.......##.......',
+  '................',
+  '................',
+];
+
+const IconStarGrid: PixelGrid = [
+  '................',
+  '.......##.......',
+  '.......##.......',
+  '......####......',
+  '......####......',
+  '.....######.....',
+  '.##############.',
+  '.##############.',
+  '..############..',
+  '....########....',
+  '....########....',
+  '...####..####...',
+  '...###....###...',
+  '..###......###..',
+  '................',
+  '................',
+];
+
+const IconCoinGrid: PixelGrid = [
+  '................',
+  '......####......',
+  '....########....',
+  '...##########...',
+  '..############..',
+  '..############..',
+  '.#####....#####.',
+  '.#####....#####.',
+  '.#####....#####.',
+  '.#####....#####.',
+  '..############..',
+  '..############..',
+  '...##########...',
+  '....########....',
+  '......####......',
+  '................',
+];
+
+const IconMoonGrid: PixelGrid = [
+  '................',
+  '................',
+  '.....##.........',
+  '....##......#...',
+  '...###.....###..',
+  '..####......#...',
+  '..####..........',
+  '.#####..........',
+  '.#####..........',
+  '.######.........',
+  '..######........',
+  '..#######...#...',
+  '...##########...',
+  '....########....',
+  '.....#####......',
+  '................',
+];
+
+const IconSunGrid: PixelGrid = [
+  '................',
+  '.......##.......',
+  '.......##.......',
+  '...##......##...',
+  '...##########...',
+  '....########....',
+  '....########....',
+  '.##.########.##.',
+  '.##.########.##.',
+  '....########....',
+  '....########....',
+  '...##########...',
+  '...##......##...',
+  '.......##.......',
+  '.......##.......',
+  '................',
+];
+
 export function IconSettings(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8" />
-      <circle cx="16" cy="7" r="2" />
-      <circle cx="8" cy="17" r="2" />
-      <circle cx="10" cy="12" r="2" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconSettingsGrid} {...props} />;
 }
 
 export function IconClose(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M6 6l12 12M18 6L6 18" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconCloseGrid} {...props} />;
 }
 
 export function IconCamera(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4z" />
-      <circle cx="12" cy="13" r="3.2" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconCameraGrid} {...props} />;
 }
 
 export function IconRefresh(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M20 7v5h-5M4 17v-5h5" />
-      <path d="M6.1 8.4A7 7 0 0 1 18.7 9M5.3 15A7 7 0 0 0 17.9 15.6" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconRefreshGrid} {...props} />;
 }
 
 export function IconCopy(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <rect x="8" y="8" width="11" height="12" rx="1" />
-      <path d="M16 8V4H5v12h3" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconCopyGrid} {...props} />;
 }
 
 export function IconCheck(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M4 12.5l5 5L20 6.5" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconCheckGrid} {...props} />;
 }
 
 export function IconTrash(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconTrashGrid} {...props} />;
 }
 
 export function IconArrowRight(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M4 12h16M14 6l6 6-6 6" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconArrowRightGrid} {...props} />;
 }
 
 export function IconArrowDown(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M12 4v16M6 14l6 6 6-6" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconArrowDownGrid} {...props} />;
 }
 
 export function IconExternal(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M13 5h6v6M19 5l-9 9M11 6H5v13h13v-6" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconExternalGrid} {...props} />;
 }
 
 export function IconClock(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <circle cx="12" cy="12" r="8.2" />
-      <path d="M12 7.5V12l3.2 2" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconClockGrid} {...props} />;
 }
 
 export function IconSeat(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M6 11V6.5a2.5 2.5 0 0 1 5 0V11M13 11V6.5a2.5 2.5 0 0 1 5 0V15H6v-4M8 15v5M16 15v5M4 19h4M16 19h4" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconSeatGrid} {...props} />;
 }
 
 export function IconImage(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <rect x="3.5" y="4" width="17" height="16" rx="1" />
-      <circle cx="9" cy="9.5" r="1.6" />
-      <path d="M4 17l5-5 4 4 2-2 5 4" />
-    </IconBase>
-  );
+  return <PixelIcon grid={IconImageGrid} {...props} />;
 }
+
+export function IconHeart(props: IconProps) {
+  return <PixelIcon grid={IconHeartGrid} {...props} />;
+}
+
+export function IconStar(props: IconProps) {
+  return <PixelIcon grid={IconStarGrid} {...props} />;
+}
+
+export function IconCoin(props: IconProps) {
+  return <PixelIcon grid={IconCoinGrid} {...props} />;
+}
+
+export function IconMoon(props: IconProps) {
+  return <PixelIcon grid={IconMoonGrid} {...props} />;
+}
+
+export function IconSun(props: IconProps) {
+  return <PixelIcon grid={IconSunGrid} {...props} />;
+}
+

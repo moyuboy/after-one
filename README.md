@@ -238,11 +238,9 @@ node scripts/smoke-ui-live.mjs              # 真实 GitHub Pages + 真实云端
 
 | 字体 | 用途 | 许可 | 来源 |
 | --- | --- | --- | --- |
-| Smiley Sans / 得意黑 | 标题、数字、按钮 | SIL OFL 1.1 | <https://github.com/atelier-anchor/smiley-sans> |
-| Noto Serif SC | 正文（500 / 700 实例化） | SIL OFL 1.1 | <https://fonts.google.com/noto/specimen/Noto+Serif+SC> |
-| DM Mono | 时间、标签、编号 | SIL OFL 1.1 | <https://fonts.google.com/specimen/DM+Mono> |
+| Fusion Pixel（缝合像素字体 12px） | 全站像素中文与英数字显示 | SIL OFL 1.1 | <https://github.com/TakWolf/fusion-pixel-font> |
 
-字体随单文件产物内联；OFL 全文在 [licenses/](licenses/)。`scripts/subset-fonts.py` 基于页面实际用字生成子集（当前约 0.1–0.17MB/文件）；如果后续新增文案包含子集外的字，页面会退回系统中文字体，按脚本顶部说明重跑即可。
+字体按页面实际用字子集化（约 30KB）后内联进单文件产物；OFL 全文在 [licenses/FusionPixel-OFL.txt](licenses/FusionPixel-OFL.txt)。如果后续新增文案包含子集外的字，可用 `fontTools.subset` 重新生成子集并构建。
 
 ## 已知边界与后续路线
 
