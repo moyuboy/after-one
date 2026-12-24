@@ -261,9 +261,11 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
           </div>
 
           {/* 手机端首屏下方：双人合照卡（以露出完整头部为准） */}
-          <div className={styles.mobileSceneBanner}>
-            <span className={styles.mobileSceneTag} aria-hidden="true">2号桌 · 合照</span>
-            <PixelDuoScene compact className={styles.duoCompact} />
+          <div className={styles.mobileSceneWrap}>
+            <p className={styles.mobileSceneCaption} aria-hidden="true">— 2号桌 · 两位常客 —</p>
+            <div className={styles.mobileSceneBanner}>
+              <PixelDuoScene compact className={styles.duoCompact} />
+            </div>
           </div>
 
           <p className={styles.currentNightNote}>

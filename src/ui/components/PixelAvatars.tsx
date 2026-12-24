@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import {
   MOYU_PORT_SRC,
-  OWEN_PORT_SRC,
+  OWEN_FROWN_SRC,
   MOYU_BUST_SRC,
   MOYU_FULL_SRC,
   OWEN_BUST_SRC,
@@ -192,6 +192,13 @@ export function PixelFullBody({
  * - 两个并排相框各放一张头肩胸像（MOYU_PORT_SRC / OWEN_PORT_SRC），完整露出鹿角/头发、脸和肩膀领口；
  * - 下方配各自名字条，中间留一枚 02 像素桌号徽章，干净整齐不再截半个身子或切脚。
  */
+/**
+ * 双人合照框（严格左右镜像对称 + 以露出完整头部与肩颈为准）：
+ * - 左右相框宽高等大、距画布左右边缘与中线间距严格对称；
+ * - 中间像素爱心精确位于画布中线 x=160；
+ * - Owen 在合照中使用专属「皱眉撇嘴」表情，与摸鱼笑眯眯比耶形成反差萌；
+ * - 不在图片角落叠任何标签，避免破坏对称（标题由外层居中文字呈现）。
+ */
 export function PixelDuoScene({ className, compact = false }: { className?: string; compact?: boolean }) {
   const svgStyle: CSSProperties = {
     display: 'block',
@@ -202,16 +209,22 @@ export function PixelDuoScene({ className, compact = false }: { className?: stri
     boxSizing: 'border-box',
   };
 
-  // 取景框：320 × 156（清爽横幅比例），两人胸像网格为 64×75，按 1.6 倍整数感放大到 102.4×120（y=8..128）
-  const portW = 102.4;
-  const portH = 120;
-  const leftX = 34;
-  const rightX = 320 - 34 - portW;
+  // 精确镜像几何：画布宽 320，中线 x=160
+  // 左右相框外边各距画布边 22px：左边相框 x=22..136（宽 114），右边相框 x=184..298（宽 114），两侧与中线间距均为 24px
+  const frameW = 114;
+  const frameH = 122;
+  const frameY = 10;
+  const leftFrameX = 22;
+  const rightFrameX = 320 - leftFrameX - frameW; // = 184，严格镜像
+  const innerPad = 3;
+  const portW = frameW - innerPad * 2;   // 108
+  const portH = frameH - innerPad * 2;   // 116
+  const totalH = frameY * 2 + frameH;    // 142，上下边距也对称（顶 10 底 10）
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={compact ? '24 4 272 138' : '0 0 320 156'}
+      viewBox={compact ? '12 0 296 142' : '0 0 320 142'}
       preserveAspectRatio="xMidYMid meet"
       width="100%"
       shapeRendering="crispEdges"
@@ -221,36 +234,39 @@ export function PixelDuoScene({ className, compact = false }: { className?: stri
       aria-label="摸鱼和 Owen 的合照"
       data-compact={compact ? 'true' : undefined}
     >
-      <rect x={0} y={0} width={320} height={156} fill="#1d1b2e" />
-      {/* 顶部暖黄灯带 */}
-      <rect x={0} y={0} width={320} height={3} fill="#ffd964" />
-      <rect x={0} y={3} width={320} height={2} fill="#3b344f" />
-      {/* 简约夜空小星点装饰 */}
-      <rect x={10} y={12} width={3} height={3} fill="#ffd964" opacity={0.7} />
-      <rect x={307} y={16} width={3} height={3} fill="#ffd964" opacity={0.7} />
-      <rect x={18} y={40} width={2} height={2} fill="#fff4d4" opacity={0.55} />
-      <rect x={300} y={44} width={2} height={2} fill="#fff4d4" opacity={0.55} />
+      {/* 背景：纯色夜空 + 严格左右对称的顶部灯带与小星点 */}
+      <rect x={0} y={0} width={320} height={totalH} fill="#1d1b2e" />
+      <rect x={0} y={0} width={320} height={2} fill="#ffd964" />
 
-      {/* 摸鱼相框（浅薄荷米底色衬白毛） */}
-      <rect x={leftX - 6} y={8} width={portW + 12} height={portH + 12} fill="#261c18" />
-      <rect x={leftX - 4} y={10} width={portW + 8} height={portH + 8} fill="#e6f3e4" />
-      <image href={MOYU_PORT_SRC} x={leftX} y={12} width={portW} height={portH} preserveAspectRatio="xMidYMax meet" style={{ imageRendering: 'pixelated' }} />
+      {/* 对称星点：左 x=10 ↔ 右 x=307；左 x=6 ↔ 右 x=312 */}
+      <rect x={10} y={18} width={3} height={3} fill="#ffd964" opacity={0.75} />
+      <rect x={307} y={18} width={3} height={3} fill="#ffd964" opacity={0.75} />
+      <rect x={6} y={96} width={3} height={3} fill="#ffd964" opacity={0.5} />
+      <rect x={311} y={96} width={3} height={3} fill="#ffd964" opacity={0.5} />
 
-      {/* Owen 相框（浅暖米底色衬黑发与鹿角） */}
-      <rect x={rightX - 6} y={8} width={portW + 12} height={portH + 12} fill="#261c18" />
-      <rect x={rightX - 4} y={10} width={portW + 8} height={portH + 8} fill="#ffeed6" />
-      <image href={OWEN_PORT_SRC} x={rightX} y={12} width={portW} height={portH} preserveAspectRatio="xMidYMax meet" style={{ imageRendering: 'pixelated' }} />
+      {/* 左相框：摸鱼（浅薄荷米底） */}
+      <rect x={leftFrameX} y={frameY} width={frameW} height={frameH} fill="#120f1f" />
+      <rect x={leftFrameX + innerPad} y={frameY + innerPad} width={portW} height={portH} fill="#e6f3e4" />
+      <image href={MOYU_PORT_SRC} x={leftFrameX + innerPad} y={frameY + innerPad} width={portW} height={portH} preserveAspectRatio="xMidYMax meet" style={{ imageRendering: 'pixelated' }} />
 
-      {/* 中间 2 号桌像素爱心小徽章 */}
-      <rect x={149} y={58} width={6} height={5} fill="#d9412b" />
-      <rect x={157} y={58} width={6} height={5} fill="#d9412b" />
-      <rect x={147} y={61} width={18} height={5} fill="#d9412b" />
-      <rect x={151} y={66} width={10} height={4} fill="#d9412b" />
-      <rect x={154} y={70} width={4} height={3} fill="#d9412b" />
+      {/* 右相框：Owen（皱眉撇嘴表情，浅暖米底） */}
+      <rect x={rightFrameX} y={frameY} width={frameW} height={frameH} fill="#120f1f" />
+      <rect x={rightFrameX + innerPad} y={frameY + innerPad} width={portW} height={portH} fill="#ffeed6" />
+      <image href={OWEN_FROWN_SRC} x={rightFrameX + innerPad} y={frameY + innerPad} width={portW} height={portH} preserveAspectRatio="xMidYMax meet" style={{ imageRendering: 'pixelated' }} />
 
-      {/* 底部像素小色条点缀（名字由外层 HTML 标签显示，更清晰、不受 SVG 字体缩放影响） */}
-      <rect x={leftX - 6} y={144} width={portW + 12} height={4} fill="#2e8b57" />
-      <rect x={rightX - 6} y={144} width={portW + 12} height={4} fill="#d97724" />
+      {/* 中线爱心：以 x=160 为中心严格左右对称（左瓣 x150..155，右瓣 x165..170 对称） */}
+      <g>
+        {/* 左半瓣 */}
+        <rect x={151} y={62} width={7} height={6} fill="#d9412b" />
+        <rect x={148} y={67} width={12} height={6} fill="#d9412b" />
+        <rect x={150} y={73} width={10} height={5} fill="#d9412b" />
+        {/* 右半瓣（相对中线 x=160 镜像：x' = 320 - x - w） */}
+        <rect x={162} y={62} width={7} height={6} fill="#d9412b" />
+        <rect x={160} y={67} width={12} height={6} fill="#d9412b" />
+        <rect x={160} y={73} width={10} height={5} fill="#d9412b" />
+        <rect x={156} y={78} width={8} height={4} fill="#d9412b" />
+        <rect x={158} y={82} width={4} height={3} fill="#d9412b" />
+      </g>
     </svg>
   );
 }
