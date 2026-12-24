@@ -868,14 +868,15 @@
   .mobileSceneTag {
     position: absolute;
     z-index: 2;
-    top: 6px;
-    left: 6px;
+    top: 5px;
+    right: 6px;
     padding: 1px 5px;
     border: 0;
     background: #ffd964;
     color: #261c18;
     font-size: 12px;
     line-height: 1.25;
+    pointer-events: none;
   }
 
   .duoCompact {
