@@ -18,10 +18,27 @@ import {
 import { isLateNight } from '../../domain/rules';
 import { isCompetingWeekday, weekdayOfDate } from '../../domain/week';
 import { getBillCopy } from '../../application/billPresentation';
+import {
+  getAvatarAccessories,
+  selectWeeklyAwards,
+  type AvatarAccessories,
+} from '../../application/funSelectors';
 import { selectNightRecords, type ViewModel } from '../../application/selectors';
+import { stickerChoice, type StickerTone } from '../../domain/play';
+import { AvatarAccessory } from '../components/AvatarAccessory';
 import { IconArrowDown, IconCamera, IconHeart, IconImage } from '../components/Icons';
 import { PixelDuoScene, PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './HeroSection.module.css';
+
+/** 首屏小票上的贴纸气泡：tone → 本文件内定义的浅底深字配色（深色主题另有覆盖）。 */
+const STICKER_TONE_CLASS: Record<StickerTone, string> = {
+  green: styles.toneGreen,
+  yellow: styles.toneYellow,
+  blue: styles.toneBlue,
+  pink: styles.tonePink,
+  orange: styles.toneOrange,
+  purple: styles.tonePurple,
+};
 
 interface HeroSectionProps {
   vm: ViewModel;
@@ -44,11 +61,13 @@ function ReceiptRow({
   playerId,
   record,
   isOwn,
+  accessories,
   missingLabel = '还没交凭证',
 }: {
   playerId: PlayerId;
   record: SleepRecord | undefined;
   isOwn: boolean;
+  accessories: AvatarAccessories;
   missingLabel?: string;
 }) {
   const meta = PLAYER_META[playerId];
@@ -59,6 +78,7 @@ function ReceiptRow({
         <span className={styles.rowWho}>
           <span className={styles.avatarBox} aria-hidden="true">
             <PlayerAvatar playerId={playerId} size={32} mood="normal" />
+            <AvatarAccessory accessories={accessories} size="sm" />
           </span>
           <span className={styles.nameText}>{meta.name}</span>
           {isOwn && <small className={styles.youTag}>你</small>}
@@ -76,6 +96,7 @@ function ReceiptRow({
       <span className={styles.rowWho}>
         <span className={styles.avatarBox} aria-hidden="true">
           <PlayerAvatar playerId={playerId} size={32} mood={late ? 'tired' : 'happy'} />
+          <AvatarAccessory accessories={accessories} size="sm" />
         </span>
         <span className={styles.nameText}>{meta.name}</span>
         {isOwn && <small className={styles.youTag}>你</small>}
@@ -119,6 +140,11 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
   const bill = getBillCopy(vm.settlement, weekStatus);
   const { moyu, owen } = vm.tally.late;
   const payerPayerText = vm.settlement.hasRecords ? `${bill.payerName}请` : bill.payerName;
+  // 支线挂件只读派生：本周最早睡 → 王冠、买单人 → 围兜、01:00 守门员 → 小闹钟。
+  const awards = selectWeeklyAwards(data, vm.activeRound);
+  const payerId = vm.settlement.hasRecords ? vm.settlement.payer : null;
+  const stickers = vm.activeRound.play?.stickers;
+  const hasStickers = PLAYERS.some((id) => stickerChoice(stickers?.[id]) !== undefined);
   const currentWeekday = weekdayLabel(vm.currentNight);
   const currentNightCompetes = isCompetingWeekday(vm.currentNight);
   const weekDayIndex = weekdayOfDate(vm.currentNight) + 1;
@@ -242,10 +268,30 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       playerId={id}
                       record={records[id]}
                       isOwn={id === playerId}
+                      accessories={getAvatarAccessories(awards, id, payerId)}
                       missingLabel={missingLabel}
                     />
                   ))}
                 </div>
+
+                {hasStickers && (
+                  <div className={styles.heroStickers} data-testid="hero-stickers" aria-label="本周贴纸">
+                    {PLAYERS.map((id) => {
+                      const sticker = stickerChoice(stickers?.[id]);
+                      if (!sticker) return null;
+                      return (
+                        <span
+                          key={id}
+                          className={`${styles.heroStickerBubble} ${STICKER_TONE_CLASS[sticker.tone]}`}
+                          data-testid={`hero-sticker-${id}`}
+                        >
+                          <span className={styles.heroStickerWho}>{PLAYER_META[id].name}：</span>
+                          {sticker.text}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* 桌面主 CTA：手机端 display:none，由底部 dock 与面板内手机按钮承担 */}
                 <div className={styles.desktopActions}>

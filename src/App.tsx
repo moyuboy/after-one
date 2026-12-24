@@ -14,6 +14,7 @@ import { createCloudGateway } from './infrastructure/cloudGateway';
 import { createBrowserSessionStorage, createBrowserSnapshotCache } from './infrastructure/sessionStorage';
 import { HeroSection } from './ui/sections/HeroSection';
 import { BillSection } from './ui/sections/BillSection';
+import { PlaySection } from './ui/sections/PlaySection';
 import { LedgerSection } from './ui/sections/LedgerSection';
 import { RulesSection } from './ui/sections/RulesSection';
 import { Brand } from './ui/components/Brand';
@@ -23,6 +24,8 @@ import { StampBurst, type StampState } from './ui/components/StampBurst';
 import { ConfirmProvider } from './ui/sheets/ConfirmProvider';
 import { EvidenceSheet, type SavedEvidenceInfo } from './ui/sheets/EvidenceSheet';
 import { NightDetailSheet } from './ui/sheets/NightDetailSheet';
+import { WeeklyReportSheet } from './ui/sheets/WeeklyReportSheet';
+import { YearbookSheet } from './ui/sheets/YearbookSheet';
 import { SettingsSheet } from './ui/sheets/SettingsSheet';
 import { ErrorScreen, IdentityGate, InviteGate, LoadingScreen } from './ui/gates/Gates';
 import { useLedgerState } from './ui/useStoreState';
@@ -66,6 +69,8 @@ function AppView() {
   const [evidenceSheet, setEvidenceSheet] = useState<EvidenceSheetState | null>(null);
   const [nightDetail, setNightDetail] = useState<NightDetailState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reportRoundId, setReportRoundId] = useState<string | null>(null);
+  const [yearbookOpen, setYearbookOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [stamp, setStamp] = useState<StampState | null>(null);
   const toastSeq = useRef(0);
@@ -100,6 +105,8 @@ function AppView() {
       setEvidenceSheet(null);
       setNightDetail(null);
       setSettingsOpen(false);
+      setReportRoundId(null);
+      setYearbookOpen(false);
     }
   }, [state.phase]);
 
@@ -146,6 +153,24 @@ function AppView() {
   const openEditFromDetail = useCallback((nightDate: string) => {
     setNightDetail(null);
     setEvidenceSheet({ nonce: Date.now(), nightDate, lockNight: true });
+  }, []);
+
+  const openReport = useCallback((roundId: string) => {
+    setToast(null);
+    setNightDetail(null);
+    setEvidenceSheet(null);
+    setSettingsOpen(false);
+    setYearbookOpen(false);
+    setReportRoundId(roundId);
+  }, []);
+
+  const openYearbook = useCallback(() => {
+    setToast(null);
+    setNightDetail(null);
+    setEvidenceSheet(null);
+    setSettingsOpen(false);
+    setReportRoundId(null);
+    setYearbookOpen(true);
   }, []);
 
   const handleEvidenceSaved = useCallback((info: SavedEvidenceInfo) => {
@@ -364,8 +389,31 @@ function AppView() {
           onRecord={openDefaultEvidence}
           onOpenNight={(nightDate) => openNightDetail(vm.activeRound.id, nightDate)}
         />
-        <BillSection vm={vm} offline={state.sync === 'offline'} onRecord={openDefaultEvidence} />
-        <LedgerSection vm={vm} data={data} onRecord={openDefaultEvidence} onOpenNight={openNightDetail} />
+        <BillSection
+          vm={vm}
+          data={data}
+          offline={state.sync === 'offline'}
+          onRecord={openDefaultEvidence}
+          onOpenReport={openReport}
+        />
+        <PlaySection
+          store={store}
+          vm={vm}
+          data={data}
+          playerId={playerId}
+          offline={state.sync === 'offline'}
+          onNotify={pushToast}
+          onOpenReport={openReport}
+          onOpenYearbook={openYearbook}
+        />
+        <LedgerSection
+          vm={vm}
+          data={data}
+          onRecord={openDefaultEvidence}
+          onOpenNight={openNightDetail}
+          onOpenReport={openReport}
+          onOpenYearbook={openYearbook}
+        />
         <RulesSection />
       </main>
 
@@ -483,6 +531,29 @@ function AppView() {
           onClose={() => setNightDetail(null)}
           onEditOwn={openEditFromDetail}
           onDeleted={handleOwnEvidenceDeleted}
+        />
+      )}
+
+      {reportRoundId && (
+        <WeeklyReportSheet
+          key={`wr-${reportRoundId}`}
+          data={data}
+          vm={vm}
+          roundId={reportRoundId}
+          onClose={() => setReportRoundId(null)}
+          onNotify={pushToast}
+        />
+      )}
+
+      {yearbookOpen && (
+        <YearbookSheet
+          store={store}
+          data={data}
+          vm={vm}
+          playerId={playerId}
+          offline={state.sync === 'offline'}
+          onClose={() => setYearbookOpen(false)}
+          onNotify={pushToast}
         />
       )}
 

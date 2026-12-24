@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLedgerDocument, serializeLedger } from './schema';
+import { normalizeLedgerForCompare, parseLedgerDocument, serializeLedger } from './schema';
 import { clone, makeLedger, makeRecord, makeRound } from '../test/fixtures';
 
 const createdAt = '2026-12-20T00:00:00.000Z';
@@ -148,5 +148,176 @@ describe('云端账本结构校验（含凭证）', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toContain('早于第 2 局的起始夜');
     expect(data.records).toHaveLength(2);
+  });
+});
+
+describe('云端账本结构校验（支线 play）', () => {
+  const validPlay = () => ({
+    predictions: { moyu: 'owen', owen: 'moyu' },
+    stickers: { moyu: 'early-sleep', owen: 'let-you' },
+    goals: { moyu: 'three-early', owen: null },
+    menu: { dish: 'hotpot', pickedBy: 'owen', pickedAt: '2026-12-24T12:00:00.000Z' },
+    meal: { redeemedAt: '2026-12-25T12:00:00.000Z', redeemedBy: 'moyu' },
+  });
+
+  function ledgerWithPlay(play: unknown) {
+    const data: any = clone(validData());
+    data.rounds[0].play = play;
+    return data;
+  }
+
+  it('没有 play 的旧账本照常通过，且不会凭空生成 play 字段', () => {
+    const data: any = clone(validData());
+    delete data.rounds[0].play;
+    const result = parseLedgerDocument(data);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect('play' in result.value.rounds[0]).toBe(false);
+    expect(result.value.rounds[0].play).toBeUndefined();
+  });
+
+  it('完整合法的 play 通过，解析值深度保留全部字段', () => {
+    const play = validPlay();
+    const result = parseLedgerDocument(ledgerWithPlay(clone(play)));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.rounds[0].play).toEqual(play);
+    expect(result.value.rounds[0].play).toStrictEqual(play);
+    const serialized = JSON.parse(serializeLedger(result.value));
+    expect(serialized.rounds[0].play).toEqual(play);
+  });
+
+  it('parse 规范化排序 round / record 后仍保留每局各自的 play', () => {
+    const play1 = validPlay();
+    const play2 = { goals: { owen: 'full-week' } };
+    const data: any = clone(validData());
+    data.rounds = [
+      { id: 'r2', number: 2, createdAt, closedAt: null, startNight: '2026-12-27', play: clone(play2) },
+      {
+        id: 'r1',
+        number: 1,
+        createdAt,
+        closedAt: '2026-12-25T12:00:00.000Z',
+        startNight: null,
+        play: clone(play1),
+      },
+    ];
+    data.activeRoundId = 'r2';
+    data.records[0].roundId = 'r1';
+    data.records[1].roundId = 'r1';
+    const result = parseLedgerDocument(data);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.rounds.map((round) => round.id)).toEqual(['r1', 'r2']);
+    expect(result.value.rounds[0].play).toStrictEqual(play1);
+    expect(result.value.rounds[1].play).toStrictEqual(play2);
+    expect(result.value.rounds[0].play).not.toBe(play1);
+  });
+
+  it('goals 值为 null 合法，解析后保留 null', () => {
+    const result = parseLedgerDocument(ledgerWithPlay({ goals: { moyu: null } }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.rounds[0].play).toStrictEqual({ goals: { moyu: null } });
+  });
+
+  it('menu / meal 为 null 合法，解析后保留 null', () => {
+    const result = parseLedgerDocument(ledgerWithPlay({ menu: null, meal: null }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.rounds[0].play).toStrictEqual({ menu: null, meal: null });
+  });
+
+  it('空对象与各字段分别单独出现都合法且原样保留', () => {
+    const cases = [
+      {},
+      { predictions: {} },
+      { predictions: { owen: 'moyu' } },
+      { stickers: { owen: 'no-stubborn' } },
+      { goals: { moyu: 'zero-late', owen: null } },
+      { menu: { dish: 'dumplings', pickedBy: 'moyu', pickedAt: '2026-12-24T12:00:00.000Z' } },
+      { meal: { redeemedAt: '2026-12-25T12:00:00.000Z', redeemedBy: 'owen' } },
+    ];
+    for (const play of cases) {
+      const result = parseLedgerDocument(ledgerWithPlay(clone(play)));
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.value.rounds[0].play).toStrictEqual(play);
+    }
+  });
+
+  it.each([
+    ['play 为 null', null],
+    ['play 为数组', []],
+    ['play 为字符串', 'early-sleep'],
+    ['play 含未知字段', { unknown: true }],
+    ['play 含未知字段（与合法字段并存）', { goals: { moyu: null }, extra: 1 }],
+    ['predictions 不是对象', { predictions: [] }],
+    ['predictions 为 null', { predictions: null }],
+    ['predictions 键非法', { predictions: { stranger: 'moyu' } }],
+    ['predictions 值非法', { predictions: { moyu: 'stranger' } }],
+    ['predictions 值不是字符串', { predictions: { moyu: 1 } }],
+    ['stickers 不是对象', { stickers: [] }],
+    ['stickers 为 null', { stickers: null }],
+    ['stickers 键非法', { stickers: { stranger: 'early-sleep' } }],
+    ['stickers 值非法', { stickers: { moyu: 'not-a-sticker' } }],
+    ['goals 不是对象', { goals: [] }],
+    ['goals 键非法', { goals: { stranger: 'zero-late' } }],
+    ['goals 值非法', { goals: { moyu: 'not-a-goal' } }],
+    ['goals 值不是字符串或 null', { goals: { moyu: 1 } }],
+    ['menu 为字符串', { menu: 'hotpot' }],
+    [
+      'menu.dish 非法',
+      { menu: { dish: 'not-a-dish', pickedBy: 'moyu', pickedAt: '2026-12-24T12:00:00.000Z' } },
+    ],
+    [
+      'menu.pickedBy 非法',
+      { menu: { dish: 'hotpot', pickedBy: 'stranger', pickedAt: '2026-12-24T12:00:00.000Z' } },
+    ],
+    ['menu.pickedAt 不是时间', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: 'yesterday' } }],
+    ['menu 缺 pickedAt', { menu: { dish: 'hotpot', pickedBy: 'moyu' } }],
+    ['meal 为字符串', { meal: 'redeemed' }],
+    [
+      'meal.redeemedBy 非法',
+      { meal: { redeemedAt: '2026-12-25T12:00:00.000Z', redeemedBy: 'stranger' } },
+    ],
+    ['meal.redeemedAt 不是时间', { meal: { redeemedAt: 'yesterday', redeemedBy: 'moyu' } }],
+    ['meal 缺 redeemedBy', { meal: { redeemedAt: '2026-12-25T12:00:00.000Z' } }],
+  ])('play 不合法：%s → ok false 且 VALIDATION', (_label, play) => {
+    const result = parseLedgerDocument(ledgerWithPlay(play));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('VALIDATION');
+      expect(result.error.message).toContain('互动数据');
+    }
+  });
+
+  it('任一局的 play 不合法则整份账本拒绝并指明局号', () => {
+    const data: any = clone(validData());
+    data.rounds[0].closedAt = '2026-12-25T12:00:00.000Z';
+    data.rounds.push({
+      id: 'r2',
+      number: 2,
+      createdAt,
+      closedAt: null,
+      startNight: '2026-12-27',
+      play: { predictions: { moyu: 'ghost' } },
+    });
+    data.activeRoundId = 'r2';
+    const result = parseLedgerDocument(data);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('VALIDATION');
+      expect(result.error.message).toContain('第 2 局');
+    }
+  });
+
+  it('normalizeLedgerForCompare 保留 play 字段', () => {
+    const play = validPlay();
+    const result = parseLedgerDocument(ledgerWithPlay(clone(play)));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const normalized = normalizeLedgerForCompare(result.value);
+    expect(normalized.rounds[0].play).toStrictEqual(play);
+    expect(normalized).toStrictEqual(result.value);
   });
 });

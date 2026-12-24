@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -35,7 +36,7 @@ export function makeJpegBytes(size = 36_000, seed = 7) {
 
 export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z', seedRecords = [], startNight } = {}) {
   const cloud = new MockCloud();
-  const serverNow = new Date(clockIso);
+  let serverNow = new Date(clockIso);
   cloud.db.docs.set('after_one_ledgers/main', {
     _id: 'main',
     kind: 'after-one-ledger',
@@ -54,7 +55,8 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
     const doc = cloud.db.docs.get('after_one_ledgers/main');
     const bytes = makeJpegBytes();
     for (const item of seedRecords) {
-      const evidenceId = `ev_${Buffer.from(item.id).toString('hex').padStart(16, '0').slice(0, 16).toLowerCase().replace(/[^a-f0-9]/g, '0')}`;
+      // 用完整 id 的 SHA-256 取前 16 位，避免长 id 共享前缀时生成重复的凭证编号（客户端会拒绝重复 evidence.id）。
+      const evidenceId = `ev_${crypto.createHash('sha256').update(item.id).digest('hex').slice(0, 16)}`;
       const fileId = `cloud://mock/seed/${evidenceId}.jpg`;
       cloud.files.set(fileId, bytes);
       doc.evidenceFiles[evidenceId] = fileId;
@@ -174,6 +176,14 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
 
   return {
     browser, cloud, baseUrl, token: TOKEN, serverNow, newMobilePage,
+    /** 推进服务端时钟（仅内存 MockCloud；用于端到端验证封账、跨周等时间相关玩法）。 */
+    setNow(next) {
+      serverNow = next instanceof Date ? new Date(next.getTime()) : new Date(next);
+      return serverNow;
+    },
+    getNow() {
+      return serverNow;
+    },
     async close() {
       await browser.close().catch(() => undefined);
       await new Promise((resolve) => server.close(resolve));

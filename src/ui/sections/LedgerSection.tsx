@@ -29,6 +29,8 @@ interface LedgerSectionProps {
   data: LedgerData;
   onRecord: () => void;
   onOpenNight: (roundId: string, nightDate: string) => void;
+  onOpenReport?: (roundId: string) => void;
+  onOpenYearbook?: () => void;
 }
 
 type LedgerView = 'recent' | 'all';
@@ -206,7 +208,7 @@ function RecordNight({
   );
 }
 
-export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSectionProps) {
+export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, onOpenYearbook }: LedgerSectionProps) {
   const [view, setView] = useState<LedgerView>('recent');
   const [selectedRoundId, setSelectedRoundId] = useState(vm.activeRound.id);
 
@@ -240,6 +242,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
   const isWeekendClosed = weekStatus === 'weekend_closed';
   const nextSunday = formatNumericDate(addDays(vm.week.startNight, 7));
   const nextWeekNumber = formatRoundNumber(vm.activeRound.number + 1);
+  const selectedCanReport = !selectedIsActive || vm.week.status === 'weekend_closed' || selectedTally.hasRecords;
 
   return (
     <section className={styles.ledger} id="ledger" aria-labelledby="ledger-title">
@@ -376,6 +379,34 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
                 {!selectedIsActive && <span className={styles.archivedTag}>封账留档 · 只读</span>}
               </p>
             </div>
+
+            {(onOpenReport || onOpenYearbook) && (
+              <div className={styles.roundTools}>
+                {onOpenReport && (
+                  <button
+                    type="button"
+                    className={styles.roundToolBtn}
+                    onClick={() => onOpenReport(selectedRound.id)}
+                    disabled={!selectedCanReport}
+                    data-testid="ledger-report-cta"
+                  >
+                    {selectedCanReport
+                      ? `看第 ${formatRoundNumber(selectedRound.number)} 周周报 ▶`
+                      : '封账后出周报'}
+                  </button>
+                )}
+                {onOpenYearbook && (
+                  <button
+                    type="button"
+                    className={styles.roundToolBtn}
+                    onClick={onOpenYearbook}
+                    data-testid="ledger-yearbook-cta"
+                  >
+                    翻同桌年鉴 ▶
+                  </button>
+                )}
+              </div>
+            )}
 
             {!selectedIsActive && (
               <p className={styles.archivedNote}>

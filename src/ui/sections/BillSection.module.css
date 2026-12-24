@@ -145,6 +145,7 @@
 }
 
 .avatarBox {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -154,7 +155,8 @@
   background: #fff9eb;
   box-shadow: none;
   border-radius: 0;
-  overflow: hidden;
+  /* 支线挂件（王冠 / 围兜 / 闹钟）要探出头像框；立绘自身在 BustAvatar 内按 100% 显示。 */
+  overflow: visible;
 }
 
 .playerNameWrap {
@@ -749,5 +751,41 @@
   .bill * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* —— 封账后账单右下角的周报入口：小金键，和「去交凭证」同一套像素立体按键语言 —— */
+.slipReport {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 2px solid #261c18;
+  border-radius: 0;
+  background: #ffd964;
+  box-shadow: 3px 3px 0 #261c18;
+  color: #261c18;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: none;
+}
+
+.slipReport:hover {
+  background: #ffc928;
+}
+
+.slipReport:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #261c18;
+}
+
+@media (max-width: 350px) {
+  .slipReport {
+    width: 100%;
   }
 }

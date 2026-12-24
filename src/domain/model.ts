@@ -1,3 +1,5 @@
+import type { RoundPlay } from './play';
+
 export const SCHEMA_VERSION = 1 as const;
 export const APP_ID = 'after-one' as const;
 
@@ -64,6 +66,8 @@ export interface Round {
   readonly createdAt: string;
   readonly closedAt: string | null;
   readonly startNight: string | null;
+  /** 本周支线互动（预言 / 贴纸 / 早睡契约 / 菜单 / 饭票兑现）；旧数据可缺省。 */
+  readonly play?: RoundPlay;
 }
 
 export interface LedgerData {

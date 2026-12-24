@@ -10,7 +10,8 @@ const {
   PLAYERS, isValidDateString, isValidClockString, nightOfLocalDateTime, resolveSleptAt,
   formatLedgerDateTime, currentNightDate, ensureWeeklyRounds,
 } = require('./ledger');
-const { checkNightWritable, isNightInCompetingWeek, weekStartNightAt } = require('./week');
+const { checkNightWritable, getWeekInfo, isNightInCompetingWeek, weekStartNightAt } = require('./week');
+const { DISH_IDS, GOAL_IDS, STICKER_IDS, validateRoundPlay } = require('./play');
 const { createStore } = require('./store');
 const { detectImage } = require('./images');
 
@@ -196,7 +197,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       return res(405, { ok: false, error: '方法不支持' }, { Allow: 'GET, POST, OPTIONS' });
     }
 
-    const knownRoutes = new Set(['/api/evidence', '/api/update-time', '/api/delete', '/api/round/new', '/api/rotate']);
+    const knownRoutes = new Set(['/api/evidence', '/api/update-time', '/api/delete', '/api/round/new', '/api/rotate', '/api/play']);
     if (!knownRoutes.has(path)) return res(404, { ok: false, error: '接口不存在' });
 
     // 凭证是二进制请求体（见 validateImageRequest），不经过 JSON 解析，也不受 100KB 文本限制。
@@ -220,6 +221,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
 
     if (path === '/api/delete') return handleDelete(body, res, doc);
     if (path === '/api/update-time') return handleUpdateTime(body, res);
+    if (path === '/api/play') return handlePlay(body, res);
     if (path === '/api/round/new') return handleNewRound();
     if (path === '/api/rotate') return handleRotate(body, res);
     return res(404, { ok: false, error: '接口不存在' });
@@ -440,6 +442,133 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
 
     async function handleNewRound() {
       throw httpError(400, 'AUTO_WEEKLY', '账本已改为每周日 18:00 自动封账更新新的一周，无需手动开新局；周五晚和周六晚周末休息。');
+    }
+
+    /** 某一周里是否至少有一条比拼夜的凭证（决定有没有饭票可盖 / 菜单可摇）。 */
+    function roundHasCompetingRecords(data, round) {
+      return data.records.some(
+        (record) =>
+          record.roundId === round.id &&
+          (round.startNight === null || isNightInCompetingWeek(record.nightDate, round.startNight)),
+      );
+    }
+
+    /**
+     * 支线互动统一入口：预言 / 贴纸 / 早睡契约 / 吃什么 / 饭票兑现。
+     * 用 baseRev 严格 CAS；这些字段不参与过点统计与买单结算，旧账本缺省 play 时视为未参与。
+     */
+    async function handlePlay(payload, respond) {
+      if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
+      const action = payload.action;
+      if (!['predict', 'sticker', 'goal', 'menu', 'redeem'].includes(action)) {
+        throw httpError(400, 'VALIDATION', '不认识的互动类型');
+      }
+      if (!PLAYERS.includes(payload.playerId)) {
+        throw httpError(400, 'VALIDATION', '还没认领座位（摸鱼或 Owen）');
+      }
+      const playerId = payload.playerId;
+      const roundId = typeof payload.roundId === 'string' ? payload.roundId.trim() : '';
+      if (!roundId || roundId.length > 80) throw httpError(400, 'VALIDATION', '缺少要操作的周次，请刷新后再试');
+      const baseRev = parseBaseRev(payload.baseRev);
+
+      const updated = await store.mutate({
+        baseRev,
+        transform: (current) => {
+          if (current.tokenHash !== authTokenHash) {
+            throw httpError(401, 'UNAUTHORIZED', '邀请函刚刚更换，这次互动没有写进账本；请用新链接重新入座。');
+          }
+          const currentNow = now();
+          const data = ensureWeeklyRounds(current.data, currentNow, () => randomId('round')).data;
+          const active = data.rounds.find((item) => item.id === data.activeRoundId);
+          const targetRound = data.rounds.find((item) => item.id === roundId);
+          if (!active || !targetRound) throw httpError(404, 'NOT_FOUND', '找不到这一周，可能已经换周了，请刷新后再试。');
+          const startNight = active.startNight || weekStartNightAt(currentNow);
+          const weekStatus = targetRound.id === active.id ? getWeekInfo(startNight, currentNow).status : 'archived';
+          const basePlay = targetRound.play && isPlainObject(targetRound.play) ? targetRound.play : {};
+          let nextPlay;
+
+          if (action === 'redeem') {
+            const ended = targetRound.id === active.id ? weekStatus === 'weekend_closed' : targetRound.closedAt !== null;
+            if (!ended) {
+              throw httpError(
+                400,
+                'VALIDATION',
+                targetRound.id === active.id && weekStatus === 'not_started'
+                  ? '本周还没开账，还没有饭票可兑现。'
+                  : '要等本周封账、账单定格后才能兑现饭票。',
+              );
+            }
+            if (!roundHasCompetingRecords(data, targetRound)) {
+              throw httpError(400, 'VALIDATION', '这一周没有开张，没有饭票可兑现。');
+            }
+            if (targetRound.play && targetRound.play.meal) {
+              return { data, evidenceFiles: current.evidenceFiles || {}, pendingDeletes: current.pendingDeletes || [] };
+            }
+            nextPlay = { ...basePlay, meal: { redeemedAt: currentNow.toISOString(), redeemedBy: playerId } };
+          } else {
+            if (targetRound.id !== active.id) {
+              throw httpError(400, 'VALIDATION', '这一周已经封账归档，只能兑现饭票，不能再修改其他互动。');
+            }
+            if (action === 'menu') {
+              if (weekStatus !== 'weekend_closed') {
+                throw httpError(400, 'VALIDATION', '要等本周封账、账单定格后才能开摇这顿吃什么。');
+              }
+              if (!DISH_IDS.includes(payload.dish)) throw httpError(400, 'VALIDATION', '菜单里没有这道菜，换一道吧。');
+              if (!roundHasCompetingRecords(data, active)) {
+                throw httpError(400, 'VALIDATION', '这一周没有开张，没有可点的菜。');
+              }
+              nextPlay = {
+                ...basePlay,
+                menu: { dish: payload.dish, pickedBy: playerId, pickedAt: currentNow.toISOString() },
+              };
+            } else {
+              if (weekStatus !== 'open') {
+                throw httpError(
+                  400,
+                  'VALIDATION',
+                  weekStatus === 'not_started'
+                    ? '本周还没开账，等周日 18:00 开账后再来玩。'
+                    : '本周已封账，等下周开账后再来玩。',
+                );
+              }
+              if (action === 'predict') {
+                if (!PLAYERS.includes(payload.pick)) throw httpError(400, 'VALIDATION', '预言只能押「摸鱼请」或「Owen 请」');
+                const predictions = { ...(basePlay.predictions || {}) };
+                if (predictions[playerId] !== undefined && predictions[playerId] !== payload.pick) {
+                  throw httpError(409, 'CONFLICT', '本周预言已经封票，不能再改了；周末封账后揭晓。');
+                }
+                predictions[playerId] = payload.pick;
+                nextPlay = { ...basePlay, predictions };
+              } else if (action === 'sticker') {
+                if (!STICKER_IDS.includes(payload.sticker)) throw httpError(400, 'VALIDATION', '贴纸编号不在预设里，换一张吧。');
+                nextPlay = {
+                  ...basePlay,
+                  stickers: { ...(basePlay.stickers || {}), [playerId]: payload.sticker },
+                };
+              } else if (action === 'goal') {
+                const goal = payload.goal;
+                if (goal !== null && !GOAL_IDS.includes(goal)) throw httpError(400, 'VALIDATION', '早睡契约目标不在预设里。');
+                const goals = { ...(basePlay.goals || {}) };
+                if (goal === null) delete goals[playerId];
+                else goals[playerId] = goal;
+                nextPlay = { ...basePlay, goals };
+              }
+            }
+          }
+
+          const playError = validateRoundPlay(nextPlay);
+          if (playError) throw httpError(500, 'INTERNAL', `互动数据写入前校验失败：${playError}`);
+          return {
+            data: {
+              ...data,
+              rounds: data.rounds.map((round) => (round.id === targetRound.id ? { ...round, play: nextPlay } : round)),
+            },
+            evidenceFiles: current.evidenceFiles || {},
+            pendingDeletes: current.pendingDeletes || [],
+          };
+        },
+      });
+      return respond(200, { ok: true, ...store.publicState(updated) });
     }
 
     async function handleRotate(payload, respond) {

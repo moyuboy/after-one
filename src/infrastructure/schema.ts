@@ -15,6 +15,17 @@ import {
   isValidDateString,
   nightOfLocalDateTime,
 } from '../domain/night';
+import {
+  isDishId,
+  isGoalId,
+  isStickerId,
+  type DishId,
+  type GoalId,
+  type MealTicketState,
+  type MenuPick,
+  type RoundPlay,
+  type StickerId,
+} from '../domain/play';
 import { migrateToVersion } from './migrations';
 
 export const MAX_RECORD_COUNT = 20_000;
@@ -87,6 +98,15 @@ export function parseLedgerDocument(raw: unknown): Result<LedgerData, AppError> 
       return fail('VALIDATION', `账本格式不对：第 ${value.number} 局的起始夜无效。`);
     }
 
+    let play: RoundPlay | undefined;
+    if (value.play !== undefined) {
+      const parsedPlay = parseRoundPlay(value.play);
+      if (!parsedPlay) {
+        return fail('VALIDATION', `账本格式不对：第 ${value.number} 局的互动数据无效。`);
+      }
+      play = parsedPlay;
+    }
+
     roundIds.add(value.id);
     roundNumbers.add(value.number);
     rounds.push({
@@ -95,6 +115,7 @@ export function parseLedgerDocument(raw: unknown): Result<LedgerData, AppError> 
       createdAt: value.createdAt,
       closedAt: (value.closedAt as string | null) ?? null,
       startNight: (value.startNight as string | null) ?? null,
+      ...(play !== undefined ? { play } : {}),
     });
   }
 
@@ -227,6 +248,80 @@ function parseEvidence(value: unknown): EvidenceMeta | null {
     width: value.width,
     height: value.height,
     submittedAt: value.submittedAt,
+  };
+}
+
+function parseRoundPlay(value: unknown): RoundPlay | null {
+  if (!isRecord(value)) return null;
+  const allowedKeys = new Set(['predictions', 'stickers', 'goals', 'menu', 'meal']);
+  if (Object.keys(value).some((key) => !allowedKeys.has(key))) return null;
+
+  let predictions: Partial<Record<PlayerId, PlayerId>> | undefined;
+  if (value.predictions !== undefined) {
+    if (!isRecord(value.predictions)) return null;
+    const parsed: Partial<Record<PlayerId, PlayerId>> = {};
+    for (const [key, pick] of Object.entries(value.predictions)) {
+      if (!isPlayerId(key) || !isPlayerId(pick)) return null;
+      parsed[key] = pick;
+    }
+    predictions = parsed;
+  }
+
+  let stickers: Partial<Record<PlayerId, StickerId>> | undefined;
+  if (value.stickers !== undefined) {
+    if (!isRecord(value.stickers)) return null;
+    const parsed: Partial<Record<PlayerId, StickerId>> = {};
+    for (const [key, sticker] of Object.entries(value.stickers)) {
+      if (!isPlayerId(key) || !isStickerId(sticker)) return null;
+      parsed[key] = sticker;
+    }
+    stickers = parsed;
+  }
+
+  let goals: Partial<Record<PlayerId, GoalId | null>> | undefined;
+  if (value.goals !== undefined) {
+    if (!isRecord(value.goals)) return null;
+    const parsed: Partial<Record<PlayerId, GoalId | null>> = {};
+    for (const [key, goal] of Object.entries(value.goals)) {
+      if (!isPlayerId(key)) return null;
+      if (goal === null || isGoalId(goal)) parsed[key] = goal;
+      else return null;
+    }
+    goals = parsed;
+  }
+
+  let menu: MenuPick | null | undefined;
+  if (value.menu !== undefined) {
+    if (value.menu === null) {
+      menu = null;
+    } else if (isRecord(value.menu) && isDishId(value.menu.dish) && isPlayerId(value.menu.pickedBy) && isTimestamp(value.menu.pickedAt)) {
+      menu = { dish: value.menu.dish as DishId, pickedBy: value.menu.pickedBy, pickedAt: value.menu.pickedAt };
+    } else {
+      return null;
+    }
+  }
+
+  let meal: MealTicketState | null | undefined;
+  if (value.meal !== undefined) {
+    if (value.meal === null) {
+      meal = null;
+    } else if (
+      isRecord(value.meal) &&
+      isTimestamp(value.meal.redeemedAt) &&
+      isPlayerId(value.meal.redeemedBy)
+    ) {
+      meal = { redeemedAt: value.meal.redeemedAt, redeemedBy: value.meal.redeemedBy };
+    } else {
+      return null;
+    }
+  }
+
+  return {
+    ...(predictions !== undefined ? { predictions } : {}),
+    ...(stickers !== undefined ? { stickers } : {}),
+    ...(goals !== undefined ? { goals } : {}),
+    ...(menu !== undefined ? { menu } : {}),
+    ...(meal !== undefined ? { meal } : {}),
   };
 }
 

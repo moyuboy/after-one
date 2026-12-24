@@ -1,19 +1,60 @@
 import {
+  PLAYERS,
+  SCHEMA_VERSION,
   formatRoundNumber,
+  type LedgerData,
+  type SleepRecord,
 } from '../../domain/model';
 import type { ViewModel } from '../../application/selectors';
 import { getBarAriaLabel, getBillCopy, getGapLabel } from '../../application/billPresentation';
+import {
+  getAvatarAccessories,
+  selectWeeklyAwards,
+  type WeeklyAwards,
+} from '../../application/funSelectors';
+import { AvatarAccessory } from '../components/AvatarAccessory';
 import { IconCamera } from '../components/Icons';
 import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './BillSection.module.css';
 
 interface BillSectionProps {
   vm: ViewModel;
+  /** 支线头像挂件需要本周全量凭证派生「本周之最」；App 接入后请传入 data。 */
+  data?: LedgerData;
   offline: boolean;
   onRecord: () => void;
+  onOpenReport?: (roundId: string) => void;
 }
 
-export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
+/**
+ * 派生出本周之最所需的最小账本。App 传入 data 时以 data 为准；
+ * 尚未接入 data 的过渡期用 vm.recentNights 里本周夜账的凭证兜底（仅覆盖当前局本周，结果一致）。
+ */
+function awardsForBill(vm: ViewModel, data: LedgerData | undefined): WeeklyAwards {
+  if (data) return selectWeeklyAwards(data, vm.activeRound);
+  const seen = new Set<string>();
+  const records: SleepRecord[] = [];
+  for (const night of vm.recentNights) {
+    for (const id of PLAYERS) {
+      const record = night.records[id];
+      if (record && !seen.has(record.id)) {
+        seen.add(record.id);
+        records.push(record);
+      }
+    }
+  }
+  return selectWeeklyAwards(
+    {
+      schemaVersion: SCHEMA_VERSION,
+      activeRoundId: vm.activeRound.id,
+      rounds: [vm.activeRound],
+      records,
+    },
+    vm.activeRound,
+  );
+}
+
+export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillSectionProps) {
   const { settlement, tally, activeRound } = vm;
   const weekStatus = vm.week.status;
   const copy = getBillCopy(settlement, weekStatus);
@@ -24,6 +65,10 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
   const payerIsMoyu = copy.payerId === 'moyu';
   const payerIsOwen = copy.payerId === 'owen';
   const gapText = getGapLabel(settlement, weekStatus);
+  const awards = awardsForBill(vm, data);
+  const payerId = settlement.hasRecords ? settlement.payer : null;
+  const showReportCta =
+    !vm.canSubmit && weekStatus === 'weekend_closed' && tally.hasRecords && onOpenReport !== undefined;
 
   return (
     <section className={styles.bill} id="bill" aria-labelledby="bill-title">
@@ -60,6 +105,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                 <div className={styles.playerHead}>
                   <span className={styles.avatarBox} aria-hidden="true">
                     <PixelMoyu size={64} mood="normal" fitParent />
+                    <AvatarAccessory accessories={getAvatarAccessories(awards, 'moyu', payerId)} size="md" />
                   </span>
                   <div className={styles.playerNameWrap}>
                     <span className={styles.playerName}>摸鱼</span>
@@ -89,6 +135,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                 <div className={styles.playerHead}>
                   <span className={styles.avatarBox} aria-hidden="true">
                     <PixelOwen size={64} mood="normal" fitParent />
+                    <AvatarAccessory accessories={getAvatarAccessories(awards, 'owen', payerId)} size="md" />
                   </span>
                   <div className={styles.playerNameWrap}>
                     <span className={styles.playerName}>Owen</span>
@@ -199,6 +246,16 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                     >
                       <IconCamera size={16} aria-hidden="true" />
                       <span>{offline ? '离线中 · 先看账' : '去交凭证 ▶'}</span>
+                    </button>
+                  )}
+                  {showReportCta && onOpenReport && (
+                    <button
+                      type="button"
+                      className={styles.slipReport}
+                      data-testid="bill-report-cta"
+                      onClick={() => onOpenReport(vm.activeRound.id)}
+                    >
+                      看周报 ▶
                     </button>
                   )}
                 </div>

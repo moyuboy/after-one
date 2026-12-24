@@ -1,6 +1,7 @@
-import { fail, ok, type AppError, type EvidenceUpload, type LedgerGateway, type RemoteSnapshot, type Result, type SessionData, type SessionStorage, type SnapshotCache } from './ports';
+import { fail, ok, type AppError, type EvidenceUpload, type LedgerGateway, type PlayInput, type RemoteSnapshot, type Result, type SessionData, type SessionStorage, type SnapshotCache } from './ports';
 import { extractInviteToken, extractTokenFromHash, generateInviteToken, isPlausibleInviteToken } from './invite';
 import type { PlayerId } from '../domain/model';
+import type { DishId, GoalId, StickerId } from '../domain/play';
 import { parseLedgerDocument } from '../infrastructure/schema';
 
 export type ClientPhase = 'invite' | 'loading' | 'ready' | 'error';
@@ -32,6 +33,11 @@ export interface LedgerStore {
   deleteEvidence(nightDate: string): Promise<Result<void>>;
   updateEvidenceTime(nightDate: string, clock: string): Promise<Result<void>>;
   startNewRound(): Promise<Result<void>>;
+  setPrediction(pick: PlayerId): Promise<Result<void>>;
+  setSticker(sticker: StickerId): Promise<Result<void>>;
+  setGoal(goal: GoalId | null): Promise<Result<void>>;
+  pickMenu(dish: DishId): Promise<Result<void>>;
+  redeemMeal(roundId: string): Promise<Result<void>>;
   rotateInvite(): Promise<Result<string>>;
   getEvidenceUrl(evidenceId: string): Promise<Result<string>>;
   signOutLocal(): void;
@@ -383,6 +389,43 @@ export function createLedgerStore({
   }
 
   /**
+   * 支线互动统一写入：预言 / 贴纸 / 早睡契约 / 吃什么 / 饭票兑现。
+   * 这些字段不影响计分；用 baseRev 严格 CAS，被对方抢先更新时刷新后再点一次即可。
+   */
+  async function sendPlay(
+    action: PlayInput['action'],
+    extra: Pick<PlayInput, 'pick' | 'sticker' | 'goal' | 'dish'> = {},
+    roundIdOverride?: string,
+  ): Promise<Result<void>> {
+    const activeToken = state.token;
+    const activePlayer = state.playerId;
+    const baseRev = state.snapshot?.rev;
+    const roundId = roundIdOverride ?? state.snapshot?.data.activeRoundId;
+    if (!activeToken || !state.snapshot || baseRev === undefined || !roundId) {
+      return fail('UNAUTHORIZED', '账本还没连上，暂时不能玩支线互动。');
+    }
+    if (!activePlayer) return fail('VALIDATION', '这台设备还没认领座位。');
+    const result = await gateway.play(activeToken, {
+      action,
+      playerId: activePlayer,
+      roundId,
+      baseRev,
+      ...extra,
+    });
+    if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次互动没有写进账本。');
+    if (result.ok) return acceptSnapshot(result.value, activeToken);
+    if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
+    else if (result.error.code === 'CONFLICT') {
+      const refreshed = await refresh({ silent: true });
+      if (!refreshed.ok) return refreshed;
+      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再点一次。');
+    } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
+      if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
+    }
+    return result;
+  }
+
+  /**
    * 轮换邀请函的难点是“服务端提交成功但响应丢了”：新 token 不能只存在于响应里。
    * 这里先生成 nextToken 并作为 pendingToken 落本机，再请求服务端；失败时用 nextToken
    * 探测服务端是否其实已切换成功。之后旧 token 的 401 也会采用 pendingToken 自动恢复。
@@ -506,6 +549,11 @@ export function createLedgerStore({
     deleteEvidence,
     updateEvidenceTime,
     startNewRound,
+    setPrediction: (pick: PlayerId) => sendPlay('predict', { pick }),
+    setSticker: (sticker: StickerId) => sendPlay('sticker', { sticker }),
+    setGoal: (goal: GoalId | null) => sendPlay('goal', { goal }),
+    pickMenu: (dish: DishId) => sendPlay('menu', { dish }),
+    redeemMeal: (roundId: string) => sendPlay('redeem', {}, roundId),
     rotateInvite,
     getEvidenceUrl,
     signOutLocal,

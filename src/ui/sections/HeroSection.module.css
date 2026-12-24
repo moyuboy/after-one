@@ -472,6 +472,108 @@
   margin-bottom: 12px;
 }
 
+/* —— 本周贴纸（只读展示在首屏小票上）：浅色主题浅底深字，深色主题深底亮字，对比度均 ≥ 8:1 —— */
+.toneGreen {
+  --sticker-bg: #d8f3dc;
+  --sticker-fg: #164a2c;
+  --sticker-line: #2e8b57;
+}
+
+.toneYellow {
+  --sticker-bg: #fff0bf;
+  --sticker-fg: #5a3d00;
+  --sticker-line: #c99700;
+}
+
+.toneBlue {
+  --sticker-bg: #dcebff;
+  --sticker-fg: #123a66;
+  --sticker-line: #3a78b8;
+}
+
+.tonePink {
+  --sticker-bg: #ffe0e8;
+  --sticker-fg: #7a1f3d;
+  --sticker-line: #c45279;
+}
+
+.toneOrange {
+  --sticker-bg: #ffe3c4;
+  --sticker-fg: #5e2c00;
+  --sticker-line: #c96a1c;
+}
+
+.tonePurple {
+  --sticker-bg: #ece0ff;
+  --sticker-fg: #3e2470;
+  --sticker-line: #7b58c4;
+}
+
+:global(:root[data-theme='dark']) .toneGreen {
+  --sticker-bg: #1f3b2e;
+  --sticker-fg: #b7f5c8;
+  --sticker-line: #5ac47c;
+}
+
+:global(:root[data-theme='dark']) .toneYellow {
+  --sticker-bg: #4a3c12;
+  --sticker-fg: #ffe9a8;
+  --sticker-line: #e6b93a;
+}
+
+:global(:root[data-theme='dark']) .toneBlue {
+  --sticker-bg: #1f3352;
+  --sticker-fg: #b8dbff;
+  --sticker-line: #5a9bd8;
+}
+
+:global(:root[data-theme='dark']) .tonePink {
+  --sticker-bg: #44243b;
+  --sticker-fg: #ffc2d9;
+  --sticker-line: #e17ba8;
+}
+
+:global(:root[data-theme='dark']) .toneOrange {
+  --sticker-bg: #472a18;
+  --sticker-fg: #ffd2a6;
+  --sticker-line: #f09a4a;
+}
+
+:global(:root[data-theme='dark']) .tonePurple {
+  --sticker-bg: #332753;
+  --sticker-fg: #dcc5ff;
+  --sticker-line: #a888e8;
+}
+
+.heroStickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  margin: -2px 0 10px;
+}
+
+.heroStickerBubble {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 2px solid var(--sticker-line);
+  border-radius: 0;
+  background: var(--sticker-bg);
+  box-shadow: 2px 2px 0 var(--ink-line-strong);
+  color: var(--sticker-fg);
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.heroStickerWho {
+  font-family: var(--font-display);
+  color: inherit;
+}
+
 /* 每人一行状态区：浅底色槽（无投影），不是按钮 */
 .row {
   display: flex;
@@ -495,6 +597,7 @@
 }
 
 .avatarBox {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -504,7 +607,8 @@
   background: #fff9eb;
   box-shadow: none;
   border-radius: 0;
-  overflow: hidden;
+  /* 挂件要探出头像框，不能裁切；立绘自身在 BustAvatar 内仍按 100% 裁好。 */
+  overflow: visible;
 }
 
 .nameText {
@@ -830,6 +934,10 @@
   .rows {
     gap: 6px;
     margin-bottom: 10px;
+  }
+
+  .heroStickers {
+    margin: -2px 0 9px;
   }
 
   .row {

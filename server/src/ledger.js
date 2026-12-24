@@ -2,6 +2,7 @@
 
 const { weekStartNightAt, weekdayOfDate } = require('./week');
 const { randomId } = require('./http');
+const { validateRoundPlay } = require('./play');
 
 /**
  * 服务端账本规则（与前端 src/domain 保持同一套口径）：
@@ -131,6 +132,10 @@ function validateLedgerData(data) {
     if (!isTimestamp(value.createdAt)) return '局创建时间无效';
     if (value.closedAt !== null && !isTimestamp(value.closedAt)) return '局封账时间无效';
     if (value.startNight !== null && !isValidDateString(value.startNight)) return '局起始夜无效';
+    if (value.play !== undefined) {
+      const playError = validateRoundPlay(value.play);
+      if (playError) return `互动数据无效：${playError}`;
+    }
     roundIds.add(value.id);
     roundNumbers.add(value.number);
     rounds.push(value);

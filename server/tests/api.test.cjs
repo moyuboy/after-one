@@ -8,11 +8,17 @@ const { CONFIG } = require('../src/config');
 const { createInitialData, ensureWeeklyRounds, validateLedgerData } = require('../src/ledger');
 const { weekStartNightAt, weekdayOfDate } = require('../src/week');
 const { sha256 } = require('../src/http');
+const {
+  PLAYERS, STICKER_IDS, GOAL_IDS, DISH_IDS, validateRoundPlay,
+} = require('../src/play');
 
 const TOKEN = 'TestToken_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
 const ORIGIN = 'https://moyuboy.github.io';
 const BEIJING_1100 = new Date('2026-12-24T03:00:00.000Z'); // 北京时间 12月24日 11:00，当前夜 12-23
 const SUN_START = '2026-12-20'; // 2026-12-24（周四）所在自然工作周的起始夜（周日）
+const FRIDAY_1800 = '2026-12-25T10:00:00.000Z'; // 周五 18:00:00 北京整点，按周规则仍算开放期
+const FRIDAY_1801 = '2026-12-25T10:01:00.000Z'; // 周五 18:01 北京，周末封账期
+const NEXT_SUNDAY_1805 = '2026-12-27T10:05:00.000Z'; // 下周日 18:05 北京，新一周已开账
 
 function fakeJpeg(size = 1024, marker = 0x55) {
   const header = [
@@ -105,6 +111,48 @@ function evidenceBody(overrides = {}) {
     height: 2532,
     ...overrides,
   };
+}
+
+function docSnapshot(s) {
+  return JSON.parse(JSON.stringify(s.getDoc()));
+}
+
+function withoutPlay(round) {
+  const { play, ...rest } = round;
+  return rest;
+}
+
+/** 仍处于开放期的账本；可先追加提交若干条凭证，再把 now 拨到目标时刻。 */
+async function setupWithRecord({ now, extraEvidence = [], ...options } = {}) {
+  const s = setup(options); // 默认 BEIJING_1100：周四 11:00 北京，开放期，可交 12-23 夜凭证
+  const evidenceResponses = [];
+  for (const body of [evidenceBody({ clock: '01:26' }), ...extraEvidence]) {
+    const res = await s.call('POST', '/api/evidence', { body });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    evidenceResponses.push(res);
+  }
+  if (now !== undefined) s.setNow(now);
+  return { ...s, evidenceResponses };
+}
+
+/** 以当前最新 rev 与 active roundId 组装 /api/play 请求；overrides 用于故意破坏某个通用字段。 */
+async function currentPlay(s, payload, overrides = {}) {
+  const doc = s.getDoc();
+  return s.call('POST', '/api/play', {
+    body: {
+      playerId: 'moyu',
+      roundId: doc.data.activeRoundId,
+      baseRev: doc.rev,
+      ...payload,
+      ...overrides,
+    },
+  });
+}
+
+function ledgerWithPlay(play) {
+  const data = createInitialData(BEIJING_1100, 'round_initial');
+  if (play === undefined) return data;
+  return { ...data, rounds: [{ ...data.rounds[0], play }] };
 }
 
 test('健康检查、CORS 与邀请函边界', async () => {
@@ -919,4 +967,884 @@ test('/api/state 惰性切周遇到 CAS 写冲突或存储异常时回读最新�
   const errored = await call('GET', '/api/state');
   assert.equal(errored.status, 200, '存储写入异常也不能让轮询接口 500');
   assert.equal(errored.body.ok, true);
+});
+
+// ---------------------------------------------------------------------------
+// 支线互动（/api/play 与 round.play）测试
+// ---------------------------------------------------------------------------
+
+test('支线互动预设：2 位玩家、6 张贴纸、4 个早睡目标、12 道菜，ID 唯一且与前端同一口径', () => {
+  assert.deepEqual([...PLAYERS], ['moyu', 'owen']);
+  assert.deepEqual([...STICKER_IDS], [
+    'early-sleep', 'wait-you', 'sleep-first', 'let-you', 'word-is-word', 'no-stubborn',
+  ]);
+  assert.deepEqual([...GOAL_IDS], ['zero-late', 'three-on-time', 'three-early', 'full-week']);
+  assert.deepEqual([...DISH_IDS], [
+    'bbq', 'hotpot', 'beef-noodles', 'fried-chicken', 'sushi', 'malatang',
+    'pizza', 'crayfish', 'fried-rice', 'oden', 'burger', 'dumplings',
+  ]);
+  assert.equal(new Set(STICKER_IDS).size, 6);
+  assert.equal(new Set(GOAL_IDS).size, 4);
+  assert.equal(new Set(DISH_IDS).size, 12);
+});
+
+test('/api/play：鉴权失败 401；未知 action 与畸形请求体 400，均不改账本', async () => {
+  const s = setup();
+  const before = docSnapshot(s);
+  const valid = { action: 'predict', playerId: 'moyu', roundId: 'round_initial', baseRev: before.rev, pick: 'owen' };
+
+  const noToken = await s.call('POST', '/api/play', { token: '', body: valid });
+  assert.equal(noToken.status, 401);
+  assert.equal(noToken.body.ok, false);
+  assert.equal(noToken.body.code, 'UNAUTHORIZED');
+  const wrongToken = await s.call('POST', '/api/play', {
+    token: 'WrongToken_wrong_wrong_wrong_wrong_0123456789',
+    body: valid,
+  });
+  assert.equal(wrongToken.status, 401);
+  assert.equal(wrongToken.body.ok, false);
+  assert.equal(wrongToken.body.code, 'UNAUTHORIZED');
+  assert.deepEqual(docSnapshot(s), before);
+
+  for (const action of ['dance', '', 'PREDICT', 'predict ', null, undefined, 123, {}, []]) {
+    const res = await s.call('POST', '/api/play', { body: { ...valid, action } });
+    assert.equal(res.status, 400, `${JSON.stringify(action)}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+  for (const rawBody of ['{bad json', '[]', 'null', '"predict"', '123']) {
+    const res = await s.call('POST', '/api/play', { rawBody });
+    assert.equal(res.status, 400, `${rawBody}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+  const noBody = await s.call('POST', '/api/play');
+  assert.equal(noBody.status, 400);
+  assert.equal(noBody.body.code, 'VALIDATION');
+  assert.deepEqual(docSnapshot(s), before, '鉴权与参数失败不得推进 rev 或写入任何字段');
+});
+
+test('所有 action 的通用参数校验：playerId、roundId、baseRev 非法一律 400 且不改库', async () => {
+  const s = await setupWithRecord({ now: FRIDAY_1801 });
+  const before = docSnapshot(s);
+  const payloads = [
+    { action: 'predict', pick: 'owen' },
+    { action: 'sticker', sticker: 'early-sleep' },
+    { action: 'goal', goal: 'zero-late' },
+    { action: 'menu', dish: 'hotpot' },
+    { action: 'redeem' },
+  ];
+  const invalidCommon = [
+    ['playerId 非玩家', { playerId: 'stranger' }],
+    ['playerId 为空', { playerId: '' }],
+    ['playerId 缺失', { playerId: undefined }],
+    ['playerId 非字符串', { playerId: 1 }],
+    ['roundId 为空串', { roundId: '' }],
+    ['roundId 全空白', { roundId: '   ' }],
+    ['roundId 非字符串', { roundId: 123 }],
+    ['roundId 缺失', { roundId: undefined }],
+    ['baseRev 为 0', { baseRev: 0 }],
+    ['baseRev 为负', { baseRev: -1 }],
+    ['baseRev 为字符串', { baseRev: '2' }],
+    ['baseRev 为小数', { baseRev: 2.5 }],
+    ['baseRev 缺失', { baseRev: undefined }],
+  ];
+  for (const payload of payloads) {
+    for (const [label, overrides] of invalidCommon) {
+      const res = await currentPlay(s, payload, overrides);
+      assert.equal(res.status, 400, `${payload.action} / ${label}：${JSON.stringify(res.body)}`);
+      assert.equal(res.body.ok, false);
+      assert.equal(res.body.code, 'VALIDATION', `${payload.action} / ${label}`);
+      assert.deepEqual(docSnapshot(s), before, `${payload.action} / ${label} 不得改库`);
+    }
+  }
+});
+
+test('predict：每人每周一票，重复同票幂等，改票 409，对方独立；非法 pick 400 且不改库', async () => {
+  const s = await setupWithRecord();
+  const initial = docSnapshot(s);
+  for (const payload of [
+    { action: 'predict' },
+    { action: 'predict', pick: null },
+    { action: 'predict', pick: 'both' },
+    { action: 'predict', pick: 1 },
+    { action: 'predict', pick: ['owen'] },
+  ]) {
+    const res = await currentPlay(s, payload);
+    assert.equal(res.status, 400, `${JSON.stringify(payload)}：${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), initial, '非法 pick 不得改库或推进 rev');
+
+  let res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.rev, initial.rev + 1);
+  assert.equal(res.body.updatedAt, s.getDoc().updatedAt);
+  assert.equal(typeof res.body.updatedAt, 'string');
+  assert.deepEqual(res.body.data.rounds[0].play, { predictions: { moyu: 'owen' } });
+  assert.equal(res.raw.includes('tokenHash'), false);
+  assert.equal(res.raw.includes('evidenceFiles'), false);
+  assert.equal(validateLedgerData(res.body.data), null);
+  const sealed = docSnapshot(s);
+
+  // 押完封票：重复押同一个 pick 成功，数据不变，只推进版本
+  res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.rev, sealed.rev + 1);
+  assert.deepEqual(res.body.data, sealed.data);
+  const afterRepeat = docSnapshot(s);
+
+  // 改押另一个 pick：HTTP 409、body.ok=false，不写库
+  res = await currentPlay(s, { action: 'predict', pick: 'moyu' });
+  assert.equal(res.status, 409, JSON.stringify(res.body));
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.code, 'CONFLICT');
+  assert.deepEqual(docSnapshot(s), afterRepeat);
+
+  // 封票后非法 pick 仍是 400 VALIDATION，不写库
+  res = await currentPlay(s, { action: 'predict', pick: 'nobody' });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.code, 'VALIDATION');
+  assert.deepEqual(docSnapshot(s), afterRepeat);
+
+  // Owen 可独立押注
+  res = await currentPlay(s, { action: 'predict', playerId: 'owen', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.predictions, { moyu: 'owen', owen: 'owen' });
+  assert.equal(validateLedgerData(res.body.data), null);
+  const both = docSnapshot(s);
+
+  // Owen 重复同票幂等、改票 409
+  res = await currentPlay(s, { action: 'predict', playerId: 'owen', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data, both.data);
+  const afterOwenRepeat = docSnapshot(s);
+  res = await currentPlay(s, { action: 'predict', playerId: 'owen', pick: 'moyu' });
+  assert.equal(res.status, 409);
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.code, 'CONFLICT');
+  assert.deepEqual(docSnapshot(s), afterOwenRepeat);
+  assert.deepEqual(s.getDoc().data.records, initial.data.records);
+});
+
+test('周末封账边界：周五 18:00:00.000 整仍开放可 predict；18:00:00.001 起开放态动作被拒、菜单与兑现开放', async () => {
+  const s = await setupWithRecord();
+  s.setNow(FRIDAY_1800);
+  let res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, `周五 18:00:00.000 仍是开放期：${JSON.stringify(res.body)}`);
+  assert.deepEqual(res.body.data.rounds[0].play.predictions, { moyu: 'owen' });
+  const stillOpen = docSnapshot(s);
+
+  // 同一瞬间还属于开放期：菜单与兑现都还不能用
+  for (const payload of [{ action: 'menu', dish: 'hotpot' }, { action: 'redeem' }]) {
+    const early = await currentPlay(s, payload);
+    assert.equal(early.status, 400, JSON.stringify(early.body));
+    assert.equal(early.body.ok, false);
+    assert.equal(early.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), stillOpen);
+
+  s.setNow('2026-12-25T10:00:00.001Z'); // 周五 18:00:00.001 北京，周末封账
+  for (const payload of [
+    { action: 'predict', pick: 'moyu' },
+    { action: 'sticker', sticker: 'early-sleep' },
+    { action: 'goal', goal: 'zero-late' },
+  ]) {
+    const closed = await currentPlay(s, payload);
+    assert.equal(closed.status, 400, `${payload.action}: ${JSON.stringify(closed.body)}`);
+    assert.equal(closed.body.ok, false);
+    assert.equal(closed.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), stillOpen, '封账后被拒的开放态动作不得改库');
+
+  res = await currentPlay(s, { action: 'menu', dish: 'hotpot' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.menu, {
+    dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-12-25T10:00:00.001Z',
+  });
+  assert.deepEqual(res.body.data.rounds[0].play.predictions, { moyu: 'owen' });
+
+  res = await currentPlay(s, { action: 'redeem', playerId: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.meal, {
+    redeemedAt: '2026-12-25T10:00:00.001Z', redeemedBy: 'owen',
+  });
+  assert.deepEqual(res.body.data.rounds[0].play.menu, {
+    dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-12-25T10:00:00.001Z',
+  });
+  assert.equal(validateLedgerData(s.getDoc().data), null);
+});
+
+test('未开账周：五个支线动作全部 400 VALIDATION 且不改库；周日 18:00:00.000 整开账后开放态动作可用、菜单与兑现仍被拒', async () => {
+  const s = setup({ now: '2026-12-25T03:00:00.000Z', startNight: '2026-12-27' }); // 周五 11:00，周日 18:00 才开账
+  const before = docSnapshot(s);
+  const payloads = {
+    predict: { action: 'predict', pick: 'owen' },
+    sticker: { action: 'sticker', sticker: 'early-sleep' },
+    goal: { action: 'goal', goal: 'zero-late' },
+    menu: { action: 'menu', dish: 'hotpot' },
+    redeem: { action: 'redeem' },
+  };
+  for (const [name, payload] of Object.entries(payloads)) {
+    const res = await currentPlay(s, payload);
+    assert.equal(res.status, 400, `${name}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+    assert.deepEqual(docSnapshot(s), before, `${name} 在未开账周不得改库`);
+  }
+  assert.equal(Object.hasOwn(s.getDoc().data.rounds[0], 'play'), false);
+
+  s.setNow('2026-12-27T09:59:59.999Z'); // 周日 17:59:59.999 仍不开账
+  const stillEarly = await currentPlay(s, payloads.predict);
+  assert.equal(stillEarly.status, 400);
+  assert.equal(stillEarly.body.code, 'VALIDATION');
+  assert.deepEqual(docSnapshot(s), before);
+
+  s.setNow('2026-12-27T10:00:00.000Z'); // 周日 18:00:00.000 开账
+  let res = await currentPlay(s, payloads.predict);
+  assert.equal(res.status, 200, `开账后 predict 应成功：${JSON.stringify(res.body)}`);
+  res = await currentPlay(s, payloads.sticker);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  res = await currentPlay(s, payloads.goal);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const opened = docSnapshot(s);
+  assert.deepEqual(opened.data.rounds[0].play, {
+    predictions: { moyu: 'owen' },
+    stickers: { moyu: 'early-sleep' },
+    goals: { moyu: 'zero-late' },
+  });
+  for (const payload of [payloads.menu, payloads.redeem]) {
+    const res2 = await currentPlay(s, payload);
+    assert.equal(res2.status, 400, `${payload.action}: ${JSON.stringify(res2.body)}`);
+    assert.equal(res2.body.ok, false);
+    assert.equal(res2.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), opened, '刚开账的周还没有封账，菜单与兑现不得写库');
+  assert.equal(validateLedgerData(opened.data), null);
+});
+
+test('sticker：开放期可反复更换全部预设贴纸、两人独立；非法编号 400 且不改库', async () => {
+  const s = await setupWithRecord();
+  let res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const predictions = { moyu: 'owen' };
+  let last;
+  for (const sticker of STICKER_IDS) {
+    const before = docSnapshot(s);
+    res = await currentPlay(s, { action: 'sticker', sticker });
+    assert.equal(res.status, 200, `${sticker}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.rev, before.rev + 1);
+    assert.deepEqual(res.body.data.rounds[0].play, { predictions, stickers: { moyu: sticker } });
+    assert.equal(validateLedgerData(res.body.data), null);
+    last = sticker;
+  }
+  // 同一张贴纸重复贴也成功，数据不变，只推进版本
+  const beforeRepeat = docSnapshot(s);
+  res = await currentPlay(s, { action: 'sticker', sticker: last });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.rev, beforeRepeat.rev + 1);
+  assert.deepEqual(res.body.data, beforeRepeat.data);
+
+  // Owen 独立设置，不改 moyu 的贴纸与预言
+  res = await currentPlay(s, { action: 'sticker', playerId: 'owen', sticker: 'wait-you' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.stickers, { moyu: last, owen: 'wait-you' });
+  assert.deepEqual(res.body.data.rounds[0].play.predictions, predictions);
+  const both = docSnapshot(s);
+
+  for (const sticker of ['unknown-sticker', '', 'EARLY-SLEEP', null, 7, {}, undefined]) {
+    res = await currentPlay(s, { action: 'sticker', sticker });
+    assert.equal(res.status, 400, `${JSON.stringify(sticker)}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), both, '非法贴纸编号不得改库');
+});
+
+test('goal：有效目标可更换、null 只清空本人、两人独立；非法目标 400 且不改库', async () => {
+  const s = await setupWithRecord();
+  const beforeBad = docSnapshot(s);
+  for (const goal of ['sleep-more', '', 'zero-late ', 3, {}, ['zero-late'], undefined]) {
+    const res = await currentPlay(s, { action: 'goal', goal });
+    assert.equal(res.status, 400, `${JSON.stringify(goal)}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), beforeBad, '非法早睡目标不得改库');
+
+  let res = await currentPlay(s, { action: 'goal', goal: 'zero-late' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.goals, { moyu: 'zero-late' });
+
+  res = await currentPlay(s, { action: 'goal', playerId: 'owen', goal: 'full-week' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.goals, { moyu: 'zero-late', owen: 'full-week' });
+
+  res = await currentPlay(s, { action: 'goal', goal: 'three-on-time' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.goals, { moyu: 'three-on-time', owen: 'full-week' });
+
+  // null 清空本人目标，保留对方目标
+  res = await currentPlay(s, { action: 'goal', goal: null });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.goals, { owen: 'full-week' });
+  assert.equal(Object.hasOwn(res.body.data.rounds[0].play.goals, 'moyu'), false);
+  const afterClear = docSnapshot(s);
+
+  // 重复 null 幂等成功，数据不变
+  res = await currentPlay(s, { action: 'goal', goal: null });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data, afterClear.data);
+
+  // 对方也清空后 goals 为空对象，play 仍合法
+  res = await currentPlay(s, { action: 'goal', playerId: 'owen', goal: null });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.goals, {});
+  assert.equal(validateLedgerData(res.body.data), null);
+
+  // 清空后仍可重新设目标，且不复活对方已清空的目标
+  res = await currentPlay(s, { action: 'goal', goal: 'three-early' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.goals, { moyu: 'three-early' });
+});
+
+test('menu：仅 weekend_closed 且本周有比拼夜凭证的 active 周可摇；合法 dish 可反复覆盖并记录 pickedBy/pickedAt', async () => {
+  const s = await setupWithRecord();
+  const openBefore = docSnapshot(s);
+  let res = await currentPlay(s, { action: 'menu', dish: 'hotpot' });
+  assert.equal(res.status, 400, `开放期不可摇菜单：${JSON.stringify(res.body)}`);
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.code, 'VALIDATION');
+  assert.deepEqual(docSnapshot(s), openBefore, '开放期摇菜单不得改库');
+
+  s.setNow(FRIDAY_1801);
+  res = await currentPlay(s, { action: 'menu', dish: 'hotpot' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.rev, openBefore.rev + 1);
+  assert.deepEqual(res.body.data.rounds[0].play, {
+    menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: FRIDAY_1801 },
+  });
+  assert.equal(validateLedgerData(res.body.data), null);
+
+  // 同一周由 Owen 再摇：覆盖旧菜，记录新的 pickedBy / pickedAt
+  s.setNow('2026-12-25T12:30:00.000Z');
+  res = await currentPlay(s, { action: 'menu', playerId: 'owen', dish: 'sushi' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.menu, {
+    dish: 'sushi', pickedBy: 'owen', pickedAt: '2026-12-25T12:30:00.000Z',
+  });
+  assert.equal(res.body.data.rounds[0].play.meal, undefined);
+
+  // 周六仍在封账期，moyu 再摇覆盖；随后 12 道合法菜都能被接受
+  s.setNow('2026-12-26T03:00:00.000Z');
+  for (const dish of DISH_IDS) {
+    const before = docSnapshot(s);
+    res = await currentPlay(s, { action: 'menu', dish });
+    assert.equal(res.status, 200, `${dish}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.rev, before.rev + 1);
+    assert.deepEqual(res.body.data.rounds[0].play.menu, {
+      dish, pickedBy: 'moyu', pickedAt: '2026-12-26T03:00:00.000Z',
+    });
+    assert.equal(validateLedgerData(res.body.data), null);
+  }
+  const afterValid = docSnapshot(s);
+
+  for (const dish of ['banana', '', 'Hotpot', null, 42, ['hotpot'], undefined]) {
+    res = await currentPlay(s, { action: 'menu', dish });
+    assert.equal(res.status, 400, `${JSON.stringify(dish)}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), afterValid, '非法 dish 不得改库');
+});
+
+test('menu / redeem：空账周封账后仍拒绝；roundId 不存在时五个动作均 404 NOT_FOUND 且不改库', async () => {
+  // 周末封账期但没有凭证的空账周
+  const empty = setup({ now: FRIDAY_1801 });
+  const emptyBefore = docSnapshot(empty);
+  for (const payload of [{ action: 'menu', dish: 'hotpot' }, { action: 'redeem' }]) {
+    const res = await currentPlay(empty, payload);
+    assert.equal(res.status, 400, `${payload.action}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+    assert.deepEqual(docSnapshot(empty), emptyBefore);
+  }
+  // 开放期的空账周更是两个都拒绝
+  const emptyOpen = setup();
+  for (const payload of [{ action: 'menu', dish: 'hotpot' }, { action: 'redeem' }]) {
+    const res = await currentPlay(emptyOpen, payload);
+    assert.equal(res.status, 400, `${payload.action}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+
+  // 有凭证的封账周，但 roundId 找不到
+  const s = await setupWithRecord({ now: FRIDAY_1801 });
+  const before = docSnapshot(s);
+  for (const payload of [
+    { action: 'predict', pick: 'owen' },
+    { action: 'sticker', sticker: 'early-sleep' },
+    { action: 'goal', goal: 'zero-late' },
+    { action: 'menu', dish: 'hotpot' },
+    { action: 'redeem' },
+  ]) {
+    const res = await currentPlay(s, payload, { roundId: 'round_missing' });
+    assert.equal(res.status, 404, `${payload.action}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'NOT_FOUND');
+    assert.deepEqual(docSnapshot(s), before, `${payload.action} 找不到 round 时不得改库`);
+  }
+});
+
+test('redeem：开放期拒绝；封账后有比拼夜凭证可盖戳，两人都能盖，重复兑现保持首次记录、旧 baseRev 仍 409', async () => {
+  const s = await setupWithRecord();
+  const openBefore = docSnapshot(s);
+  let res = await currentPlay(s, { action: 'redeem' });
+  assert.equal(res.status, 400, `开放期不可兑现：${JSON.stringify(res.body)}`);
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.code, 'VALIDATION');
+  assert.deepEqual(docSnapshot(s), openBefore, '开放期兑现不得改库');
+
+  s.setNow(FRIDAY_1801);
+  res = await currentPlay(s, { action: 'menu', dish: 'hotpot' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+
+  // 不是买单人也照样能盖戳；记录操作者 owen
+  res = await currentPlay(s, { action: 'redeem', playerId: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.ok, true);
+  assert.deepEqual(res.body.data.rounds[0].play.meal, { redeemedAt: FRIDAY_1801, redeemedBy: 'owen' });
+  assert.deepEqual(res.body.data.rounds[0].play.menu, {
+    dish: 'hotpot', pickedBy: 'moyu', pickedAt: FRIDAY_1801,
+  });
+  assert.equal(validateLedgerData(res.body.data), null);
+  const afterRedeem = docSnapshot(s);
+
+  // 另一人稍后再盖：幂等成功，不改首次 redeemedAt/redeemedBy，也不动 menu，只推进 rev
+  s.setNow('2026-12-26T04:00:00.000Z');
+  res = await currentPlay(s, { action: 'redeem', playerId: 'moyu' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.rev, afterRedeem.rev + 1);
+  assert.deepEqual(res.body.data.rounds[0].play.meal, { redeemedAt: FRIDAY_1801, redeemedBy: 'owen' });
+  assert.deepEqual(res.body.data.rounds[0].play.menu, afterRedeem.data.rounds[0].play.menu);
+  assert.equal(validateLedgerData(res.body.data), null);
+  const afterRepeat = docSnapshot(s);
+
+  // 已有 meal 时带旧 baseRev 仍须 409 CAS 冲突，不能混成幂等 200
+  res = await currentPlay(s, { action: 'redeem', playerId: 'moyu' }, { baseRev: afterRedeem.rev });
+  assert.equal(res.status, 409, JSON.stringify(res.body));
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.code, 'CONFLICT');
+  assert.deepEqual(docSnapshot(s), afterRepeat);
+
+  // 另一份账本：moyu 先盖也可以，记录 moyu
+  const s2 = await setupWithRecord();
+  s2.setNow(FRIDAY_1801);
+  res = await currentPlay(s2, { action: 'redeem', playerId: 'moyu' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.meal, { redeemedAt: FRIDAY_1801, redeemedBy: 'moyu' });
+});
+
+test('跨周（/api/state 自动滚动）：新 active 周初始无 play、旧周保留全部 play；archived 周拒 predict/sticker/goal/menu，仍可 redeem 且重复幂等', async () => {
+  const s = await setupWithRecord();
+  let res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  res = await currentPlay(s, { action: 'sticker', sticker: 'word-is-word' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  res = await currentPlay(s, { action: 'goal', goal: 'three-on-time' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  s.setNow(FRIDAY_1801);
+  res = await currentPlay(s, { action: 'menu', dish: 'crayfish' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.data.rounds[0].play.meal, undefined);
+
+  const beforeRoll = docSnapshot(s);
+  const oldPlay = beforeRoll.data.rounds[0].play;
+  const oldRecords = beforeRoll.data.records;
+  assert.deepEqual(oldPlay, {
+    predictions: { moyu: 'owen' },
+    stickers: { moyu: 'word-is-word' },
+    goals: { moyu: 'three-on-time' },
+    menu: { dish: 'crayfish', pickedBy: 'moyu', pickedAt: FRIDAY_1801 },
+  });
+
+  s.setNow(NEXT_SUNDAY_1805);
+  const rolled = await s.call('GET', '/api/state');
+  assert.equal(rolled.status, 200, JSON.stringify(rolled.body));
+  assert.equal(rolled.body.rev, beforeRoll.rev + 1, '惰性切周只写一次');
+  assert.equal(rolled.body.data.rounds.length, 2);
+  const oldRound = rolled.body.data.rounds.find((r) => r.id === 'round_initial');
+  const newRound = rolled.body.data.rounds.find((r) => r.id === rolled.body.data.activeRoundId);
+  assert.ok(oldRound && newRound && newRound.id !== 'round_initial');
+  assert.equal(rolled.body.data.activeRoundId, newRound.id);
+  assert.deepEqual(oldRound.play, oldPlay, '旧周保留 predictions/stickers/goals/menu');
+  assert.equal(Object.hasOwn(newRound, 'play'), false, '新 active 周初始不预置 play');
+  assert.equal(newRound.number, 2);
+  assert.equal(newRound.startNight, '2026-12-27');
+  assert.equal(newRound.closedAt, null);
+  assert.equal(oldRound.closedAt, NEXT_SUNDAY_1805);
+  assert.equal(oldRound.number, 1);
+  assert.equal(oldRound.startNight, SUN_START);
+  assert.deepEqual(rolled.body.data.records, oldRecords, '切周不改动旧凭证');
+  assert.equal(validateLedgerData(rolled.body.data), null);
+
+  // archived 周：predict / sticker / goal / menu 全部 400 VALIDATION，且不改库
+  const beforeArchived = docSnapshot(s);
+  for (const payload of [
+    { action: 'predict', pick: 'moyu' },
+    { action: 'sticker', sticker: 'early-sleep' },
+    { action: 'goal', goal: 'full-week' },
+    { action: 'menu', dish: 'hotpot' },
+  ]) {
+    const bad = await currentPlay(s, payload, { roundId: 'round_initial' });
+    assert.equal(bad.status, 400, `${payload.action}: ${JSON.stringify(bad.body)}`);
+    assert.equal(bad.body.ok, false);
+    assert.equal(bad.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), beforeArchived, 'archived 周非兑现动作不得改库');
+
+  // archived 周仍可 redeem：写入旧 round.play.meal，保留旧周其余 play，新周仍无 play
+  res = await currentPlay(s, { action: 'redeem', playerId: 'moyu', roundId: 'round_initial' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const oldAfter = res.body.data.rounds.find((r) => r.id === 'round_initial');
+  const newAfter = res.body.data.rounds.find((r) => r.id === res.body.data.activeRoundId);
+  assert.deepEqual(oldAfter.play, {
+    ...oldPlay,
+    meal: { redeemedAt: NEXT_SUNDAY_1805, redeemedBy: 'moyu' },
+  });
+  assert.equal(Object.hasOwn(newAfter, 'play'), false);
+  assert.deepEqual(res.body.data.records, oldRecords);
+  assert.equal(res.body.rev, rolled.body.rev + 1);
+  assert.equal(validateLedgerData(res.body.data), null);
+
+  // 已兑现的 archived 周再盖：幂等成功，不换人、不改时间
+  s.setNow('2026-12-27T10:10:00.000Z');
+  const repeat = await currentPlay(s, { action: 'redeem', playerId: 'owen', roundId: 'round_initial' });
+  assert.equal(repeat.status, 200, JSON.stringify(repeat.body));
+  assert.deepEqual(
+    repeat.body.data.rounds.find((r) => r.id === 'round_initial').play.meal,
+    { redeemedAt: NEXT_SUNDAY_1805, redeemedBy: 'moyu' },
+  );
+  assert.equal(repeat.body.data.rounds.find((r) => r.id === 'round_initial').play.stickers.moyu, 'word-is-word');
+
+  // 新周从空 play 开始独立记录，旧周 play 不受影响
+  s.setNow('2026-12-27T10:12:00.000Z');
+  res = await currentPlay(s, { action: 'predict', pick: 'moyu' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const newRoundPlayed = res.body.data.rounds.find((r) => r.id === res.body.data.activeRoundId);
+  const oldRoundFinal = res.body.data.rounds.find((r) => r.id === 'round_initial');
+  assert.deepEqual(newRoundPlayed.play, { predictions: { moyu: 'moyu' } });
+  assert.deepEqual(oldRoundFinal.play, {
+    ...oldPlay,
+    meal: { redeemedAt: NEXT_SUNDAY_1805, redeemedBy: 'moyu' },
+  });
+  assert.deepEqual(res.body.data.records, oldRecords);
+  assert.equal(validateLedgerData(res.body.data), null);
+});
+
+test('跨周（写接口自动滚动）：未先调 /api/state，直接对旧周 redeem 会一并封账开新周并记录 meal', async () => {
+  const s = await setupWithRecord();
+  let res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const before = docSnapshot(s);
+  assert.equal(before.data.rounds.length, 1);
+
+  // 不经过 GET /api/state，直接把时间拨到下周日 18:05 后调写接口
+  s.setNow(NEXT_SUNDAY_1805);
+  res = await currentPlay(s, { action: 'redeem', playerId: 'owen', roundId: 'round_initial' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.rev, before.rev + 1, '封账开新周与兑现合并为一次 CAS 写入');
+  const rounds = res.body.data.rounds;
+  assert.equal(rounds.length, 2);
+  const oldRound = rounds.find((r) => r.id === 'round_initial');
+  const newRound = rounds.find((r) => r.id === res.body.data.activeRoundId);
+  assert.equal(oldRound.closedAt, NEXT_SUNDAY_1805);
+  assert.deepEqual(oldRound.play, {
+    predictions: { moyu: 'owen' },
+    meal: { redeemedAt: NEXT_SUNDAY_1805, redeemedBy: 'owen' },
+  });
+  assert.equal(newRound.number, 2);
+  assert.equal(newRound.startNight, '2026-12-27');
+  assert.equal(newRound.closedAt, null);
+  assert.equal(Object.hasOwn(newRound, 'play'), false, '新周不预置 play');
+  assert.deepEqual(res.body.data.records, before.data.records);
+  assert.equal(validateLedgerData(res.body.data), null);
+  assert.equal(s.getDoc().data.rounds.length, 2, '滚动结果已真正落库');
+  assert.equal(s.getDoc().rev, res.body.rev);
+
+  const state = await s.call('GET', '/api/state');
+  assert.equal(state.status, 200);
+  assert.equal(state.body.rev, res.body.rev, '随后轮询不再重复封账');
+  assert.equal(state.body.data.rounds.length, 2);
+  assert.deepEqual(state.body.data, res.body.data);
+});
+
+test('归档空账周：旧周 closedAt 已写但无比拼夜凭证时 redeem / menu 仍拒绝；新周可正常开玩', async () => {
+  const s = setup(); // 没有任何凭证
+  s.setNow(NEXT_SUNDAY_1805);
+  const rolled = await s.call('GET', '/api/state');
+  assert.equal(rolled.status, 200, JSON.stringify(rolled.body));
+  assert.equal(rolled.body.data.rounds.length, 2);
+  const oldRound = rolled.body.data.rounds.find((r) => r.id === 'round_initial');
+  assert.equal(oldRound.closedAt, NEXT_SUNDAY_1805);
+  assert.equal(oldRound.play, undefined);
+  const before = docSnapshot(s);
+
+  for (const payload of [{ action: 'redeem' }, { action: 'menu', dish: 'hotpot' }]) {
+    const res = await currentPlay(s, payload, { roundId: 'round_initial' });
+    assert.equal(res.status, 400, `${payload.action}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+    assert.deepEqual(docSnapshot(s), before, '空账归档周不得被兑现或摇菜单');
+  }
+
+  // 新周（active、open）可正常 predict，旧周保持无 play
+  const res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.data.rounds.find((r) => r.id === 'round_initial').play, undefined);
+  assert.deepEqual(
+    res.body.data.rounds.find((r) => r.id === res.body.data.activeRoundId).play,
+    { predictions: { moyu: 'owen' } },
+  );
+  assert.equal(validateLedgerData(res.body.data), null);
+});
+
+test('凭证按周归属：旧周有比拼夜凭证不代表新周有；新周未交凭证时封账后 menu / redeem 仍拒绝', async () => {
+  const s = await setupWithRecord();
+  s.setNow(NEXT_SUNDAY_1805);
+  const rolled = await s.call('GET', '/api/state');
+  assert.equal(rolled.status, 200, JSON.stringify(rolled.body));
+  const newRoundId = rolled.body.data.activeRoundId;
+  assert.notEqual(newRoundId, 'round_initial');
+  assert.equal(rolled.body.data.records.every((r) => r.roundId === 'round_initial'), true);
+
+  // 新周整个开放期都不交凭证，直接到新周的周五 18:01（2027-01-01 北京），此时新周已封账但还没到再下周切周点
+  s.setNow('2027-01-01T10:01:00.000Z');
+  const before = docSnapshot(s);
+  for (const payload of [{ action: 'menu', dish: 'hotpot' }, { action: 'redeem' }]) {
+    const res = await currentPlay(s, payload, { roundId: newRoundId });
+    assert.equal(res.status, 400, `${payload.action}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'VALIDATION');
+    assert.deepEqual(docSnapshot(s), before, '新周没有自己的比拼夜凭证，不得借用旧周凭证');
+  }
+  assert.equal(s.getDoc().data.rounds.length, 2, '也没到再次切周的时间');
+  // 旧归档周仍保留自己的凭证，仍可兑换
+  const old = await currentPlay(s, { action: 'redeem', playerId: 'owen', roundId: 'round_initial' });
+  assert.equal(old.status, 200, JSON.stringify(old.body));
+  assert.deepEqual(
+    old.body.data.rounds.find((r) => r.id === 'round_initial').play.meal,
+    { redeemedAt: '2027-01-01T10:01:00.000Z', redeemedBy: 'owen' },
+  );
+  assert.equal(old.body.data.rounds.find((r) => r.id === newRoundId).play, undefined);
+  assert.equal(validateLedgerData(old.body.data), null);
+});
+
+test('版本冲突：baseRev 过期时五个动作都返回 409 且不改 rev/数据；同版本并发只成功一个', async () => {
+  // 周末封账 + 有凭证：五动作在最新版本下都本可继续（或为幂等成功），但旧 baseRev 必须先 409
+  const s = await setupWithRecord({ now: FRIDAY_1801 });
+  const before = docSnapshot(s);
+  const staleRev = before.rev - 1;
+  for (const payload of [
+    { action: 'predict', pick: 'owen' },
+    { action: 'sticker', sticker: 'early-sleep' },
+    { action: 'goal', goal: 'zero-late' },
+    { action: 'menu', dish: 'hotpot' },
+    { action: 'redeem' },
+  ]) {
+    const res = await currentPlay(s, payload, { baseRev: staleRev });
+    assert.equal(res.status, 409, `${payload.action}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.ok, false);
+    assert.equal(res.body.code, 'CONFLICT');
+    assert.deepEqual(docSnapshot(s), before, `${payload.action} 的旧 baseRev 不得改库`);
+  }
+
+  // 开放期有效动作：先成功一次，再用成功前的 rev 重放另一个动作 → 409 且不覆盖
+  const open = await setupWithRecord();
+  const openBefore = docSnapshot(open);
+  const staleOpen = await currentPlay(open, { action: 'predict', pick: 'owen' }, { baseRev: openBefore.rev - 1 });
+  assert.equal(staleOpen.status, 409, JSON.stringify(staleOpen.body));
+  assert.equal(staleOpen.body.code, 'CONFLICT');
+  assert.deepEqual(docSnapshot(open), openBefore);
+
+  const first = await currentPlay(open, { action: 'predict', pick: 'owen' });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const afterFirst = docSnapshot(open);
+  const replayOld = await currentPlay(open, { action: 'predict', pick: 'moyu' }, { baseRev: openBefore.rev });
+  assert.equal(replayOld.status, 409, JSON.stringify(replayOld.body));
+  assert.equal(replayOld.body.ok, false);
+  assert.equal(replayOld.body.code, 'CONFLICT');
+  assert.deepEqual(docSnapshot(open), afterFirst, '旧版本重放不得覆盖先成功的票');
+
+  // 同一 baseRev 的两次并发写：恰好一个 200、一个 409，只写入一人的票
+  const conc = await setupWithRecord();
+  const base = conc.getDoc().rev;
+  const [a, b] = await Promise.all([
+    currentPlay(conc, { action: 'predict', pick: 'owen' }, { baseRev: base }),
+    currentPlay(conc, { action: 'predict', playerId: 'owen', pick: 'moyu' }, { baseRev: base }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort((x, y) => x - y), [200, 409], JSON.stringify([a.body, b.body]));
+  const loser = a.status === 409 ? a : b;
+  assert.equal(loser.body.ok, false);
+  assert.equal(loser.body.code, 'CONFLICT');
+  assert.equal(conc.getDoc().rev, base + 1);
+  const predictions = conc.getDoc().data.rounds[0].play.predictions;
+  assert.equal(Object.keys(predictions).length, 1);
+  assert.equal(validateLedgerData(conc.getDoc().data), null);
+});
+
+test('写入不变量：/api/play 只改 play、rev、updatedAt；records 与 round 计分字段不变，旧账本无 play 仍合法', async () => {
+  const s = await setupWithRecord({ extraEvidence: [evidenceBody({ playerId: 'owen', clock: '00:40' })] });
+  const initial = docSnapshot(s);
+  assert.equal(initial.data.records.length, 2);
+  assert.equal(Object.hasOwn(initial.data.rounds[0], 'play'), false, '初始旧账本没有 play');
+  assert.equal(validateLedgerData(initial.data), null, '没有 play 的旧账本仍合法');
+  const scoringRound = withoutPlay(initial.data.rounds[0]);
+
+  const steps = [];
+  async function step(payload) {
+    const res = await currentPlay(s, payload);
+    assert.equal(res.status, 200, `${payload.action}: ${JSON.stringify(res.body)}`);
+    steps.push({ res, doc: docSnapshot(s) });
+  }
+  await step({ action: 'predict', pick: 'owen' });
+  await step({ action: 'sticker', sticker: 'let-you' });
+  await step({ action: 'goal', goal: 'zero-late' });
+  s.setNow(FRIDAY_1801);
+  await step({ action: 'menu', dish: 'pizza' });
+  await step({ action: 'redeem', playerId: 'owen' });
+
+  assert.equal(steps.length, 5);
+  for (const [index, { res, doc }] of steps.entries()) {
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.rev, initial.rev + index + 1, `第 ${index + 1} 次写入 rev 只 +1`);
+    assert.equal(res.body.rev, doc.rev);
+    assert.equal(res.body.updatedAt, doc.updatedAt);
+    assert.equal(typeof res.body.updatedAt, 'string');
+    assert.equal(res.raw.includes('tokenHash'), false);
+    assert.equal(res.raw.includes('evidenceFiles'), false);
+    assert.deepEqual(res.body.data, doc.data, '响应 data 应与落库快照一致');
+    assert.equal(validateLedgerData(res.body.data), null);
+    assert.equal(res.body.data.schemaVersion, initial.data.schemaVersion);
+    assert.equal(res.body.data.activeRoundId, initial.data.activeRoundId);
+    assert.equal(res.body.data.rounds.length, 1, '同一周写入不得新增或删除 round');
+    assert.deepEqual(res.body.data.records, initial.data.records, '凭证记录不得被支线写入改动');
+    assert.deepEqual(withoutPlay(res.body.data.rounds[0]), scoringRound, 'round 的计分字段必须原样保留');
+    assert.deepEqual(Object.keys(res.body.data.rounds[0]).sort(), [...Object.keys(scoringRound), 'play'].sort());
+    assert.equal(res.body.data.rounds[0].closedAt, null);
+  }
+
+  const finalPlay = steps.at(-1).doc.data.rounds[0].play;
+  assert.deepEqual(finalPlay, {
+    predictions: { moyu: 'owen' },
+    stickers: { moyu: 'let-you' },
+    goals: { moyu: 'zero-late' },
+    menu: { dish: 'pizza', pickedBy: 'moyu', pickedAt: FRIDAY_1801 },
+    meal: { redeemedAt: FRIDAY_1801, redeemedBy: 'owen' },
+  });
+
+  const state = await s.call('GET', '/api/state');
+  assert.equal(state.status, 200);
+  assert.equal(state.body.rev, initial.rev + 5, 'GET /api/state 不得自行再推进 rev');
+  assert.deepEqual(state.body.data, steps.at(-1).doc.data);
+  assert.deepEqual(state.body.data.rounds[0].play, finalPlay);
+  assert.equal(validateLedgerData(initial.data), null, '旧账本没有 play 依旧合法');
+});
+
+test('validateLedgerData 直接校验 play：合法全字段通过且原样保留；畸形/未知/多余字段一律拒绝', () => {
+  const iso = '2026-12-25T10:01:00.000Z';
+  const fullPlay = {
+    predictions: { moyu: 'owen', owen: 'moyu' },
+    stickers: { moyu: 'early-sleep', owen: 'no-stubborn' },
+    goals: { moyu: null, owen: 'full-week' },
+    menu: { dish: 'hotpot', pickedBy: 'owen', pickedAt: iso },
+    meal: { redeemedAt: iso, redeemedBy: 'moyu' },
+  };
+  const fullData = ledgerWithPlay(fullPlay);
+  const fullSnapshot = JSON.stringify(fullData);
+  assert.equal(validateRoundPlay(fullPlay), null);
+  assert.equal(validateLedgerData(fullData), null);
+  assert.equal(JSON.stringify(fullData), fullSnapshot, '校验不得改写入参');
+  assert.deepEqual(fullData.rounds[0].play, fullPlay, '合法 play 原样保留');
+
+  // 无 play 的旧账本、空 play 与各可选字段的合法变体
+  assert.equal(validateLedgerData(createInitialData(BEIJING_1100, 'round_initial')), null);
+  for (const play of [
+    {},
+    { predictions: {} },
+    { stickers: {} },
+    { goals: {} },
+    { goals: { moyu: null, owen: null } },
+    { menu: null },
+    { meal: null },
+    { menu: { dish: 'bbq', pickedBy: 'moyu', pickedAt: iso } },
+    { meal: { redeemedAt: iso, redeemedBy: 'owen' } },
+  ]) {
+    assert.equal(validateRoundPlay(play), null, `validateRoundPlay 应接受：${JSON.stringify(play)}`);
+    assert.equal(validateLedgerData(ledgerWithPlay(play)), null, `validateLedgerData 应接受：${JSON.stringify(play)}`);
+  }
+
+  const badPlays = [
+    ['null', null],
+    ['数组', []],
+    ['字符串', 'predictions'],
+    ['数字', 1],
+    ['布尔', true],
+    ['Date 对象', new Date(iso)],
+    ['未知顶层字段', { foo: 1 }],
+    ['拼错的可选字段', { prediction: { moyu: 'owen' } }],
+    ['额外顶层字段与合法字段并存', { stickers: { moyu: 'early-sleep' }, dinners: [] }],
+    ['predictions 为数组', { predictions: [] }],
+    ['predictions 为字符串', { predictions: 'moyu' }],
+    ['predictions 键不是玩家', { predictions: { stranger: 'moyu' } }],
+    ['predictions 值不是玩家', { predictions: { moyu: 'stranger' } }],
+    ['predictions 值为 null', { predictions: { moyu: null } }],
+    ['predictions 值为数字', { predictions: { moyu: 1 } }],
+    ['stickers 为数组', { stickers: [] }],
+    ['stickers 为字符串', { stickers: 'early-sleep' }],
+    ['stickers 键不是玩家', { stickers: { stranger: 'early-sleep' } }],
+    ['stickers 值不在预设', { stickers: { moyu: 'unknown-sticker' } }],
+    ['stickers 值为 null', { stickers: { moyu: null } }],
+    ['stickers 值为数字', { stickers: { moyu: 1 } }],
+    ['goals 为数组', { goals: [] }],
+    ['goals 为字符串', { goals: 'zero-late' }],
+    ['goals 键不是玩家', { goals: { stranger: 'zero-late' } }],
+    ['goals 值不在预设', { goals: { moyu: 'sleep-more' } }],
+    ['goals 值为空字符串', { goals: { moyu: '' } }],
+    ['goals 值为数字', { goals: { moyu: 3 } }],
+    ['menu 为字符串', { menu: 'hotpot' }],
+    ['menu 为数组', { menu: [] }],
+    ['menu 缺 dish', { menu: { pickedBy: 'moyu', pickedAt: iso } }],
+    ['menu 非法 dish', { menu: { dish: 'banana', pickedBy: 'moyu', pickedAt: iso } }],
+    ['menu 缺 pickedBy', { menu: { dish: 'hotpot', pickedAt: iso } }],
+    ['menu 非法 pickedBy', { menu: { dish: 'hotpot', pickedBy: 'stranger', pickedAt: iso } }],
+    ['menu 缺 pickedAt', { menu: { dish: 'hotpot', pickedBy: 'moyu' } }],
+    ['menu 非法 pickedAt', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: 'not-a-date' } }],
+    ['menu pickedAt 类型错', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: 123 } }],
+    ['menu 多余字段', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: iso, extra: true } }],
+    ['meal 为字符串', { meal: 'yes' }],
+    ['meal 为数组', { meal: [] }],
+    ['meal 缺 redeemedAt', { meal: { redeemedBy: 'moyu' } }],
+    ['meal 缺 redeemedBy', { meal: { redeemedAt: iso } }],
+    ['meal 非法 redeemedBy', { meal: { redeemedAt: iso, redeemedBy: 'stranger' } }],
+    ['meal 非法 redeemedAt', { meal: { redeemedAt: 'yesterday', redeemedBy: 'moyu' } }],
+    ['meal redeemedAt 类型错', { meal: { redeemedAt: 1700000000000, redeemedBy: 'moyu' } }],
+    ['meal 多余字段', { meal: { redeemedAt: iso, redeemedBy: 'moyu', extra: true } }],
+  ];
+  for (const [label, play] of badPlays) {
+    let error;
+    try {
+      error = validateLedgerData(ledgerWithPlay(play));
+    } catch (err) {
+      assert.fail(`${label}：validateLedgerData 不应抛异常，而应返回错误原因（实际抛出 ${err.message}）`);
+    }
+    assert.equal(typeof error, 'string', `${label} 应被拒绝`);
+    assert.ok(error.length > 0, `${label} 应返回非空拒绝原因`);
+    assert.match(error, /互动数据/, `${label} 的拒绝原因应指向互动数据：${error}`);
+  }
 });

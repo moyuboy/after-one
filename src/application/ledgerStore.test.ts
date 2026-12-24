@@ -67,6 +67,7 @@ function makeGateway(handlers: GatewayHandlers = {}, initial: RemoteSnapshot = s
     updateEvidenceTime: async () => ok(initial),
     deleteEvidence: async () => ok(initial),
     startNewRound: async () => ok(initial),
+    play: async () => ok(initial),
     rotateInvite: async () => ok({ token: TOKEN2, snapshot: initial }),
     getEvidenceUrl: async () => ok({ url: 'https://example.test/temp.jpg', expiresIn: 600 }),
   };

@@ -1,4 +1,5 @@
 import type { LedgerData, PlayerId } from '../domain/model';
+import type { DishId, GoalId, StickerId } from '../domain/play';
 
 export type AppErrorCode =
   | 'VALIDATION'
@@ -54,6 +55,18 @@ export interface EvidenceUrl {
   readonly expiresIn: number;
 }
 
+/** 支线互动写入：所有字段都走同一张带版本号的原子更新接口。 */
+export interface PlayInput {
+  readonly action: 'predict' | 'sticker' | 'goal' | 'menu' | 'redeem';
+  readonly playerId: PlayerId;
+  readonly roundId: string;
+  readonly baseRev: number;
+  readonly pick?: PlayerId;
+  readonly sticker?: StickerId;
+  readonly goal?: GoalId | null;
+  readonly dish?: DishId;
+}
+
 /**
  * 云端账本端口。UI 与领域只依赖这些方法；以后把后端从 CloudBase 换掉，
  * 或加离线队列、另一套账号体系，只替换基础设施实现即可。
@@ -70,6 +83,7 @@ export interface LedgerGateway {
     input: { playerId: PlayerId; nightDate: string; baseRev: number },
   ): Promise<Result<RemoteSnapshot>>;
   startNewRound(token: string, baseRev: number): Promise<Result<RemoteSnapshot>>;
+  play(token: string, input: PlayInput): Promise<Result<RemoteSnapshot>>;
   rotateInvite(
     token: string,
     baseRev: number,

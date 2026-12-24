@@ -1160,3 +1160,45 @@
 .openingSchedule li:first-child b {
   color: #261c18;
 }
+
+/* —— 全部记录：周报与同桌年鉴入口 —— */
+.roundTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.roundToolBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 2px solid #261c18;
+  background: #fff9eb;
+  color: #261c18;
+  box-shadow: 3px 3px 0 #261c18;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.roundToolBtn:hover:not(:disabled) {
+  background: #ffe082;
+}
+
+.roundToolBtn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #261c18;
+}
+
+.roundToolBtn:disabled {
+  border-color: #8f7658;
+  background: #efe5d2;
+  color: #3d2b23;
+  box-shadow: 2px 2px 0 #8f7658;
+  cursor: not-allowed;
+}

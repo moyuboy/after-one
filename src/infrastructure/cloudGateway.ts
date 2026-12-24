@@ -6,6 +6,7 @@ import {
   type EvidenceUpload,
   type EvidenceUrl,
   type LedgerGateway,
+  type PlayInput,
   type RemoteSnapshot,
   type Result,
 } from '../application/ports';
@@ -195,6 +196,10 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
 
     startNewRound(token: string, baseRev: number): Promise<Result<RemoteSnapshot>> {
       return stateRequest(token, '/api/round/new', { method: 'POST', timeoutMs: 25_000, body: { baseRev } });
+    },
+
+    play(token: string, input: PlayInput): Promise<Result<RemoteSnapshot>> {
+      return stateRequest(token, '/api/play', { method: 'POST', timeoutMs: 20_000, body: input });
     },
 
     async rotateInvite(
