@@ -413,6 +413,17 @@
   white-space: nowrap;
 }
 
+.verdictScopeTag {
+  padding: 1px 6px;
+  border: 0;
+  background: #fff9eb;
+  color: #261c18;
+  font-size: 12px;
+  line-height: 1.35;
+  border-radius: 0;
+  white-space: nowrap;
+}
+
 .verdictIcon {
   margin-left: auto;
   color: #b32b1a;
@@ -607,6 +618,15 @@
 .evidenceCta:active:not(:disabled) {
   transform: translate(2px, 2px) !important;
   box-shadow: 2px 2px 0 #261c18 !important;
+}
+
+.evidenceCta:disabled {
+  background: #efe5d2 !important;
+  color: #3d2b23 !important;
+  border-color: #8f7658 !important;
+  box-shadow: 2px 2px 0 #8f7658 !important;
+  font-size: 16px;
+  cursor: default;
 }
 
 /* 桌面次按钮：白/浅米实色 + 2px 深框 + 4px 硬阴影 */
@@ -1034,6 +1054,8 @@
   .mobileOfflineBtn {
     flex: 1 1 100%;
     font-size: 14px;
+    white-space: normal;
+    line-height: 1.35;
   }
 }
 

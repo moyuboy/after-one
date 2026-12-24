@@ -4,6 +4,7 @@
  * 用法：
  *   node scripts/init-cloud.cjs                 初始化（已有账本则保留，只补齐邀请函）
  *   node scripts/init-cloud.cjs --force         清空账本与凭证文件，重新给一张干净桌子（保留邀请 token）
+ *   node scripts/init-cloud.cjs --force --start-night=2026-12-27   指定新第 1 周的起始夜（必须是周日）
  *   node scripts/init-cloud.cjs --force --rotate-token   连邀请 token 一起换新
  */
 'use strict';
@@ -15,7 +16,8 @@ const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 const cloudbase = require(path.join(ROOT, 'server', 'node_modules', '@cloudbase', 'node-sdk'));
 const { CONFIG } = require(path.join(ROOT, 'server', 'src', 'config'));
-const { createInitialData, validateLedgerData } = require(path.join(ROOT, 'server', 'src', 'ledger'));
+const { createInitialData, validateLedgerData, isValidDateString } = require(path.join(ROOT, 'server', 'src', 'ledger'));
+const { weekStartNightAt, weekdayOfDate } = require(path.join(ROOT, 'server', 'src', 'week'));
 const { sha256, randomId } = require(path.join(ROOT, 'server', 'src', 'http'));
 
 const PAGES_BASE = 'https://moyuboy.github.io/after-one/';
@@ -23,6 +25,18 @@ const authFile = path.join(process.env.USERPROFILE || process.env.HOME || '', '.
 const args = new Set(process.argv.slice(2));
 const force = args.has('--force');
 const rotateToken = args.has('--rotate-token') || force && args.has('--new-token') || args.has('--rotate');
+const startNightArg = process.argv.slice(2).find((arg) => arg.startsWith('--start-night='));
+const requestedStartNight = startNightArg
+  ? startNightArg.slice('--start-night='.length)
+  : (process.env.AFTERONE_START_NIGHT || '').trim();
+
+function resolveStartNight(now) {
+  const startNight = requestedStartNight || weekStartNightAt(now);
+  if (!isValidDateString(startNight) || weekdayOfDate(startNight) !== 0) {
+    throw new Error(`--start-night 必须是合法的周日日期（YYYY-MM-DD），收到：${startNight || '(空)'}`);
+  }
+  return startNight;
+}
 
 function loadCredential() {
   if (!fs.existsSync(authFile)) throw new Error('找不到本机 CloudBase 登录态：' + authFile);
@@ -38,6 +52,10 @@ function firstDoc(result) {
 }
 
 async function main() {
+  // 在读写任何云端数据、清理旧文件之前先确定并校验起始周日，避免参数错误造成半重置。
+  const now = new Date();
+  const startNight = resolveStartNight(now);
+
   const privateDir = path.join(ROOT, '.private');
   fs.mkdirSync(privateDir, { recursive: true });
   const accessFile = path.join(privateDir, 'access.json');
@@ -94,16 +112,19 @@ async function main() {
     const list = [...oldFiles].filter((fileId) => typeof fileId === 'string');
     for (let index = 0; index < list.length; index += 50) {
       try {
-        await app.deleteFile({ fileList: list.slice(index, index + 50) });
+        const result = await app.deleteFile({ fileList: list.slice(index, index + 50) });
+        const items = Array.isArray(result && result.fileList) ? result.fileList : [];
+        const failed = items.filter((item) => item && item.code && item.code !== 'SUCCESS' && !/NONEXIST/i.test(String(item.code)));
+        if (failed.length) console.warn(`旧凭证文件有 ${failed.length} 个未删除成功（不阻塞重置）：`, failed.map((item) => `${item.fileID}:${item.code}`).join(', '));
       } catch (err) {
         console.warn('旧凭证文件清理失败（不阻塞重置）：', err && err.message);
       }
     }
+    console.log(`--force 已清理旧凭证文件 ${list.length} 个`);
   }
 
-  const now = new Date();
   const roundId = randomId('round');
-  const data = createInitialData(now, roundId);
+  const data = createInitialData(now, roundId, startNight);
   const invalid = validateLedgerData(data);
   if (invalid) throw new Error('初始账本校验失败：' + invalid);
 
@@ -124,10 +145,10 @@ async function main() {
   fs.writeFileSync(accessFile, JSON.stringify(access, null, 2), { encoding: 'utf8', mode: 0o600 });
 
   const verify = firstDoc(await coll.doc(CONFIG.docId).get());
-  if (!verify || verify.rev !== nextRev || !verify.data || verify.data.records.length !== 0) {
+  if (!verify || verify.rev !== nextRev || !verify.data || verify.data.records.length !== 0 || verify.data.rounds[0].startNight !== startNight) {
     throw new Error('账本写入后的复核没有通过，请检查 CloudBase 控制台。');
   }
-  console.log('initialized ledger docId=' + CONFIG.docId + ' rev=' + nextRev + ' rounds=1 records=0');
+  console.log('initialized ledger docId=' + CONFIG.docId + ' rev=' + nextRev + ' rounds=1 records=0 startNight=' + startNight);
   console.log('邀请函已写入 .private/share-link.txt；请只私聊发给摸鱼和 Owen。');
 }
 

@@ -5,6 +5,7 @@ import {
   formatRoundNumber,
   type PlayerId,
 } from '../../domain/model';
+import { formatMonthDay, formatNumericDate } from '../../domain/night';
 import type { ViewModel } from '../../application/selectors';
 import type { LedgerStore, LedgerStoreState } from '../../application/ledgerStore';
 import { buildInviteUrl } from '../../application/invite';
@@ -22,7 +23,7 @@ interface SettingsSheetProps {
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
-type BusyAction = 'rotate' | 'newRound' | 'signOut' | null;
+type BusyAction = 'rotate' | 'signOut' | null;
 type CopyStatus = 'idle' | 'copied' | 'failed';
 
 const SETTINGS_TITLE_ID = 'settings-sheet-title';
@@ -35,7 +36,7 @@ export function SettingsSheet(props: SettingsSheetProps) {
   );
 }
 
-function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetProps) {
+function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
   const confirm = useConfirm();
   const closeSheet = useSheetClose(onClose);
   const titleId = SETTINGS_TITLE_ID;
@@ -46,9 +47,14 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
   const [busy, setBusy] = useState<BusyAction>(null);
   const [newInviteUrl, setNewInviteUrl] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
-  const { tally, activeRound } = vm;
-  const nextRoundLabel = formatRoundNumber(activeRound.number + 1);
+  const { tally, activeRound, week } = vm;
   const currentRoundLabel = formatRoundNumber(activeRound.number);
+  const weekOpenStatusLabel =
+    week.status === 'open'
+      ? '本周交凭证开放中'
+      : week.status === 'weekend_closed'
+        ? '周末封账休息中'
+        : '尚未开账';
 
   useEffect(() => {
     return () => {
@@ -109,29 +115,6 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
     setNotice('邀请函已换新，旧链接立刻失效。把下面的新链接私聊发给对方重新入座。');
   }
 
-  async function handleNewRound() {
-    if (busy) return;
-    const approved = await confirm({
-      kicker: 'NEW ROUND / 封账开新局',
-      title: `开启第 ${nextRoundLabel} 局？`,
-      description:
-        `第 ${currentRoundLabel} 局会封账：已入账的 ${tally.recordedNights} 夜与截图都留在「全部记录」里只读保留，不能再改。新一局从当前这一夜开始，过点次数和账单回到 0 : 0。`,
-      confirmLabel: '封账，开新局',
-      cancelLabel: '再想想',
-    });
-    if (!approved) return;
-    setBusy('newRound');
-    setError(null);
-    const result = await store.startNewRound();
-    setBusy(null);
-    if (!result.ok) {
-      setError(result.error.message);
-      return;
-    }
-    onClose();
-    onNotify(`第 ${nextRoundLabel} 局开张，0 : 0 重新开始。`, 'success');
-  }
-
   async function handleSignOut() {
     if (busy) return;
     const approved = await confirm({
@@ -181,8 +164,8 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
 
       <div className={styles.settingsStats} aria-label="当前账本概况">
         <div className={styles.statBox}>
-          <span>当前对局</span>
-          <strong>第 {currentRoundLabel} 局</strong>
+          <span>当前周次</span>
+          <strong>第 {currentRoundLabel} 周</strong>
         </div>
         <div className={styles.statBox}>
           <span>已入账夜</span>
@@ -288,25 +271,29 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
           </div>
         )}
 
-        <section className={styles.settingRow}>
+        <section className={`${styles.settingRow} ${styles.weekRhythmRow}`} aria-label="本周节奏说明">
           <div className={styles.settingText}>
-            <h3>开新一局</h3>
-            <p>
-              有人认账请完客之后用。当前第 {currentRoundLabel} 局会封账只读，记录与截图留在「全部记录」；新一局从当前这一夜起算，账单回到 0 : 0。
+            <div className={styles.weekRhythmHead}>
+              <h3>本周节奏说明</h3>
+              <span className={styles.weekRhythmBadge}>第 {currentRoundLabel} 周</span>
+            </div>
+            <p className={styles.weekRhythmRange}>
+              本周比拼：周日 ~ 周四（共 5 夜）
             </p>
-          </div>
-          <div className={styles.settingActions}>
-            <button
-              type="button"
-              className={`btn btn--small ${styles.outlineDanger}`}
-              disabled={busy !== null || !tally.hasRecords}
-              title={!tally.hasRecords ? '这一局还没开单，不用重开' : undefined}
-              onClick={() => void handleNewRound()}
-            >
-              <IconRefresh size={15} />
-              {busy === 'newRound' ? '正在封账…' : '开新一局'}
-              {busy !== 'newRound' && <span className={styles.btnGlyph} aria-hidden="true">▶</span>}
-            </button>
+            <p className={styles.weekRhythmDates}>
+              {formatMonthDay(week.startNight)}（{formatNumericDate(week.startNight)}）~ {formatMonthDay(week.endNight)}（{formatNumericDate(week.endNight)}）
+            </p>
+            <p className={styles.weekRhythmStatusLine}>
+              当前状态：
+              <span className={`${styles.weekRhythmStatus} ${week.status === 'open' ? styles.weekRhythmStatusOpen : ''}`}>
+                {weekOpenStatusLabel}
+              </span>
+            </p>
+            <ul className={styles.weekRhythmRules}>
+              <li>① 周一到周五要上班，所以周日、周一、周二、周三、周四晚上熬夜算过点</li>
+              <li>② 周五晚、周六晚不纳入比拼，周五 18:00 封账后周末只展示结果</li>
+              <li>③ 每周日 18:00 自动开启新一周，旧周记录自动留在「全部记录」里只读查看</li>
+            </ul>
           </div>
         </section>
 

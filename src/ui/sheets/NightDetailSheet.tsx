@@ -17,6 +17,7 @@ import {
   sleepClockParts,
 } from '../../domain/night';
 import { isLateNight } from '../../domain/rules';
+import { isCompetingWeekday, isNightInCompetingWeek } from '../../domain/week';
 import { selectNightRecords, type ViewModel } from '../../application/selectors';
 import type { LedgerStore } from '../../application/ledgerStore';
 import { useConfirm } from './ConfirmProvider';
@@ -135,11 +136,15 @@ function NightDetailContent({
   const [error, setError] = useState<string | null>(null);
   const round = getRound(data, roundId) ?? vm.activeRound;
   const readOnly = round.id !== vm.activeRound.id;
+  const weekClosed = !vm.canSubmit || vm.week.status !== 'open';
+  const nightInCompetingWeek =
+    isCompetingWeekday(nightDate) && isNightInCompetingWeek(nightDate, vm.week.startNight);
+  const canEditNight = !readOnly && !weekClosed && nightInCompetingWeek;
   const records = selectNightRecords(data, round.id, nightDate);
   const ownRecord = records[playerId];
 
   async function handleDelete() {
-    if (!ownRecord || deleting) return;
+    if (!canEditNight || !ownRecord || deleting) return;
     const approved = await confirm({
       kicker: 'TEAR OFF / 撤回自己的凭证',
       title: '撤回这一夜的凭证？',
@@ -169,6 +174,11 @@ function NightDetailContent({
             {formatDateWithWeekday(nightDate)}这一夜
           </h2>
           {readOnly && <p className={styles.sheetSub}>这一局已经封账，留档只读</p>}
+          {!readOnly && weekClosed && (
+            <p className={styles.sheetSub}>
+              {vm.week.status === 'weekend_closed' ? '本周已封账，留档只读' : '本周尚未开账，暂只读展示'}
+            </p>
+          )}
         </div>
         <button type="button" className="iconBtn" aria-label="关闭这一夜详情" onClick={closeSheet}>
           <IconClose size={20} />
@@ -194,7 +204,7 @@ function NightDetailContent({
         </div>
       )}
 
-      {!readOnly ? (
+      {canEditNight ? (
         <div className={styles.stickyFooter}>
           <div className={styles.stickyActionRow}>
             <button
@@ -225,7 +235,13 @@ function NightDetailContent({
           </p>
         </div>
       ) : (
-        <p className={styles.detailFootNote}>往期封账局仅留档；点缩略图可查看原图。截图临时地址约 10 分钟失效，重开即可刷新。</p>
+        <p className={styles.detailFootNote}>
+          {readOnly
+            ? '往期封账局仅留档；点缩略图可查看原图。截图临时地址约 10 分钟失效，重开即可刷新。'
+            : weekClosed
+              ? '本周已封账，只展示结果；每周日 18:00 自动开启新一周。'
+              : '这一夜不在本周比拼夜（周日到周四）内，只读留档；点缩略图可查看原图。'}
+        </p>
       )}
     </>
   );

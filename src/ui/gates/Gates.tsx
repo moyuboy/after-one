@@ -64,13 +64,13 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
             <span className={styles.marked}>一张夜账。</span>
           </h1>
           <p className={styles.lead}>
-            摸鱼和 Owen 的 2 号桌。凌晨 01:00 后入睡次数更多者请吃饭，平局算摸鱼的。第二天白天各交一张屏幕使用时间截图并确认时间。
+            摸鱼和 Owen 的 2 号桌：每周日~周四比拼早睡，周五晚周六晚熬夜不计。凌晨 01:01 起算过点，次数多的人请吃饭，平局摸鱼请；每周日 18:00 自动开新一周，第二天白天交屏幕使用时间截图并确认时间。
           </p>
-          <p className={styles.mobileRuleLine}>01:00 整不算 · 01:01 起算过点 · 平局摸鱼请</p>
+          <p className={styles.mobileRuleLine}>周日至周四 5 夜比拼 · 01:01 起算过点 · 平局摸鱼请 · 周末休息</p>
           <ul className={styles.facts} aria-label="2号桌的三条规矩">
-            <li><b>01</b><span>有图才算凭证，各自交、各自签时间。</span></li>
-            <li><b>02</b><span>01:00 整不算，01:01 起才算过点。</span></li>
-            <li><b>03</b><span>次数多的人请客；平局，算摸鱼的。</span></li>
+            <li><b>01</b><span>周日至周四 5 夜比拼早睡；周五 18:00 封账，周日 18:00 自动开新周。</span></li>
+            <li><b>02</b><span>01:00 整不算、01:01 起算过点；次日 18:00 前交截图算按时，有图才算凭证。</span></li>
+            <li><b>03</b><span>次数多的人请客，平局（含 0:0）摸鱼请；周五晚、周六晚熬夜不计数。</span></li>
           </ul>
           <div className={styles.sceneDesktop} aria-hidden="true">
             <PixelDuoScene />

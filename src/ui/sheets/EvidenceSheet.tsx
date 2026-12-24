@@ -14,6 +14,7 @@ import {
   addDays,
   clockOf,
   formatDateWithWeekday,
+  formatLocalDateTime,
   formatMonthDay,
   formatNumericDate,
   isFutureSleep,
@@ -22,8 +23,8 @@ import {
   resolveSleptAt,
   sleepClockParts,
 } from '../../domain/night';
+import { isCompetingWeekday, isNightInCompetingWeek, weekdayOfDate } from '../../domain/week';
 import { isLateNight } from '../../domain/rules';
-import { selectDefaultNight } from '../../application/defaultNight';
 import { selectNightRecords, type ViewModel } from '../../application/selectors';
 import type { LedgerStore } from '../../application/ledgerStore';
 import { prepareEvidenceImage, type PreparedEvidenceImage } from '../../lib/image';
@@ -70,6 +71,7 @@ function formatBytes(bytes: number): string {
 }
 
 const QUICK_CLOCKS = ['23:30', '00:00', '00:30', '01:00', '01:30', '02:30'] as const;
+const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
 
 export function EvidenceSheet(props: EvidenceSheetProps) {
   const draftRef = useRef<DraftHandle | null>(null);
@@ -102,13 +104,13 @@ function EvidenceSheetForm({
   const uploadWrapRef = useRef<HTMLDivElement>(null);
 
   const round = vm.activeRound;
-  const defaultRange = selectDefaultNight(data, playerId, now);
-  const minNight = defaultRange.minNight;
-  const maxNight = vm.currentNight;
+  const minNight = vm.submitMinNight;
+  const maxNight = vm.submitMaxNight;
   // 用北京时间计算「用此刻」；只在深夜时段给按钮，杜绝白天补昨夜填出 10:00 入睡。
   const beijingNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);
   const clockNow = `${String(beijingNow.getUTCHours()).padStart(2, '0')}:${String(beijingNow.getUTCMinutes()).padStart(2, '0')}`;
   const nowHour = beijingNow.getUTCHours();
+  const todayCalendarDate = formatLocalDateTime(now).slice(0, 10);
 
   const initialRecords = selectNightRecords(data, round.id, initialNight);
   const initialOwn = initialRecords[playerId];
@@ -129,8 +131,31 @@ function EvidenceSheetForm({
   const otherRecord = records[playerId === 'moyu' ? 'owen' : 'moyu'];
   const meta = PLAYER_META[playerId];
   const isCurrentNight = nightDate === vm.currentNight;
-  const prevNight = addDays(vm.currentNight, -1);
-  const prevInRange = prevNight >= minNight;
+  // 「昨夜 / 今夜」按北京时间日历日理解：周五下午可选昨夜（周四）、今夜（周五晚）尚未到且不计比拼则不显示。
+  const prevNight = addDays(todayCalendarDate, -1);
+  const prevInRange =
+    prevNight >= minNight &&
+    prevNight <= maxNight &&
+    isNightInCompetingWeek(prevNight, vm.week.startNight);
+  const tonightInRange =
+    todayCalendarDate >= minNight &&
+    todayCalendarDate <= maxNight &&
+    isNightInCompetingWeek(todayCalendarDate, vm.week.startNight);
+  const availableWeekNights = vm.weekNights.filter(
+    (day) =>
+      day >= minNight &&
+      day <= maxNight &&
+      isCompetingWeekday(day) &&
+      isNightInCompetingWeek(day, vm.week.startNight),
+  );
+  const nightLocked = !vm.canSubmit || submitting || processing;
+  // 无论 lockNight 与否都校验该夜属于本周比拼夜且在开放区间内，非开放窗口一律只读。
+  const canEditNight =
+    vm.canSubmit &&
+    isCompetingWeekday(nightDate) &&
+    isNightInCompetingWeek(nightDate, vm.week.startNight) &&
+    nightDate >= minNight &&
+    nightDate <= maxNight;
 
   const normalizedClock = isValidClockString(clock) ? clock : null;
   const previewSleptAt = normalizedClock ? resolveSleptAt(nightDate, normalizedClock) : null;
@@ -139,16 +164,24 @@ function EvidenceSheetForm({
   const previewParts = previewSleptAt ? sleepClockParts(previewSleptAt) : null;
 
   // 有草稿的判定：选了新截图，或时间被改过且与基线不同（新记录只看是否填了有效时间）
-  const isDirty = image !== null || normalizedClock !== (baselineClock || null);
+  // 非开放窗口只读展示，强制不算草稿，避免合上抽屉时误弹「草稿未保存」。
+  const isDirty = canEditNight && (image !== null || normalizedClock !== (baselineClock || null));
   draftRef.current = { hasDraft: () => isDirty };
 
   const timeChangedOnly = Boolean(existing && !image);
   const timeUnchanged = normalizedClock === baselineClock;
 
   async function changeNight(nextNight: string) {
+    if (!canEditNight || submitting || processing) return;
     if (nextNight === nightDate || lockNight) return;
-    if (!nextNight || nextNight < minNight || nextNight > maxNight) {
-      setFormError('这一夜不在本局可记的范围内，换一个日期吧。');
+    if (
+      !nextNight ||
+      nextNight < minNight ||
+      nextNight > maxNight ||
+      !isCompetingWeekday(nextNight) ||
+      !isNightInCompetingWeek(nextNight, vm.week.startNight)
+    ) {
+      setFormError('这一夜不在本周可记的范围内，换一个日期吧。');
       setErrorTarget('date');
       return;
     }
@@ -173,6 +206,7 @@ function EvidenceSheetForm({
   }
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    if (!canEditNight) return;
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
@@ -202,10 +236,20 @@ function EvidenceSheetForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!vm.canSubmit || !canEditNight) return;
     if (submitting || processing) return;
     setFormError(null);
     setErrorTarget(null);
 
+    if (
+      nightDate < minNight ||
+      nightDate > maxNight ||
+      !isCompetingWeekday(nightDate) ||
+      !isNightInCompetingWeek(nightDate, vm.week.startNight)
+    ) {
+      showError('这一夜不在本周比拼范围内（只收周日到周四），换一夜再交。', 'date');
+      return;
+    }
     if (!normalizedClock) {
       showError('先填一个入睡时间。可以点下面的快捷时间，或手动选到分钟。', 'time');
       return;
@@ -301,7 +345,7 @@ function EvidenceSheetForm({
   }
 
   async function handleDelete() {
-    if (submitting || processing || !existing) return;
+    if (!canEditNight || submitting || processing || !existing) return;
     const approved = await confirm({
       kicker: 'TEAR OFF / 撤回凭证',
       title: '撤回这张凭证？',
@@ -323,15 +367,21 @@ function EvidenceSheetForm({
   }
 
   const dateLabel = formatDateWithWeekday(nightDate);
-  const submitLabel = submitting
-    ? timeChangedOnly ? '正在保存时间…' : '正在交凭证…'
-    : processing
-      ? '正在处理截图…'
-      : timeChangedOnly
-        ? '保存新时间'
-        : existing
-          ? '换图重交这张凭证'
-          : '交凭证，记下这一夜';
+  const submitLabel = !canEditNight
+    ? !vm.canSubmit
+      ? vm.week.status === 'weekend_closed'
+        ? '周末已封账 · 只看结果'
+        : '尚未开账 · 周日 18:00 开'
+      : '非比拼夜 · 只看结果'
+    : submitting
+      ? timeChangedOnly ? '正在保存时间…' : '正在交凭证…'
+      : processing
+        ? '正在处理截图…'
+        : timeChangedOnly
+          ? '保存新时间'
+          : existing
+            ? '换图重交这张凭证'
+            : '交凭证，记下这一夜';
 
   return (
     <>
@@ -341,7 +391,8 @@ function EvidenceSheetForm({
             {lockNight ? '重交这张小票' : '交凭证'}
           </h2>
           <p className={styles.sheetSub} data-testid="evidence-night-summary">
-            <b>{dateLabel}</b> · {meta.name} · {existing ? '已入账，可只改时间' : '有图有时间才入账'}
+            <b>{dateLabel}</b> · {meta.name} ·{' '}
+            {!canEditNight ? '只读查看 · 封账期不改凭证' : existing ? '已入账，可只改时间' : '有图有时间才入账'}
           </p>
         </div>
         <button type="button" className="iconBtn" aria-label="关闭交凭证弹层" onClick={closeSheet}>
@@ -349,7 +400,37 @@ function EvidenceSheetForm({
         </button>
       </div>
 
+      {!vm.canSubmit && (
+        <section
+          className={`${styles.weekNoticeCard} ${
+            vm.week.status === 'weekend_closed' ? styles.weekNoticeCardClosed : styles.weekNoticeCardPending
+          }`}
+          role="status"
+          data-testid="evidence-week-notice"
+        >
+          {vm.week.status === 'weekend_closed' ? (
+            <>
+              <p className={styles.weekNoticeTitle}>本周已封账 · 周末休息</p>
+              <p className={styles.weekNoticeText}>
+                周末封账休息中：本周比拼结果已定格。周五晚和周六晚不纳入比拼，安心睡懒觉；下周日 18:00 自动开启新一周。
+              </p>
+            </>
+          ) : (
+            <>
+              <p className={styles.weekNoticeTitle}>新一周还没开始</p>
+              <p className={styles.weekNoticeText}>
+                第 {round.number} 周尚未开账：周日晚 18:00 正式开始，周日夜过后白天就能交第一张凭证啦。
+              </p>
+              <p className={styles.weekNoticeMeta}>
+                开账时间：{formatMonthDay(vm.week.startNight)}（{formatNumericDate(vm.week.startNight)} 周日）18:00
+              </p>
+            </>
+          )}
+        </section>
+      )}
+
       <form className={styles.form} id="evidence-form" onSubmit={handleSubmit} noValidate>
+        <fieldset className={styles.formFields} disabled={!vm.canSubmit} aria-disabled={!vm.canSubmit}>
         <section className={styles.dateBlock} aria-label="选择夜晚">
           <div className={styles.blockHead}>
             <label className={styles.fieldLabel} htmlFor="evidence-night">哪一夜的小票</label>
@@ -363,38 +444,66 @@ function EvidenceSheetForm({
               value={nightDate}
               min={minNight}
               max={maxNight}
-              disabled={lockNight || submitting}
+              disabled={lockNight || nightLocked}
               onChange={(event) => void changeNight(event.target.value)}
             />
             {!lockNight && (
-              <div className={styles.quickDates} role="group" aria-label="快速选择夜晚">
-                {prevInRange && (
-                  <button
-                    type="button"
-                    className={styles.quickBtn}
-                    aria-pressed={nightDate === prevNight}
-                    onClick={() => void changeNight(prevNight)}
-                  >
-                    昨夜 {formatNumericDate(prevNight)}
-                  </button>
+              <>
+                {(prevInRange || tonightInRange) && (
+                  <div className={styles.quickDates} role="group" aria-label="快速选择夜晚">
+                    {prevInRange && (
+                      <button
+                        type="button"
+                        className={styles.quickBtn}
+                        disabled={nightLocked}
+                        aria-pressed={nightDate === prevNight}
+                        onClick={() => void changeNight(prevNight)}
+                      >
+                        昨夜 {formatNumericDate(prevNight)}
+                      </button>
+                    )}
+                    {tonightInRange && (
+                      <button
+                        type="button"
+                        className={styles.quickBtn}
+                        disabled={nightLocked}
+                        aria-pressed={nightDate === todayCalendarDate}
+                        onClick={() => void changeNight(todayCalendarDate)}
+                      >
+                        今夜 {formatNumericDate(todayCalendarDate)}
+                      </button>
+                    )}
+                  </div>
                 )}
-                <button
-                  type="button"
-                  className={styles.quickBtn}
-                  aria-pressed={nightDate === vm.currentNight}
-                  onClick={() => void changeNight(vm.currentNight)}
-                >
-                  今夜 {formatNumericDate(vm.currentNight)}
-                </button>
-              </div>
+                {availableWeekNights.length > 0 && (
+                  <div className={styles.weekNightStrip} role="group" aria-label="本周比拼夜快捷选择">
+                    {availableWeekNights.map((day) => (
+                      <button
+                        key={day}
+                        type="button"
+                        className={styles.weekNightChip}
+                        aria-pressed={nightDate === day}
+                        disabled={!vm.canSubmit || day > maxNight || day < minNight || submitting || processing}
+                        onClick={() => void changeNight(day)}
+                      >
+                        {WEEKDAY_NAMES[weekdayOfDate(day)]} {formatNumericDate(day)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
           <p className={styles.nightInlineNote}>
-            {lockNight
-              ? '改这一夜；要换夜可合上后点其他夜的小票。'
-              : isCurrentNight
-                ? `当前夜（${formatNumericDate(vm.currentNight)} 18:00 至次日 17:59）`
-                : '补这一夜 · 次日凌晨入睡仍归这一夜'}
+            {!canEditNight
+              ? vm.canSubmit
+                ? '这一夜不在本周比拼夜（周日到周四）范围内，只读展示。'
+                : '交凭证窗口当前关闭，这里只读展示当晚内容。'
+              : lockNight
+                ? '改这一夜；要换夜可合上后点其他夜的小票。'
+                : isCurrentNight
+                  ? `当前夜（${formatNumericDate(vm.currentNight)} 18:00 至次日 17:59）`
+                  : '补这一夜 · 次日凌晨入睡仍归这一夜'}
           </p>
         </section>
 
@@ -427,7 +536,7 @@ function EvidenceSheetForm({
                   data-testid={`time-input-${playerId}`}
                   value={clock}
                   step={60}
-                  disabled={submitting}
+                  disabled={!vm.canSubmit || submitting}
                   onChange={(event) => {
                     setClock(event.target.value);
                     if (formError) setFormError(null);
@@ -443,7 +552,7 @@ function EvidenceSheetForm({
                   <button
                     type="button"
                     className={`${styles.clockChip} ${clock === clockNow ? styles.clockChipActive : ''}`}
-                    disabled={submitting}
+                    disabled={!vm.canSubmit || submitting}
                     onClick={() => {
                       setClock(clockNow);
                       setFormError(null);
@@ -461,7 +570,7 @@ function EvidenceSheetForm({
                     key={value}
                     type="button"
                     className={`${styles.clockChip}${active ? ` ${styles.clockChipActive}` : ''}`}
-                    disabled={submitting}
+                    disabled={!vm.canSubmit || submitting}
                     onClick={() => {
                       setClock(value);
                       setFormError(null);
@@ -495,6 +604,7 @@ function EvidenceSheetForm({
             type="file"
             accept="image/*"
             className={styles.hiddenFile}
+            disabled={!vm.canSubmit || submitting}
             onChange={(event) => void handleFile(event)}
             tabIndex={-1}
           />
@@ -511,7 +621,7 @@ function EvidenceSheetForm({
                   <button
                     type="button"
                     className={styles.fileActionBtn}
-                    disabled={processing || submitting}
+                    disabled={!vm.canSubmit || processing || submitting}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <IconImage size={15} />
@@ -522,7 +632,7 @@ function EvidenceSheetForm({
                     <button
                       type="button"
                       className={styles.cancelImageBtn}
-                      disabled={processing || submitting}
+                      disabled={!vm.canSubmit || processing || submitting}
                       onClick={() => setImage(null)}
                     >
                       不用新图，只改时间
@@ -538,7 +648,7 @@ function EvidenceSheetForm({
               <button
                 type="button"
                 className={`btn btn--small ${styles.keepImageBtn}`}
-                disabled={processing || submitting}
+                disabled={!vm.canSubmit || processing || submitting}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <IconCamera size={15} />
@@ -550,7 +660,7 @@ function EvidenceSheetForm({
             <button
               type="button"
               className={`${styles.uploadBox}${imageError || errorTarget === 'image' ? ` ${styles.uploadBoxError}` : ''}`}
-              disabled={processing || submitting}
+              disabled={!vm.canSubmit || processing || submitting}
               onClick={() => fileInputRef.current?.click()}
             >
               <span className={styles.uploadIcon} aria-hidden="true">
@@ -573,6 +683,7 @@ function EvidenceSheetForm({
             <p className={styles.privacyNote}>＊ 截图只在 2 号桌内查看；可先裁掉不想让对方看到的通知。</p>
           )}
         </section>
+        </fieldset>
       </form>
 
       <div className={styles.stickyFooter}>
@@ -586,19 +697,19 @@ function EvidenceSheetForm({
             type="submit"
             form="evidence-form"
             className={`btn btn--primary ${styles.primaryAction}`}
-            disabled={submitting || processing}
-            aria-busy={submitting || processing}
+            disabled={!canEditNight || submitting || processing}
+            aria-busy={canEditNight && (submitting || processing)}
             data-testid="evidence-submit"
           >
-            {(submitting || processing) && <i className={styles.spinner} aria-hidden="true" />}
+            {canEditNight && (submitting || processing) && <i className={styles.spinner} aria-hidden="true" />}
             {submitLabel}
-            {!(submitting || processing) && <IconArrowRight size={18} />}
+            {canEditNight && !(submitting || processing) && <IconArrowRight size={18} />}
           </button>
           {existing && (
             <button
               type="button"
               className={styles.iconDeleteBtn}
-              disabled={submitting || processing}
+              disabled={!canEditNight || submitting || processing}
               aria-label={`撤回这张凭证（${meta.name} · ${formatMonthDay(nightDate)}）`}
               title="撤回这张凭证"
               onClick={() => void handleDelete()}

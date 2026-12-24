@@ -1,5 +1,8 @@
 'use strict';
 
+const { weekStartNightAt, weekdayOfDate } = require('./week');
+const { randomId } = require('./http');
+
 /**
  * 服务端账本规则（与前端 src/domain 保持同一套口径）：
  * - 夜：北京时间 D 日 18:00 → D+1 日 17:59；入睡时刻为 YYYY-MM-DDTHH:mm 墙上时间。
@@ -182,12 +185,74 @@ function normalizeLedger(data) {
   };
 }
 
-function createInitialData(now, roundId) {
+function createInitialData(now, roundId, startNight) {
+  const initialStartNight = startNight === undefined || startNight === null
+    ? weekStartNightAt(now)
+    : startNight;
+  if (!isValidDateString(initialStartNight) || weekdayOfDate(initialStartNight) !== 0) {
+    throw new Error(`startNight 必须是合法的周日日期（YYYY-MM-DD）：${initialStartNight}`);
+  }
   return {
     schemaVersion: 1,
     activeRoundId: roundId,
-    rounds: [{ id: roundId, number: 1, createdAt: now.toISOString(), closedAt: null, startNight: null }],
+    rounds: [{ id: roundId, number: 1, createdAt: now.toISOString(), closedAt: null, startNight: initialStartNight }],
     records: [],
+  };
+}
+
+/**
+ * 纯函数：仅在当前时刻到达活动周「下周日 18:00」时封账旧活动周并开启新周。
+ * 跨多周未打开只新建一个当前周（startNight 恒为当前所属周的周日），number 按周差递增且严格大于所有已有周。
+ * 周末休息期（周五 18:00 ～ 下周日 18:00）与本周尚未开账时绝不切周。
+ */
+function ensureWeeklyRounds(data, now, makeId) {
+  if (!isPlainObject(data) || !Array.isArray(data.rounds) || data.rounds.length === 0) {
+    return { data, changed: false };
+  }
+  const currentNow = now instanceof Date ? new Date(now.getTime()) : new Date(now);
+  if (Number.isNaN(currentNow.getTime())) return { data, changed: false };
+
+  const activeRound = data.rounds.find((round) => round.id === data.activeRoundId)
+    || data.rounds.filter((round) => round.closedAt === null).slice(-1)[0]
+    || null;
+  if (!activeRound) return { data, changed: false };
+
+  const startNight = activeRound.startNight || weekStartNightAt(currentNow);
+  const nextStartInstant = ledgerWallTimeToInstant(`${addDays(startNight, 7)}T18:00`).getTime();
+  if (currentNow.getTime() < nextStartInstant) return { data, changed: false };
+
+  const nextStartNight = weekStartNightAt(currentNow);
+  const weeksElapsed = Math.max(
+    1,
+    Math.round((Date.parse(`${nextStartNight}T00:00:00Z`) - Date.parse(`${startNight}T00:00:00Z`)) / (7 * 24 * 60 * 60 * 1000)),
+  );
+  const maxNumber = Math.max(0, ...data.rounds.map((round) => (Number.isInteger(round.number) ? round.number : 0)));
+  const nextNumber = Math.max(maxNumber + 1, (Number.isInteger(activeRound.number) ? activeRound.number : 0) + weeksElapsed);
+  const stamp = currentNow.toISOString();
+  const make = typeof makeId === 'function' ? makeId : () => randomId('round');
+  const candidateId = String(make() || randomId('round'));
+  const existingIds = new Set(data.rounds.map((round) => round.id));
+  const nextId = existingIds.has(candidateId) ? `${candidateId}_${nextNumber}` : candidateId;
+  const nextRound = {
+    id: nextId,
+    number: nextNumber,
+    createdAt: stamp,
+    closedAt: null,
+    startNight: nextStartNight,
+  };
+
+  return {
+    data: {
+      ...data,
+      activeRoundId: nextRound.id,
+      rounds: [
+        ...data.rounds.map((round) =>
+          round.id === activeRound.id ? { ...round, closedAt: round.closedAt || stamp } : round,
+        ),
+        nextRound,
+      ],
+    },
+    changed: true,
   };
 }
 
@@ -195,5 +260,5 @@ module.exports = {
   PLAYERS, EVIDENCE_MIMES, isPlainObject, isValidDateString, isValidClockString, isValidLocalDateTime,
   addDays, nightOfLocalDateTime, resolveSleptAt, clockOf, formatLedgerDateTime, currentNightDate,
   ledgerWallTimeToInstant, isSubmissionTimely, isTimestamp, isBoundedId, validateEvidence,
-  validateLedgerData, normalizeLedger, createInitialData,
+  validateLedgerData, normalizeLedger, createInitialData, ensureWeeklyRounds,
 };

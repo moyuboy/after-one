@@ -39,6 +39,28 @@
   border-radius: 0;
 }
 
+.metaGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* 本周规则小标签：纯信息黄签（无框、无投影，不伪装成按钮） */
+.weekTag {
+  display: inline-block;
+  padding: 3px 9px;
+  border: 0;
+  background: #ffd964;
+  color: #261c18;
+  box-shadow: none;
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 0;
+  white-space: nowrap;
+}
+
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
@@ -339,6 +361,13 @@
   border-radius: 0;
 }
 
+.weekNote {
+  margin-top: 8px;
+  color: #d8d0ec;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 /* —— 待结账单：浅米色纸面容器 + 内部纯信息标签 + 一枚立体行动键 —— */
 .slipStage {
   min-width: 0;
@@ -570,6 +599,10 @@
   .meta {
     padding: 4px 8px;
     font-size: 12px;
+  }
+
+  .metaGroup {
+    align-items: flex-start;
   }
 
   .scoreBoard {

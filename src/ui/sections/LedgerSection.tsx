@@ -17,6 +17,7 @@ import {
 } from '../../domain/night';
 import { isLateNight } from '../../domain/rules';
 import { tallyRound, type NightTally } from '../../domain/tally';
+import { isCompetingWeekday, isNightInCompetingWeek } from '../../domain/week';
 import type { RecentNight, ViewModel } from '../../application/selectors';
 import { IconCamera } from '../components/Icons';
 import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
@@ -47,15 +48,24 @@ function recordAria(record: SleepRecord | undefined): string {
 
 function Ticket({
   night,
+  canSubmit,
   onOpen,
 }: {
   night: RecentNight;
+  canSubmit: boolean;
   onOpen: () => void;
 }) {
   const label = `${formatDateWithWeekday(night.nightDate)}这一夜：${PLAYERS.map(
     (id) => `${PLAYER_META[id].name} ${recordAria(night.records[id])}`,
   ).join('；')}。点击查看`;
-  const actionLabel = night.recordedCount === 0 ? '去补凭证' : night.complete ? '查看 / 修改' : '查看 / 补交';
+  const actionLabel = !canSubmit
+    ? '查看这一夜'
+    : night.recordedCount === 0
+      ? '去补凭证'
+      : night.complete
+        ? '查看 / 修改'
+        : '查看 / 补交';
+  const inCompetition = isCompetingWeekday(night.nightDate);
 
   return (
     <li className={styles.ticketItem}>
@@ -71,7 +81,12 @@ function Ticket({
             <span className={styles.ticketDate}>{formatNumericDate(night.nightDate)}</span>
             <span className={styles.ticketWeekday}>{weekdayLabel(night.nightDate)}</span>
           </span>
-          {night.isCurrent && <span className={styles.currentFlag}>当前夜</span>}
+          <span className={styles.flagRow}>
+            <span className={inCompetition ? styles.competeFlag : styles.restFlag}>
+              {inCompetition ? '比拼夜' : '早睡夜'}
+            </span>
+            {night.isCurrent && <span className={styles.currentFlag}>当前夜</span>}
+          </span>
 
           {PLAYERS.map((id) => {
             const record = night.records[id];
@@ -194,7 +209,23 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
 
   const selectedRound = data.rounds.find((round) => round.id === selectedRoundId) ?? vm.activeRound;
   const selectedIsActive = selectedRound.id === vm.activeRound.id;
-  const selectedTally = selectedIsActive ? vm.tally : tallyRound(data, selectedRound.id);
+  const selectedEditable = selectedIsActive && vm.canSubmit;
+  const selectedTally = selectedIsActive
+    ? vm.tally
+    : tallyRound(
+        selectedRound.startNight === null
+          ? data
+          : {
+              ...data,
+              records: data.records.filter(
+                (record) =>
+                  record.roundId !== selectedRound.id ||
+                  (isCompetingWeekday(record.nightDate) &&
+                    isNightInCompetingWeek(record.nightDate, selectedRound.startNight!)),
+              ),
+            },
+        selectedRound.id,
+      );
   const activeTally = vm.tally;
   const hasNoActiveRecords = !activeTally.hasRecords;
 
@@ -206,7 +237,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
             <p className="kicker">MEMORY CARD · 存档槽 / 夜账明细</p>
             <h2 id="ledger-title" className={`sectionTitle ${styles.title}`}>每一夜，都留着存档。</h2>
             <p className="sectionLead">
-              点一张存档卡，看截图、交凭证或重交自己的时间。不晚于第二天 18:00（含整点）交算按时，晚交能补，标个「迟交」。
+              本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。点一张存档卡看截图或交凭证：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。
             </p>
           </div>
 
@@ -218,7 +249,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
                 aria-pressed={view === 'recent'}
                 onClick={() => setView('recent')}
               >
-                近 7 夜
+                本周 5 夜
               </button>
               <button
                 type="button"
@@ -233,10 +264,12 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
               type="button"
               className={`btn btn--small btn--primary ${styles.ledgerCta}`}
               onClick={onRecord}
+              disabled={!vm.canSubmit}
+              title={!vm.canSubmit ? vm.weekStatusLabel : undefined}
               data-testid="ledger-evidence-cta"
             >
               <IconCamera size={16} />
-              交凭证
+              {vm.canSubmit ? '交凭证' : vm.week.status === 'weekend_closed' ? '本周已封账' : '周日开账'}
             </button>
           </div>
         </header>
@@ -247,12 +280,16 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
               <div className={styles.emptyNote}>
                 <span className={styles.emptyMark} aria-hidden="true">空</span>
                 <p>
-                  <b>2 号桌还没开单。</b>
-                  点任意一晚，把第一张「屏幕使用时间」凭证交上；两张存档都写好，这夜才算记齐。
+                  <b>{vm.canSubmit ? '本周还没开单。' : vm.weekStatusLabel}</b>
+                  {vm.canSubmit
+                    ? '点本周任意一个比拼夜（周日~周四），把第一张「屏幕使用时间」凭证交上；两张存档都写好，这夜才算记齐。周五晚、周六晚不收凭证。'
+                    : '周五晚、周六晚不纳入比拼。现在可以逐夜核对本周已交的截图，周日 18:00 自动开启下一周。'}
                 </p>
-                <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
-                  去交第一张 ▶
-                </button>
+                {vm.canSubmit && (
+                  <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
+                    去交第一张 ▶
+                  </button>
+                )}
               </div>
             )}
             <ul className={styles.ticketGrid} aria-label="近七夜小票">
@@ -260,19 +297,20 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
                 <Ticket
                   key={night.nightDate}
                   night={night}
+                  canSubmit={vm.canSubmit}
                   onOpen={() => onOpenNight(vm.activeRound.id, night.nightDate)}
                 />
               ))}
             </ul>
             <p className={styles.gridFoot}>
-              当前是第 {formatRoundNumber(vm.activeRound.number)} 局 · 已入账 {activeTally.recordedNights} 夜 · 过点共 {activeTally.totalLate} 次
+              第 {formatRoundNumber(vm.activeRound.number)} 局 · 本周已入账 {activeTally.recordedNights} / 5 夜 · 过点共 {activeTally.totalLate} 次（只计周日~周四）
             </p>
           </div>
         ) : (
           <div className={styles.allPanel}>
             <div className={styles.allToolbar}>
               <label className={styles.roundSelectWrap}>
-                <span>查看哪一局</span>
+                <span>查看哪一周（局）</span>
                 <select
                   className={styles.roundSelect}
                   value={selectedRound.id}
@@ -294,14 +332,14 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
 
             {!selectedIsActive && (
               <p className={styles.archivedNote}>
-                这一局已经封账，记录与截图只读；想补凭证、改时间或开新局，请切回当前局。
+                这一局已经封账，记录与截图只读；想交本周凭证请切回当前周（每周日 18:00 自动开启新一周，无需手动开新局）。
               </p>
             )}
 
             {selectedTally.nights.length === 0 ? (
               <div className={styles.emptyList}>
-                <p>{selectedIsActive ? '这一局还没有入账的夜晚。' : '这一局没有入账记录。'}</p>
-                {selectedIsActive && (
+                <p>{selectedIsActive ? '这一周还没有入账的比拼夜。' : '这一局没有入账记录。'}</p>
+                {selectedIsActive && vm.canSubmit && (
                   <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
                     去交第一张凭证 ▶
                   </button>
@@ -313,7 +351,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
                   <RecordNight
                     key={night.nightDate}
                     night={night}
-                    editable={selectedIsActive}
+                    editable={selectedEditable}
                     onOpen={() => onOpenNight(selectedRound.id, night.nightDate)}
                   />
                 ))}

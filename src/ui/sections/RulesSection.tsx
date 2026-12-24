@@ -34,9 +34,9 @@ export function RulesSection() {
             <h2 id="rules-title" className={`sectionTitle ${styles.title}`}>先把规矩摆上桌。</h2>
           </div>
           <p className={styles.intro}>
-            不拼酒量，拼谁把手机放得晚。
+            周一到周五要上班，周日到周四得早睡。
             <br />
-            这是愿赌服输的夜账，不是养生打卡。
+            周五晚、周六晚放开熬，不记过点。
           </p>
         </header>
 
@@ -47,7 +47,7 @@ export function RulesSection() {
           aria-controls="rules-grid-body"
           onClick={() => setExpanded((value) => !value)}
         >
-          <span>{showBody ? '收起桌规全文' : '展开桌规三则（1 点后过点 · 平局摸鱼请）'}</span>
+          <span>{showBody ? '收起桌规全文' : '展开桌规三则（周日~周四比拼 · 01:01 起算过点）'}</span>
           <strong aria-hidden="true">{showBody ? '−' : '+'}</strong>
         </button>
 
@@ -60,15 +60,15 @@ export function RulesSection() {
                     <IconCamera size={24} />
                   </span>
                   <span className={styles.ruleNo}>ITEM 01</span>
-                  <span className={styles.ruleTag}>先留证据</span>
+                  <span className={styles.ruleTag}>5 夜比拼</span>
                 </div>
-                <h3 className={styles.ruleTitle}>截图作凭证，<br />时间本人签。</h3>
+                <h3 className={styles.ruleTitle}>周日至周四，<br />5 个夜比拼。</h3>
                 <p className={styles.ruleBody}>
-                  第二天白天，各自上传一张 iPhone「屏幕使用时间」截图，再确认前一晚实际几点睡的。截图证明手机用到几点，真正入睡时间由本人签字确认。
+                  周一到周五要上班，所以周日晚上到周四晚上要早睡；这 5 个夜里凌晨 01:00 后入睡记过点 1 次。第二天白天（不晚于次日 18:00）上传 iPhone「屏幕使用时间」截图并确认入睡时间，有图才算凭证，晚交也能补盖「迟交」章。
                 </p>
                 <div className={styles.ruleFoot}>
                   <span className={styles.dotRule} aria-hidden="true" />
-                  按时线 · 不晚于次日 18:00
+                  比拼夜 · 周日 / 周一 / 周二 / 周三 / 周四
                 </div>
               </article>
 
@@ -89,8 +89,12 @@ export function RulesSection() {
                   <em className={styles.cutoffLate}>过点 +1</em>
                 </div>
                 <p className={styles.ruleBody}>
-                  一夜从当天 18:00 到第二天 17:59。凌晨 1 点看的是分钟，不四舍五入；补记往夜也算，只要交得出凭证。
+                  凌晨 01:00 整不算，01:01 起算过点。看的是分钟，不四舍五入；在比拼夜（周日~周四）内，01:01 之后入睡就记过点 1 次。
                 </p>
+                <div className={styles.ruleFoot}>
+                  <span className={styles.dotRule} aria-hidden="true" />
+                  只看分钟，不四舍五入
+                </div>
               </article>
 
               <article className={`${styles.rule} ${styles.ruleItemC}`}>
@@ -99,15 +103,15 @@ export function RulesSection() {
                     <IconCoin size={24} />
                   </span>
                   <span className={styles.ruleNo}>ITEM 03</span>
-                  <span className={styles.ruleTag}>愿赌服输</span>
+                  <span className={styles.ruleTag}>自动开周</span>
                 </div>
-                <h3 className={styles.ruleTitle}>多熬的人请客，<br />平局算摸鱼的。</h3>
+                <h3 className={styles.ruleTitle}>周五周六不比拼，<br />周日自动开新周。</h3>
                 <p className={styles.ruleBody}>
-                  1 点后入睡次数更多的一方请对方吃饭；次数一样（包括已开账的 0:0），按老规矩算摸鱼请。没交凭证的夜先不入账，补上后自动重算。
+                  周五 18:00 封账结算本周：次数多的人请客，平局（含已开账的 0:0）摸鱼请，空账「还没开张」不讨债。周五晚和周六晚熬夜不计数、不能交凭证；周日 18:00 自动开启新一周，旧周自动留档只读。
                 </p>
                 <div className={styles.ruleFoot}>
                   <span className={styles.dotRule} aria-hidden="true" />
-                  账本空着的时候不讨债
+                  到点自动开，不用手动重开
                 </div>
               </article>
             </div>
@@ -115,8 +119,8 @@ export function RulesSection() {
             <aside className={styles.note}>
               <span className={styles.noteTape}>备注</span>
               <p>
-                <b>晚交能补，但会标「迟交」。</b>
-                只改时间不会重算提交时间；换图重交或迟到补交仍按原提交时间算。开新一局后，上一局封账留档。
+                <b>周末只展示本周结果 · 每周日 18:00 自动更新。</b>
+                周五 18:00 封账后进入周末休息期，周五晚、周六晚随便熬夜不记账；到下周日 18:00 自动封账留档上一周、开启下一周（第 N+1 周），上一周的凭证和截图在「全部记录」里随时回看。
               </p>
             </aside>
           </>

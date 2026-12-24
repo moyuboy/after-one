@@ -29,12 +29,15 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
       <div className="container">
         <header className={styles.head}>
           <div>
-            <p className="kicker kicker--light">BATTLE · 回合对账单</p>
+            <p className="kicker kicker--light">BATTLE · 本周对账（周日~周四 5 夜）</p>
             <h2 id="bill-title" className={`sectionTitle ${styles.title}`}>这顿，归谁请？</h2>
           </div>
-          <p className={styles.meta}>
-            第 {roundLabel} 局 · 已交 {tally.recordedNights} 夜 · 过点共 {totalLate} 次
-          </p>
+          <div className={styles.metaGroup}>
+            <span className={styles.weekTag}>本周规则 · 周日~周四 5 夜</span>
+            <p className={styles.meta}>
+              第 {roundLabel} 局 · 已交 {tally.recordedNights} 夜 · 过点共 {totalLate} 次
+            </p>
+          </div>
         </header>
 
         <div className={styles.grid}>
@@ -109,7 +112,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
 
             <div className={styles.barArea}>
               <div className={styles.barLabels}>
-                <span>晚睡次数 / 越多越该买单</span>
+                <span>本周过点 / 周日~周四有效</span>
                 <span>{gapText}</span>
               </div>
               <div
@@ -140,6 +143,9 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
               {!tally.hasRecords && (
                 <p className={styles.pendingNote}>账本还空着。没有记录的时候不讨债，交了第一张凭证再算。</p>
               )}
+              <p className={styles.weekNote}>
+                周五晚、周六晚不计入本周过点；周五 18:00 封账，周日 18:00 自动开新周
+              </p>
             </div>
           </div>
 
@@ -153,7 +159,9 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
 
                 <div className={styles.slipMain}>
                   <div className={styles.slipMainText}>
-                    <p className={styles.slipLabel}>{settlement.hasRecords ? '本局买单人' : '本局状态'}</p>
+                    <p className={styles.slipLabel}>
+                      {settlement.hasRecords ? '本周买单人' : '本周状态'}
+                    </p>
                     <p
                       className={`${styles.payerName} ${payerIsMoyu ? styles.payerMoyu : ''} ${payerIsOwen ? styles.payerOwen : ''} ${settlement.hasRecords ? '' : styles.payerEmpty}`}
                       data-testid="payer-name"
@@ -174,10 +182,23 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                 </div>
 
                 <div className={styles.slipFoot}>
-                  <span>照次数，不照嗓门</span>
-                  <button type="button" className={styles.slipAction} onClick={onRecord} disabled={offline}>
+                  <span>{vm.canSubmit ? '照次数，不照嗓门' : vm.weekStatusLabel}</span>
+                  <button
+                    type="button"
+                    className={styles.slipAction}
+                    onClick={onRecord}
+                    disabled={offline || !vm.canSubmit}
+                  >
                     <IconCamera size={16} aria-hidden="true" />
-                    <span>{offline ? '离线中 · 先看账' : '去交凭证 ▶'}</span>
+                    <span>
+                      {!vm.canSubmit
+                        ? vm.week.status === 'weekend_closed'
+                          ? '周末已封账'
+                          : '周日开账'
+                        : offline
+                          ? '离线中 · 先看账'
+                          : '去交凭证 ▶'}
+                    </span>
                   </button>
                 </div>
               </aside>

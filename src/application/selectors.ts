@@ -11,6 +11,13 @@ import { addDays, currentNightDate } from '../domain/night';
 import { isLateNight } from '../domain/rules';
 import { settle, type Settlement } from '../domain/settlement';
 import { tallyRound, type RoundTally } from '../domain/tally';
+import {
+  getWeekInfo,
+  competingNightsOfWeek,
+  maxNightForWeek,
+  minNightForWeek,
+  type WeekInfo,
+} from '../domain/week';
 
 export interface RecentNight {
   readonly nightDate: string;
@@ -19,6 +26,8 @@ export interface RecentNight {
   readonly complete: boolean;
   readonly anyLate: boolean;
   readonly isCurrent: boolean;
+  /** 是否属于本周参与比拼的夜（周日至周四） */
+  readonly inCompetition: boolean;
 }
 
 export interface RoundOption {
@@ -31,12 +40,24 @@ export interface RoundOption {
 
 export interface ViewModel {
   readonly now: Date;
+  /** 当前正在进行的自然夜（18:00 切夜） */
   readonly currentNight: string;
   readonly activeRound: Round;
   readonly tally: RoundTally;
   readonly settlement: Settlement;
   readonly recentNights: readonly RecentNight[];
   readonly roundOptions: readonly RoundOption[];
+  /** 本周（当前局）的周窗口与状态：'not_started' | 'open' | 'weekend_closed' */
+  readonly week: WeekInfo;
+  /** 本周允许提交的日期范围（供日期控件使用，均已夹在 startNight..周四 与当前夜之间） */
+  readonly submitMinNight: string;
+  readonly submitMaxNight: string;
+  /** 本周 5 个比拼夜（周日→周四） */
+  readonly weekNights: readonly string[];
+  /** 本周是否允许提交凭证（open 且非离线） */
+  readonly canSubmit: boolean;
+  /** 给用户的短提示（例如「周末封账休息中」「12.27 周日 18:00 开账」「本周交凭证开放中」） */
+  readonly weekStatusLabel: string;
 }
 
 export function selectNightRecords(
@@ -53,17 +74,19 @@ export function selectNightRecords(
   return records;
 }
 
+/** 计算最近 5~7 个展示夜。 */
 export function selectRecentNights(
   data: LedgerData,
   nightDateNow: string,
   count = 7,
 ): readonly RecentNight[] {
   const round = getActiveRound(data);
+  const start = round.startNight;
   const result: RecentNight[] = [];
 
   for (let offset = 0; offset < count; offset += 1) {
     const nightDate = addDays(nightDateNow, -offset);
-    if (round.startNight !== null && nightDate < round.startNight) break;
+    if (start !== null && nightDate < start) break;
     const records = selectNightRecords(data, round.id, nightDate);
     const recordedCount = PLAYERS.filter((playerId) => records[playerId] !== undefined).length;
     result.push({
@@ -75,11 +98,34 @@ export function selectRecentNights(
         const record = records[playerId];
         return record ? isLateNight(record.sleptAt) : false;
       }),
-      isCurrent: offset === 0,
+      isCurrent: nightDate === nightDateNow,
+      inCompetition: start !== null && isInWeek(nightDate, start),
     });
   }
 
+  // 如果因为 startNight 靠后（如周日刚开局）列表为空，补上周日这一周的起始夜作为首项方便查看
+  if (result.length === 0 && start !== null) {
+    for (let offset = 0; offset < Math.min(count, 5); offset += 1) {
+      const nightDate = addDays(start, offset);
+      if (nightDate > nightDateNow) break;
+      const records = selectNightRecords(data, round.id, nightDate);
+      const recordedCount = PLAYERS.filter((playerId) => records[playerId] !== undefined).length;
+      result.push({
+        nightDate,
+        records,
+        recordedCount,
+        complete: recordedCount === PLAYERS.length,
+        anyLate: false,
+        isCurrent: nightDate === nightDateNow,
+        inCompetition: true,
+      });
+    }
+  }
   return result;
+}
+
+function isInWeek(nightDate: string, startNight: string): boolean {
+  return nightDate >= startNight && nightDate <= addDays(startNight, 4);
 }
 
 export function selectRoundOptions(data: LedgerData): readonly RoundOption[] {
@@ -108,10 +154,31 @@ export function selectRoundOptions(data: LedgerData): readonly RoundOption[] {
 export function selectViewModel(data: LedgerData, now: Date): ViewModel {
   const currentNight = currentNightDate(now);
   const activeRound = getActiveRound(data);
-  const tally = tallyRound(data, activeRound.id);
+  // 统计只算本周比拼夜（周日至周四、且在本周 startNight 范围内的记录）：
+  // 构造一个只含可比拼夜记录的临时 data 交给 tallyRound，确保周五/周六历史数据即使存在也绝不污染比分。
+  const startNight = activeRound.startNight;
+  const filteredRecords = startNight === null
+    ? data.records.filter((r) => r.roundId === activeRound.id)
+    : data.records.filter(
+        (r) => r.roundId === activeRound.id && isInWeek(r.nightDate, startNight),
+      );
+  const tally = tallyRound({ ...data, records: filteredRecords }, activeRound.id);
   const settlement = settle(tally.late, tally.hasRecords);
-  const recentNights = selectRecentNights(data, currentNight, 7);
-  const roundOptions = selectRoundOptions(data);
+
+  // 近 7 夜展示：优先展示本周 5 个比拼夜 + 已过的周五/周六（周末卡片带 inCompetition=false 标识「周末不计」），
+  // 若本周还有未来的比拼夜不放进「已过的近夜」列表；周末时把本周 5 个夜完整展示出来方便核对。
+  const week = getWeekInfo(startNight ?? currentNight, now);
+  const recentNights = buildWeekNightsList(data, activeRound, currentNight, week);
+
+  const minNight = startNight !== null ? minNightForWeek(startNight) : currentNight;
+  const maxNight = startNight !== null ? maxNightForWeek(startNight, currentNight) : currentNight;
+
+  let weekStatusLabel = '本周比拼进行中（周日至周四 5 夜）';
+  if (week.status === 'not_started') {
+    weekStatusLabel = `${minNight.slice(5).replace('-', '.')} 周日 18:00 开账`;
+  } else if (week.status === 'weekend_closed') {
+    weekStatusLabel = '周末封账 · 本周结果已定';
+  }
 
   return {
     now,
@@ -120,8 +187,43 @@ export function selectViewModel(data: LedgerData, now: Date): ViewModel {
     tally,
     settlement,
     recentNights,
-    roundOptions,
+    roundOptions: selectRoundOptions(data),
+    week,
+    submitMinNight: minNight,
+    submitMaxNight: maxNight,
+    weekNights: startNight !== null ? competingNightsOfWeek(startNight) : [currentNight],
+    canSubmit: week.isOpen,
+    weekStatusLabel,
   };
+}
+
+function buildWeekNightsList(
+  data: LedgerData,
+  round: Round,
+  currentNight: string,
+  week: WeekInfo,
+): readonly RecentNight[] {
+  if (round.startNight === null) return selectRecentNights(data, currentNight, 7);
+
+  // 列表展示本周已经到来的比拼夜（周日至周四）倒序；在周末封账期展示本周全部 5 夜，另外如果周五/周六有旧记录也附后标 inCompetition=false。
+  const maxDisplayNight = week.status === 'weekend_closed'
+    ? addDays(round.startNight, 4) // 周四夜
+    : currentNight < addDays(round.startNight, 4) ? currentNight : addDays(round.startNight, 4);
+  const out: RecentNight[] = [];
+  for (let d = maxDisplayNight; d >= round.startNight; d = addDays(d, -1)) {
+    const records = selectNightRecords(data, round.id, d);
+    const recordedCount = PLAYERS.filter((p) => records[p] !== undefined).length;
+    out.push({
+      nightDate: d,
+      records,
+      recordedCount,
+      complete: recordedCount === PLAYERS.length,
+      anyLate: PLAYERS.some((p) => (records[p] ? isLateNight(records[p]!.sleptAt) : false)),
+      isCurrent: d === currentNight && week.isOpen,
+      inCompetition: true,
+    });
+  }
+  return out;
 }
 
 export function findRound(data: LedgerData, roundId: string): Round | undefined {

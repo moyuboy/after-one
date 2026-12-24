@@ -1,5 +1,6 @@
 import { type LedgerData, type PlayerId } from '../domain/model';
 import { addDays, currentNightDate, formatLocalDateTime } from '../domain/night';
+import { getWeekInfo, maxNightForWeek, minNightForWeek } from '../domain/week';
 import { selectNightRecords } from './selectors';
 
 /** 与 EvidenceSheet 及服务端 config.minBackfillNight 保持一致的最早补记夜。 */
@@ -7,37 +8,37 @@ export const MIN_BACKFILL_NIGHT = '2025-01-01';
 
 export interface DefaultNightResult {
   readonly nightDate: string;
-  /** 当前局内最早可记的夜（首局不早于 MIN_BACKFILL_NIGHT）。 */
+  /** 本周允许提交的最早夜（周日）。 */
   readonly minNight: string;
-  /** 当前局内最晚可记的夜（正在进行的这一夜）。 */
+  /** 本周允许提交的最晚夜（不超过周四夜，也不超过当前自然夜）。 */
   readonly maxNight: string;
-  /** 选中的夜是不是“当前正在进行的这一夜”。 */
+  /** 选中的夜是不是当前自然夜。 */
   readonly isCurrentNight: boolean;
-  /** 选中的夜是不是“昨夜待补”（仅在 18:00 后昨夜未交且选中昨夜时为 true）。 */
+  /** 选中的夜是不是「本周已过、还在补交期内、但本人尚未交」的夜（建议补交提示用）。 */
   readonly isPendingLastNight: boolean;
   /** 给用户看的一行说明。 */
   readonly reason: string;
 }
 
 /**
- * 为“一键交凭证”挑选最符合当下场景的默认夜。纯函数，方便单测：
- *
- * 一夜的边界是 D 18:00 → D+1 17:59，因此：
- * - 00:00–17:59：currentNight 仍是刚过去的这一夜（例如 24 日 10:30 醒来，昨夜 01:26 属 23 日夜），
- *   默认选 currentNight。
- * - 18:00–23:59：currentNight 已切到今晚，昨夜（prevNight）的 18:00 截止时间刚到/已过。
- *   若本人在 prevNight 还没交凭证且 prevNight 在本局允许范围内，默认补昨夜；否则默认今晚。
+ * 按「周日至周四比拼、周五 18:00 封账」挑选默认提交夜：
+ * - 不在提交窗口（周末封账或本周未开账）时，返回本周起始夜并夹紧到 [minNight, maxNight]（UI 会据此禁用提交）。
+ * - 开放窗口内：
+ *   - 00:00–17:59：currentNight 为昨夜（仍在本周内则默认 currentNight）；
+ *   - 18:00–23:59：若昨夜（prevNight）在本周比拼范围内且本人未交，默认补昨夜；否则默认当前夜。
  */
 export function selectDefaultNight(data: LedgerData, playerId: PlayerId, now: Date): DefaultNightResult {
   const activeRound = data.rounds.find((round) => round.id === data.activeRoundId) ?? data.rounds[0];
-  const minNight = activeRound?.startNight && activeRound.startNight > MIN_BACKFILL_NIGHT
-    ? activeRound.startNight
-    : MIN_BACKFILL_NIGHT;
-  const maxNight = currentNightDate(now);
-  const prevNight = addDays(maxNight, -1);
+  const currentNight = currentNightDate(now);
+  const minNight = activeRound?.startNight ? minNightForWeek(activeRound.startNight) : MIN_BACKFILL_NIGHT;
+  const rawMax = activeRound?.startNight ? maxNightForWeek(activeRound.startNight, currentNight) : currentNight;
+  const maxNight = rawMax < minNight ? minNight : rawMax;
+
+  const week = activeRound?.startNight ? getWeekInfo(activeRound.startNight, now) : null;
   const hour = Number(formatLocalDateTime(now).slice(11, 13));
-  const prevInRange = prevNight >= minNight;
-  const hasPrevRecord = prevInRange
+  const prevNight = addDays(currentNight, -1);
+  const prevInWeek = prevNight >= minNight && prevNight <= maxNight;
+  const hasPrevRecord = prevInWeek
     ? Boolean(activeRound && selectNightRecords(data, activeRound.id, prevNight)[playerId])
     : false;
 
@@ -45,16 +46,21 @@ export function selectDefaultNight(data: LedgerData, playerId: PlayerId, now: Da
   let isPendingLastNight = false;
   let reason: string;
 
-  if (hour < 18) {
-    nightDate = maxNight;
+  if (week && week.status !== 'open') {
+    nightDate = week.status === 'not_started' ? minNight : maxNight;
+    reason = week.status === 'not_started'
+      ? '本周尚未开账（周日 18:00 正式开始）'
+      : '周末已封账，周五/周六不比拼，只展示本周结果';
+  } else if (hour < 18) {
+    nightDate = currentNight;
     reason = hour < 5 ? '现在还是昨夜还没记完' : '补昨夜，正好还没过 18:00';
-  } else if (prevInRange && !hasPrevRecord) {
+  } else if (prevInWeek && !hasPrevRecord) {
     nightDate = prevNight;
     isPendingLastNight = true;
     reason = '昨夜还没交，先补上这一夜';
   } else {
-    nightDate = maxNight;
-    reason = hasPrevRecord ? '昨夜已交，轮到今晚这一夜' : '记当前这一夜';
+    nightDate = currentNight;
+    reason = hasPrevRecord ? '昨夜已交，轮到今夜这一夜' : '记当前这一夜';
   }
 
   nightDate = nightDate < minNight ? minNight : nightDate > maxNight ? maxNight : nightDate;
@@ -62,7 +68,7 @@ export function selectDefaultNight(data: LedgerData, playerId: PlayerId, now: Da
     nightDate,
     minNight,
     maxNight,
-    isCurrentNight: nightDate === maxNight,
+    isCurrentNight: nightDate === currentNight,
     isPendingLastNight,
     reason,
   };

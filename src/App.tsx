@@ -301,6 +301,19 @@ function AppView() {
         </div>
       )}
 
+      {!vm.canSubmit && state.sync !== 'offline' && (
+        <div className={styles.weekClosedBanner} role="status" data-testid="week-status-banner">
+          <div className={`container ${styles.weekClosedInner}`}>
+            <span aria-hidden="true">■</span>
+            <p>
+              {vm.week.status === 'weekend_closed'
+                ? `本周已封账 · 周五晚、周六晚不计入比拼 · 周日 18:00 自动开启下一周`
+                : `第 ${roundLabel} 周尚未开账 · 周日 18:00 正式开始（只比拼周日~周四 5 夜）`}
+            </p>
+          </div>
+        </div>
+      )}
+
       <nav className={styles.mobileQuickNav} aria-label="快捷跳转">
         <span className={styles.mobileQuickLabel}>跳到</span>
         <a href="#bill" className={styles.quickLink}>
@@ -389,8 +402,18 @@ function AppView() {
         >
           <span className={styles.dockKeyCap} aria-hidden="true">A</span>
           <IconCamera size={18} />
-          {state.sync === 'offline' ? '离线中' : defaultOwnDone ? '改凭证' : defaultNightInfo.isPendingLastNight ? '补昨夜' : '交凭证'}
-          {state.sync !== 'offline' && <span className={styles.dockBtnArrow} aria-hidden="true">▶</span>}
+          {state.sync === 'offline'
+            ? '离线中'
+            : !vm.canSubmit
+              ? vm.week.status === 'weekend_closed'
+                ? '本周结果'
+                : '周日开账'
+              : defaultOwnDone
+                ? '改凭证'
+                : defaultNightInfo.isPendingLastNight
+                  ? '补昨夜'
+                  : '交凭证'}
+          <span className={styles.dockBtnArrow} aria-hidden="true">▶</span>
         </button>
       </div>
 

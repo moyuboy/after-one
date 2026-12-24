@@ -2,7 +2,8 @@
  * 真实浏览器验收：用生产版 dist/index.html + 本地 CloudBase 替身 API。
  * - 页面请求真实生产 API 域名，由 Playwright 路由拦截后转给本地 mock（同源策略照常生效）。
  * - 两个浏览器上下文分别代表摸鱼（390px 手机）与 Owen（1440px 桌面），验证双设备同步。
- * - 时间为北京时间 2026-12-24 11:00（服务端校验时间 11:30），全程不依赖运行机器日期。
+ * - 初始时间为北京时间 2026-12-24（周四）11:00（服务端校验时间 11:30），本周起始夜（周日）为 2026-12-20；
+ *   后段通过可变服务端时钟 + Playwright 浏览器时钟推进验证周五 18:00 封账与周日 18:00 自动开新周，不依赖运行机器日期。
  *
  * 依赖：先 `npm run build`；本机安装 Microsoft Edge（或设置 EDGE_PATH）。
  */
@@ -31,7 +32,14 @@ const TOKEN = 'E2eTestToken_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG';
 const REAL_API = 'https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api';
 const BROWSER_NOW = new Date('2026-12-24T03:00:00.000Z'); // 北京时间 12-24 11:00
 const SERVER_NOW = new Date('2026-12-24T03:30:00.000Z'); // 北京时间 12-24 11:30
+const WEEK1_START_NIGHT = '2026-12-20'; // 2026-12-24 所在自然工作周的起始夜（周日）
 const CURRENT_NIGHT = '2026-12-23';
+const INITIAL_ROUND_ID = 'round_initial_e2e';
+
+// 后段推进时钟使用的关键时刻（ISO 均为 UTC，北京时间 = UTC + 8h）
+const FRIDAY_CLOSE_ISO = '2026-12-25T10:00:00.000Z'; // 北京时间 12-25（周五）18:00:00 整，封账生效
+const NEXT_WEEK_OPEN_ISO = '2026-12-27T10:00:00.000Z'; // 北京时间 12-27（周日）18:00:00 整，自动开新周
+const WEEK2_BROWSER_NOW = new Date('2026-12-27T10:05:00.000Z'); // 北京时间 12-27（周日）18:05，新周开放中
 
 fs.mkdirSync(ARTIFACTS, { recursive: true });
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -133,7 +141,7 @@ function makeEvidencePng(filePath, variant) {
 const images = [1, 2, 3, 4, 5].map((variant) => makeEvidencePng(path.join(ARTIFACTS, `evidence-${variant}.png`), variant));
 
 /* ———————————————— 本地服务：生产版静态页 + CloudBase 替身 API ———————————————— */
-async function startMockApi(cloud) {
+async function startMockApi(cloud, getServerNow) {
   let port = 0;
   cloud.getTempFileURL = async ({ fileList }) => ({
     fileList: fileList.map((item) => {
@@ -146,7 +154,8 @@ async function startMockApi(cloud) {
       };
     }),
   });
-  const handler = createHandler({ cloud, now: () => new Date(SERVER_NOW) });
+  // 每次请求都读取最新的服务端时钟引用，支持测试中途推进到封账/新周时刻。
+  const handler = createHandler({ cloud, now: () => new Date(getServerNow().getTime()) });
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -369,6 +378,12 @@ async function submitEvidence(page, { date, clock, file }) {
   if (date) {
     await page.locator('#evidence-night').fill(date);
     await page.waitForTimeout(120);
+    // 日期变更可能触发草稿换夜确认（正常 E2E 里新选的日期无草稿，不会弹出；有则兜底确认换夜）。
+    const changeNightConfirm = page.getByRole('alertdialog').filter({ hasText: '换到另一夜？' });
+    if ((await changeNightConfirm.count()) > 0 && (await changeNightConfirm.first().isVisible().catch(() => false))) {
+      await changeNightConfirm.first().getByRole('button', { name: '换一晚' }).click();
+      await changeNightConfirm.first().waitFor({ state: 'hidden' });
+    }
   }
   await dialog.locator('input[type="time"]').fill(clock);
   await uploadEvidenceFile(page, file);
@@ -376,25 +391,95 @@ async function submitEvidence(page, { date, clock, file }) {
   await dialog.waitFor({ state: 'hidden', timeout: 15_000 });
 }
 
+/** 同时推进浏览器时间与 Mock API 服务端时间，并触发前端立即对时与拉取最新账本。 */
+async function syncClocks(pages, setServerNow, browserDate, serverDate, apiPort, token) {
+  setServerNow(serverDate);
+  for (const page of pages) {
+    await page.clock.setSystemTime(browserDate);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('online'));
+    });
+  }
+  // 先主动打一次 /api/state，让服务端立刻完成跨周惰性结算（若到了新周），再让浏览器轮询收敛。
+  const state = await callMockApi(apiPort, token, 'GET', '/api/state');
+  assert.equal(state.status, 200, `推进时钟后 GET /api/state 应成功：${JSON.stringify(state.body)}`);
+  return state.body;
+}
+
+async function callMockApi(apiPort, token, method, apiPath, { jsonBody, query = {}, imageFile } = {}) {
+  const url = new URL(`http://127.0.0.1:${apiPort}/after-one-api${apiPath}`);
+  const mergedQuery = imageFile ? { width: '720', height: '1600', ...query } : query;
+  for (const [key, value] of Object.entries(mergedQuery)) url.searchParams.set(key, String(value));
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Origin: `http://127.0.0.1:${apiPort}`,
+  };
+  let body;
+  if (imageFile) {
+    body = fs.readFileSync(imageFile);
+    headers['Content-Type'] = 'image/png';
+  } else if (jsonBody !== undefined) {
+    body = JSON.stringify(jsonBody);
+    headers['Content-Type'] = 'application/json';
+  }
+  const response = await fetch(url, { method, headers, body });
+  const text = await response.text();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  return { status: response.status, body: parsed ?? text };
+}
+
+async function assertApiRejected(apiPort, token, method, apiPath, options, expectedCode, label) {
+  const beforeDoc = cloudDocSnapshot();
+  const result = await callMockApi(apiPort, token, method, apiPath, options);
+  assert.equal(result.status, 400, `${label}：预期 HTTP 400，实际 ${result.status}（${JSON.stringify(result.body)}）`);
+  assert.ok(result.body && result.body.ok === false, `${label}：响应应标记 ok:false`);
+  assert.equal(result.body.code, expectedCode, `${label}：预期错误码 ${expectedCode}，实际 ${JSON.stringify(result.body)}`);
+  const afterDoc = cloudDocSnapshot();
+  assert.equal(afterDoc.rev, beforeDoc.rev, `${label}：被拒绝的请求不应修改账本 rev`);
+  assert.deepEqual(afterDoc.data.records, beforeDoc.data.records, `${label}：被拒绝的请求不应增删改任何凭证记录`);
+  return result.body;
+}
+
+let activeCloud = null;
+function cloudDocSnapshot() {
+  return JSON.parse(JSON.stringify(activeCloud.db.docs.get('after_one_ledgers/main')));
+}
+
 async function main() {
   const cloud = new MockCloud();
+  activeCloud = cloud;
   const now = new Date(SERVER_NOW);
+  let serverNow = new Date(SERVER_NOW);
+  const getServerNow = () => serverNow;
+  const setServerNow = (nextDate) => {
+    serverNow = new Date(nextDate.getTime());
+  };
+  const initialData = createInitialData(now, INITIAL_ROUND_ID, WEEK1_START_NIGHT);
+  // 明确锁定第 1 周起始夜为周日 2026-12-20（兼容 createInitialData 第三参新旧签名）。
+  initialData.rounds[0].startNight = WEEK1_START_NIGHT;
   cloud.db.docs.set('after_one_ledgers/main', {
     _id: 'main',
     kind: 'after-one-ledger',
     rev: 1,
     tokenHash: sha256(TOKEN),
-    data: createInitialData(now, 'round_initial_e2e'),
+    data: initialData,
     evidenceFiles: {},
     pendingDeletes: [],
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   });
 
-  const api = await startMockApi(cloud);
+  const api = await startMockApi(cloud, getServerNow);
   const staticServer = await startStatic(fs.readFileSync(DIST, 'utf8'));
   const baseUrl = `http://127.0.0.1:${staticServer.port}/after-one/`;
   const inviteUrl = `${baseUrl}#k=${TOKEN}`;
+  let currentToken = TOKEN;
   console.log(`Mock API 127.0.0.1:${api.port} · 页面 ${baseUrl}`);
 
   const browser = await chromium.launch({
@@ -420,6 +505,7 @@ async function main() {
       deviceScaleFactor: 1,
       locale: 'zh-CN',
     });
+    await contextB.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseUrl });
     await attachApiMock(contextB, api.port);
     const pageB = await contextB.newPage();
     watchPage(pageB, 'Owen-桌面');
@@ -452,6 +538,11 @@ async function main() {
       await waitPayer(pageA, '还没开张');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '先交第一张凭证');
       await assertNoHorizontalOverflow(pageA, '手机首页');
+      // 周规则文案：本轮买单黄框标注「本周周日至周四比分」，夜账标签为「本周 5 夜」且横滑容器可滚。
+      await waitText(pageA.locator('[data-testid="hero-verdict"]'), '本周周日至周四比分');
+      const mobileRack = pageA.locator('ul[aria-label="近七夜小票"]');
+      assert.ok((await mobileRack.count()) === 1, '夜账小票横滑容器必须保留 aria-label="近七夜小票"');
+      await assertNoHorizontalOverflow(pageA, '空账首页');
       await pageA.evaluate(() => window.scrollTo(0, 0));
       await shot(pageA, '03-mobile-hero-empty.png');
       assert.equal(await pageA.evaluate(() => document.documentElement.lang), 'zh-CN');
@@ -461,6 +552,8 @@ async function main() {
       await openEvidence(pageA, '[data-testid="dock-evidence-cta"]');
       const dialog = pageA.locator('dialog[open]');
       assert.equal(await pageA.locator('#evidence-night').inputValue(), CURRENT_NIGHT, '默认应记当前这一夜');
+      assert.equal(await pageA.locator('#evidence-night').getAttribute('min'), WEEK1_START_NIGHT, '可选最早夜应为本周日 12-20');
+      assert.equal(await pageA.locator('#evidence-night').getAttribute('max'), CURRENT_NIGHT, '可选最晚夜应夹到当前夜 12-23');
       await shot(pageA, '04a-evidence-sheet-top-mobile.png');
       await pageA.locator('[data-testid="evidence-submit"]').click();
       await waitText(dialog, '先填一个入睡时间', '空时间错误提示');
@@ -641,42 +734,117 @@ async function main() {
       await shot(pageB, '14-desktop-rules.png');
     });
 
-    await step('撤回自己的一张凭证（从小票重交入口）：只移除本人当天，次数不变', async () => {
+    await step('周规则边界：周六 12-19 夜不属于比拼夜，服务端与前端抽屉双重拦截', async () => {
+      // 直接对服务端打接口：周六夜 2026-12-19 必须被 NON_COMPETING_NIGHT 拒绝且不写库。
+      const evidenceRes = await assertApiRejected(
+        api.port,
+        currentToken,
+        'POST',
+        '/api/evidence',
+        {
+          imageFile: images[1],
+          query: { playerId: 'owen', nightDate: '2026-12-19', clock: '00:30', roundId: INITIAL_ROUND_ID },
+        },
+        'NON_COMPETING_NIGHT',
+        '周六夜交凭证',
+      );
+      assert.ok(String(evidenceRes.error).includes('周日') || String(evidenceRes.error).includes('周五'), '拒绝文案应说明比拼夜范围');
+
+      const timeRes = await assertApiRejected(
+        api.port,
+        currentToken,
+        'POST',
+        '/api/update-time',
+        {
+          jsonBody: { playerId: 'moyu', nightDate: '2026-12-19', clock: '01:40', baseRev: cloudDocSnapshot().rev },
+        },
+        'NON_COMPETING_NIGHT',
+        '周六夜改时间',
+      );
+      assert.ok(timeRes.error.length > 0);
+
+      // UI 层：日期框填 2026-12-19 不会切到非比拼夜，显示范围提示且提交按钮不可用。
       await openEvidence(pageB, '[data-testid="ledger-evidence-cta"]');
-      await submitEvidence(pageB, { date: '2026-12-19', clock: '00:30', file: images[1] });
-      await waitToast(pageB, '已入账');
+      const dialog = pageB.locator('dialog[open]').filter({ has: pageB.locator('#evidence-file') });
+      assert.equal(await pageB.locator('#evidence-night').getAttribute('min'), '2026-12-20');
+      assert.equal(await pageB.locator('#evidence-night').getAttribute('max'), '2026-12-23');
+      await pageB.locator('#evidence-night').fill('2026-12-19');
+      await waitText(dialog, '不在本周可记的范围内');
+      assert.notEqual(await pageB.locator('#evidence-night').inputValue(), '2026-12-19', '抽屉不接受周六夜切换');
+      assert.equal(await dialog.locator('[data-testid="evidence-submit"]').isEnabled(), true, '仍停在原合法夜 12-23，可正常编辑');
+      // 关闭抽屉（尚未填时间/选图，不算草稿）。
+      await dialog.getByRole('button', { name: '关闭交凭证弹层' }).click();
+      await dialog.waitFor({ state: 'hidden' });
       await waitScore(pageB, 'moyu', '2');
       await waitScore(pageB, 'owen', '2');
-      await settleUi(pageB);
+    });
 
-      const extraTicket = pageB.locator('[data-testid="night-ticket-2026-12-19"]');
-      await scrollSection(pageB, '#ledger');
-      await extraTicket.click();
-      const detail = pageB.locator('dialog[open]').filter({ hasText: '12月19日 · 周六这一夜' });
+    await step('撤回自己的一张凭证（小票重交入口）：只移除 Owen 12-21 本人记录，比分重算为 2:1 摸鱼请', async () => {
+      // 当前比分 2:2（平局摸鱼请）：摸鱼 12-20 01:01、12-23 01:26 两次过点；Owen 12-22 01:10、12-21 02:05 两次过点；Owen 12-23 00:48 准点。
+      await pageB.locator('[data-testid="night-ticket-2026-12-21"]').click();
+      const detail = pageB.locator('dialog[open]').filter({ hasText: '12月21日 · 周一这一夜' });
       await detail.waitFor({ state: 'visible' });
+      assert.equal(await detail.getByRole('button', { name: '重交 / 改时间' }).count(), 1, '开放期本人已交凭证显示重交入口');
       await detail.getByRole('button', { name: '重交 / 改时间' }).click();
       const editDialog = pageB.locator('dialog[open]').filter({ has: pageB.locator('#evidence-file') });
       await editDialog.locator('[data-testid="evidence-submit"]').waitFor({ state: 'visible' });
+      assert.equal(await pageB.locator('#evidence-night').inputValue(), '2026-12-21', '从 12-21 小票进入时锁定这一夜');
+      assert.equal(await pageB.locator('#evidence-night').isDisabled(), true);
+      assert.equal(await editDialog.locator('input[type="time"]').inputValue(), '02:05');
       await editDialog.getByRole('button', { name: /撤回这张凭证/ }).click();
       const confirmBox = pageB.getByRole('alertdialog').filter({ hasText: '撤回这张凭证？' });
       await confirmBox.waitFor({ state: 'visible' });
       assert.equal(await pageB.locator('dialog[open]').count(), 1, '抽屉内确认使用内联确认层，不叠第二个 dialog');
       await confirmBox.getByRole('button', { name: '确认撤回', exact: true }).click();
       await editDialog.waitFor({ state: 'hidden', timeout: 10_000 });
-      await waitToast(pageB, '已撤回 Owen 在 12.19 这一夜的凭证');
-      await waitText(extraTicket, '空着，点此补交');
+      await waitToast(pageB, '已撤回 Owen 在 12.21 这一夜的凭证');
+
+      // 比分重算：Owen 过点从 2 掉到 1，摸鱼保持 2；12-21 Owen 待交、摸鱼仍未交（此前 12-21 只有 Owen 交了）。
       await waitScore(pageB, 'moyu', '2');
-      await waitScore(pageB, 'owen', '2');
+      await waitScore(pageB, 'owen', '1');
       await waitPayer(pageB, '摸鱼');
+      await waitText(pageB.locator('[data-testid="bill-slip"]'), '摸鱼比 Owen 多熬了 1 晚');
+      const revokedTicket = pageB.locator('[data-testid="night-ticket-2026-12-21"]');
+      await waitText(revokedTicket, '空着，点此补交');
+      // 对方（摸鱼）的凭证一张没少：云端摸鱼仍是 3 张（12-20、12-23 两张？实际 12-23、12-20 共 2 张），Owen 剩 2 张（12-22、12-23）。
+      const afterDoc = cloudDocSnapshot();
+      const activeRecords = afterDoc.data.records.filter((r) => r.roundId === INITIAL_ROUND_ID);
+      assert.equal(activeRecords.filter((r) => r.playerId === 'moyu').length, 2, '摸鱼的 2 张凭证（12-23、12-20）不受撤回影响');
+      assert.equal(activeRecords.filter((r) => r.playerId === 'owen').length, 2, 'Owen 撤回 12-21 后剩 12-22、12-23 两张');
+      assert.ok(!activeRecords.some((r) => r.playerId === 'owen' && r.nightDate === '2026-12-21'));
+
+      // 同步到摸鱼手机。
+      await waitScore(pageA, 'owen', '1');
+      await waitScore(pageA, 'moyu', '2');
+      await waitPayer(pageA, '摸鱼');
       await settleUi(pageB);
     });
 
-    await step('桌面账本管理：可换座、复制邀请函；开新一局封账留档，0:0 回到未开张', async () => {
+    await step('桌面账本管理：周规则说明取代手动开新局、换座、复制邀请函；规则页周规则三则与手机折叠', async () => {
       await pageB.evaluate(() => window.scrollTo(0, 0));
       await pageB.locator('[data-testid="open-settings"]').click();
       const settings = pageB.locator('dialog[open]').filter({ hasText: '2 号桌的抽屉' });
       await settings.waitFor({ state: 'visible' });
-      await waitText(settings, '第 01 局');
+      await waitText(settings, '第 01 周');
+      const rhythm = settings.locator('section[aria-label="本周节奏说明"]');
+      await rhythm.waitFor({ state: 'visible' });
+      await waitText(rhythm, '本周比拼：周日 ~ 周四');
+      await waitText(rhythm, '周五 18:00 封账');
+      await waitText(rhythm, '每周日 18:00 自动开启新一周');
+      assert.equal(await settings.getByRole('button', { name: '开新一局', exact: true }).count(), 0, '不再提供手动开新一局按钮');
+      assert.equal(await settings.getByText('开新一局', { exact: true }).count(), 0, '设置抽屉内不出现「开新一局」字样');
+
+      // 手动开新局接口本身固定返回 400 AUTO_WEEKLY，绝不改库。
+      await assertApiRejected(
+        api.port,
+        currentToken,
+        'POST',
+        '/api/round/new',
+        { jsonBody: { baseRev: cloudDocSnapshot().rev } },
+        'AUTO_WEEKLY',
+        '手动开新局接口',
+      );
+
       await pageB.waitForTimeout(200);
       await shot(pageB, '15-desktop-settings.png');
 
@@ -690,42 +858,238 @@ async function main() {
       await waitText(settings.locator('[role="status"]'), '已换到Owen的座位');
       await waitText(settings, '当前是 Owen 的座位');
 
-      await settings.getByRole('button', { name: '开新一局', exact: true }).click();
-      const confirm = pageB.getByRole('alertdialog').filter({ hasText: '开启第 02 局？' });
-      await confirm.waitFor({ state: 'visible' });
-      await confirm.getByRole('button', { name: '封账，开新局', exact: true }).click();
-      await settings.waitFor({ state: 'hidden', timeout: 10_000 });
-      await waitToast(pageB, '第 02 局开张');
-      await waitScore(pageB, 'moyu', '0');
-      await waitScore(pageB, 'owen', '0');
-      await waitPayer(pageB, '还没开张');
-      await waitText(pageB.locator('#bill'), '第 02 局 · 已交 0 夜');
-      await waitScore(pageA, 'moyu', '0');
-      await waitPayer(pageA, '还没开张');
+      // 复制当前邀请函：Clipboard 权限已授予，状态提示应变为已复制。
+      await settings.getByRole('button', { name: /复制当前邀请函|已复制/ }).click();
+      await waitUntil(
+        async () => {
+          const text = await settings.innerText();
+          return text.includes('当前邀请函已复制') || text.includes('已复制');
+        },
+        '复制邀请函反馈',
+      );
 
+      await settings.getByRole('button', { name: '关闭账本管理' }).click();
+      await settings.waitFor({ state: 'hidden' });
+
+      // 桌面规则区检查三条新周规则文案；再用窄视口验证手机折叠按钮的展开/收起与 aria 属性。
+      await scrollSection(pageB, '#rules');
+      const rulesBody = pageB.locator('#rules-grid-body');
+      await rulesBody.waitFor({ state: 'visible' });
+      const rulesText = await rulesBody.innerText();
+      assert.ok(rulesText.includes('周日至周四') && rulesText.includes('5 个夜比拼'), '规则 01 写明周日至周四 5 夜比拼');
+      assert.ok(rulesText.includes('01:00') && rulesText.includes('01:01') && rulesText.includes('过点 +1'), '规则 02 保留 01:00/01:01 对照');
+      assert.ok(rulesText.includes('周五') && rulesText.includes('周六') && rulesText.includes('周日'), '规则 03 写明周五六不比拼与周日开新周');
+      await waitText(pageB.locator('#rules'), '周末只展示本周结果');
+      await assertNoHorizontalOverflow(pageB, '桌面规则区');
+
+      await pageB.setViewportSize({ width: 390, height: 844 });
+      await pageB.waitForTimeout(150);
+      const toggle = pageB.locator('#rules button[aria-controls="rules-grid-body"]');
+      await toggle.waitFor({ state: 'visible' });
+      await waitUntil(async () => (await toggle.getAttribute('aria-expanded')) === 'false', '手机规则默认收起');
+      assert.ok((await toggle.innerText()).includes('展开桌规三则'));
+      assert.equal(await pageB.locator('#rules-grid-body').count(), 0);
+      await toggle.click();
+      await waitUntil(async () => (await toggle.getAttribute('aria-expanded')) === 'true', '点击后展开规则');
+      assert.ok((await toggle.innerText()).includes('收起桌规全文'));
+      await pageB.locator('#rules-grid-body').waitFor({ state: 'visible' });
+      await toggle.click();
+      await waitUntil(async () => (await toggle.getAttribute('aria-expanded')) === 'false', '再次点击收起规则');
+      await pageB.setViewportSize({ width: 1440, height: 1000 });
+      await pageB.waitForTimeout(150);
+    });
+
+    await step('周五 18:00 后自动封账（18:00 整算按时）：UI 按钮禁用/只读，服务端 WEEKEND_CLOSED 拒交与拒改，本周比分定格', async () => {
+      // 当前第 1 周状态：moyu 2 次（12-23、12-20），owen 1 次（12-22）→ 2:1 摸鱼请，3 夜有凭证（12-20 仅摸鱼，12-23 双人齐）。
+      // 先验证周五 18:00:00 整仍算按时（服务端 getWeekInfo 判定 open，未封账），再把时钟拨到周五 18:01 触发封账（WEEKEND_CLOSED）。
+      setServerNow(new Date(FRIDAY_CLOSE_ISO)); // 服务端北京 12-25 18:00:00 整
+      const probeAtClose = await callMockApi(api.port, currentToken, 'GET', '/api/state');
+      assert.equal(probeAtClose.status, 200, '18:00 整读取账本正常');
+      // 18:00:01 起封账（用 18:01 浏览器与服务端时间同步）
+      await syncClocks(
+        [pageA, pageB],
+        setServerNow,
+        new Date('2026-12-25T10:01:00.000Z'),
+        new Date('2026-12-25T10:01:00.000Z'),
+        api.port,
+        currentToken,
+      );
+
+      // 服务端边界：18:00 之后交任何夜（含本周已过去的周一夜）或改时间，都返回 WEEKEND_CLOSED。
+      await assertApiRejected(
+        api.port,
+        currentToken,
+        'POST',
+        '/api/evidence',
+        {
+          imageFile: images[0],
+          query: { playerId: 'moyu', nightDate: '2026-12-21', clock: '23:30', roundId: INITIAL_ROUND_ID },
+        },
+        'WEEKEND_CLOSED',
+        '封账后补周一夜',
+      );
+      await assertApiRejected(
+        api.port,
+        currentToken,
+        'POST',
+        '/api/update-time',
+        {
+          jsonBody: { playerId: 'owen', nightDate: '2026-12-22', clock: '03:00', baseRev: cloudDocSnapshot().rev },
+        },
+        'WEEKEND_CLOSED',
+        '封账后改周二夜时间',
+      );
+
+      // 桌面首屏：主 CTA 禁用并显示周末封账标签，比分仍是定格的 2:1 摸鱼请。
+      await pageB.evaluate(() => window.scrollTo(0, 0));
+      const heroCtaB = pageB.locator('[data-testid="hero-evidence-cta"]');
+      await waitUntil(async () => await heroCtaB.isDisabled(), '封账后桌面 hero-evidence-cta 禁用');
+      await waitText(heroCtaB, '周末封账');
+      assert.equal(await pageB.locator('[data-testid="ledger-evidence-cta"]').isDisabled(), true, '封账后夜账区交凭证按钮禁用');
+      await waitScore(pageB, 'moyu', '2');
+      await waitScore(pageB, 'owen', '1');
+      await waitPayer(pageB, '摸鱼');
+
+      // 手机首屏：主按钮显示「查看本周结果 ▶」可点，点开只读抽屉（提交按钮与日期框均禁用、显示周末封账说明）。
+      const mobileHeroBtn = pageA.locator('[data-testid="hero-evidence-mobile"]');
+      await waitUntil(
+        async () => (await mobileHeroBtn.innerText()).includes('查看本周结果'),
+        '封账后手机首屏主按钮变为查看本周结果',
+      );
+      await pageB.setViewportSize({ width: 390, height: 844 });
+      await pageB.evaluate(() => window.scrollTo(0, 0));
+      const mobileHeroBtnB = pageB.locator('[data-testid="hero-evidence-mobile"]');
+      await mobileHeroBtnB.waitFor({ state: 'visible' });
+      await mobileHeroBtnB.click();
+      const closedDialog = pageB.locator('dialog[open]').filter({ has: pageB.locator('#evidence-form') });
+      await closedDialog.waitFor({ state: 'visible' });
+      const notice = closedDialog.locator('[data-testid="evidence-week-notice"]');
+      await notice.waitFor({ state: 'visible' });
+      await waitText(notice, '周末封账');
+      await waitText(notice, '下周日 18:00');
+      assert.equal(await closedDialog.locator('[data-testid="evidence-submit"]').isDisabled(), true, '周末抽屉提交按钮禁用');
+      assert.equal(await closedDialog.locator('#evidence-night').isDisabled(), true, '周末抽屉日期框禁用');
+      await closedDialog.getByRole('button', { name: '关闭交凭证弹层' }).click();
+      await closedDialog.waitFor({ state: 'hidden' });
+
+      // 手机夜卡点开的详情在封账期也不提供改时间按钮，且标注本周已封账只读。
+      await pageB.locator('[data-testid="night-ticket-2026-12-23"]').click();
+      const closedDetail = pageB.locator('dialog[open]').filter({ has: pageB.locator('[data-testid="detail-card-moyu"]') });
+      await closedDetail.waitFor({ state: 'visible' });
+      await waitText(closedDetail, '本周已封账');
+      assert.equal(await closedDetail.getByRole('button', { name: '重交 / 改时间' }).count(), 0, '封账期夜详情不能重交');
+      await closedDetail.getByRole('button', { name: '关闭这一夜详情' }).click();
+      await closedDetail.waitFor({ state: 'hidden' });
+
+      await scrollSection(pageB, '#bill');
+      await shot(pageB, '16-mobile-weekend-closed-bill.png');
+      await pageB.setViewportSize({ width: 1440, height: 1000 });
+      await scrollSection(pageB, '#top');
+      await shot(pageB, '17-desktop-weekend-closed.png');
+      await assertNoHorizontalOverflow(pageB, '周末封账桌面');
+      await assertNoHorizontalOverflow(pageA, '周末封账手机');
+    });
+
+    await step('下周日 18:00 自动开启第 02 周：双端比分归零「还没开张」，第 01 周自动封账留档只读', async () => {
+      // 周五晚、周六晚以及周日凌晨/白天（18:00 前）都不得提前开新周：先拨到周日 17:59 验证仍是第 01 周封账状态。
+      await syncClocks(
+        [pageA, pageB],
+        setServerNow,
+        new Date('2026-12-27T09:59:00.000Z'),
+        new Date('2026-12-27T09:59:00.000Z'), // 周日 17:59
+        api.port,
+        currentToken,
+      );
+      await waitPayer(pageB, '摸鱼');
+      assert.equal(await pageB.locator('[data-testid="hero-evidence-cta"]').isDisabled(), true, '周日 18:00 前仍处封账期');
+
+      // 拨到下周日 2026-12-27 18:00 整（浏览器 18:05，避免边界秒差），服务端 GET /api/state 惰性封账旧周并创建第 02 周。
+      const afterRollover = await syncClocks(
+        [pageA, pageB],
+        setServerNow,
+        WEEK2_BROWSER_NOW,
+        new Date(NEXT_WEEK_OPEN_ISO),
+        api.port,
+        currentToken,
+      );
+      assert.equal(afterRollover.data.activeRoundId !== INITIAL_ROUND_ID, true, '服务端已切换到新周 activeRoundId');
+      const newRound = afterRollover.data.rounds.find((r) => r.id === afterRollover.data.activeRoundId);
+      assert.equal(newRound.number, 2, '新一周 number 为 2（第 02 局 / 第 02 周）');
+      assert.equal(newRound.startNight, '2026-12-27', '新周起始夜为 2026-12-27 周日');
+      assert.equal(newRound.closedAt, null);
+      const closedRound = afterRollover.data.rounds.find((r) => r.id === INITIAL_ROUND_ID);
+      assert.ok(closedRound && closedRound.closedAt !== null, '第 01 周已自动写入 closedAt 封账时间');
+
+      // 两台浏览器通过轮询（≤4.5s）+ 立即 focus/online 拉取收敛到第 02 周 0:0 未开张。
+      for (const page of [pageA, pageB]) {
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event('focus'));
+          window.dispatchEvent(new Event('online'));
+        });
+        await waitScore(page, 'moyu', '0');
+        await waitScore(page, 'owen', '0');
+        await waitPayer(page, '还没开张');
+        await waitText(page.locator('#bill'), '第 02 局 · 已交 0 夜');
+        await waitText(page.locator('[data-testid="bill-slip"]'), '先交第一张凭证');
+      }
+      await pageB.evaluate(() => window.scrollTo(0, 0));
+      const heroCtaB = pageB.locator('[data-testid="hero-evidence-cta"]');
+      await waitUntil(async () => await heroCtaB.isEnabled(), '新周开启后桌面主按钮恢复可点');
+      await waitText(heroCtaB, '交这一夜的凭证');
+
+      // 新周（第 02 周）可以正常交本周比拼夜的第一张凭证，验证新周账本不是只能看的空壳：
+      // 周日晚 18:03 入睡属于当晚（>=18:00），不是过点（准点），但代表第 02 周正式开账（0:0 已开账平局归摸鱼请）。
+      // 把服务端拨到 18:06、浏览器拨到 18:05，确保 18:03 对两端都不是未来时间。
+      setServerNow(new Date('2026-12-27T10:06:00.000Z')); // 服务端北京 18:06
+      await pageB.clock.setSystemTime(WEEK2_BROWSER_NOW); // 浏览器北京 18:05
+      await pageB.evaluate(() => window.dispatchEvent(new Event('online')));
+      await pageB.waitForTimeout(400);
+      await openEvidence(pageB, '[data-testid="hero-evidence-cta"]');
+      await submitEvidence(pageB, { date: '2026-12-27', clock: '18:03', file: images[0] });
+      await waitToast(pageB, '已入账');
+      await waitScore(pageB, 'moyu', '0'); // 18:03 是当晚准点，不过点，但账本已开张（0:0 平局归摸鱼请）
+      await waitScore(pageB, 'owen', '0');
+      await waitPayer(pageB, '摸鱼');
+      await waitText(pageB.locator('#bill'), '第 02 局 · 已交 1 夜');
+      await waitText(pageB.locator('#bill'), '过点共 0 次');
       await settleUi(pageB);
+      await scrollSection(pageB, '#top');
+      await shot(pageB, '18-desktop-week-02-opened.png');
+
+      // 「全部记录」中查看已封账的第 01 周：选项含「已封账」，比分仍 2:1，含只读提示与 12.23 记录，详情不可重交。
       await scrollSection(pageB, '#ledger');
       await pageB.getByRole('button', { name: '全部记录', exact: true }).click();
       const roundSelect = pageB.locator('select[aria-label="选择对局"]');
+      await waitUntil(async () => {
+        const labels = await roundSelect.locator('option').allInnerTexts();
+        return labels.some((text) => text.includes('第 01 局') && text.includes('已封账'));
+      }, '下拉框出现第 01 局（已封账）选项');
       const archivedValue = await roundSelect.evaluate((select) => {
-        const option = Array.from(select.options).find((item) => item.textContent.includes('已封账'));
+        const option = Array.from(select.options).find(
+          (item) => item.textContent.includes('第 01 局') && item.textContent.includes('已封账'),
+        );
         return option ? option.value : '';
       });
-      assert.ok(archivedValue, '应能选到已封账的第 01 局');
+      assert.equal(archivedValue, INITIAL_ROUND_ID, '已封账选项指向第 01 周 roundId');
       await roundSelect.selectOption(archivedValue);
       await waitText(pageB.locator('#ledger'), '这一局已经封账');
+      await waitText(pageB.locator('#ledger'), '过点 2 : 1');
       await waitText(pageB.locator('#ledger'), '12.23');
+      await waitText(pageB.locator('#ledger'), '12.20');
+      const archivedListText = await pageB.locator('#ledger ul[aria-label="全部夜账记录"]').innerText();
+      assert.ok(!archivedListText.includes('12.21'), '已撤回的 12-21 不在封账记录列表里');
       await scrollSection(pageB, '#ledger');
-      await shot(pageB, '16-desktop-archive-ledger.png');
+      await shot(pageB, '19-desktop-archive-ledger.png');
       await pageB.locator('#ledger').getByRole('button', { name: '看凭证', exact: true }).first().click();
       const archiveDetail = pageB.locator('dialog[open]').filter({ hasText: '这一局已经封账' });
       await archiveDetail.waitFor({ state: 'visible' });
-      assert.equal(await archiveDetail.getByRole('button', { name: '重交 / 改时间' }).count(), 0, '封账局不能重交');
+      assert.equal(await archiveDetail.getByRole('button', { name: '重交 / 改时间' }).count(), 0, '封账周不能重交');
+      assert.equal(await archiveDetail.getByRole('button', { name: '撤回这张' }).count(), 0, '封账周不能撤回');
       await archiveDetail.getByRole('button', { name: '关闭这一夜详情' }).click();
       await archiveDetail.waitFor({ state: 'hidden' });
     });
 
-    await step('换新邀请函：旧设备的轮询自动退席，用新链接重新入座后状态保留', async () => {
+    await step('换新邀请函：旧设备的轮询自动退席，用新链接重新入座后第 02 周状态保留', async () => {
       await pageB.evaluate(() => window.scrollTo(0, 0));
       await pageB.locator('[data-testid="open-settings"]').click();
       const settings = pageB.locator('dialog[open]').filter({ hasText: '2 号桌的抽屉' });
@@ -739,9 +1103,10 @@ async function main() {
       newInviteUrl = await linkInput.inputValue();
       assert.ok(newInviteUrl.includes(`${baseUrl}#k=`), '新邀请链接应指向当前页面并带新的 #k');
       assert.notEqual(newInviteUrl, inviteUrl, '新邀请链接不应与旧链接相同');
+      currentToken = newInviteUrl.split('#k=')[1].split('&')[0];
       await waitText(settings.locator('[role="status"]'), '旧链接立刻失效');
       await pageB.waitForTimeout(200);
-      await shot(pageB, '17-desktop-new-invite.png');
+      await shot(pageB, '20-desktop-new-invite.png');
 
       // 摸鱼手机上的旧 token 在下一次 4.5 秒轮询收到 401，自动回到邀请页并说明原因。
       await pageA.getByRole('heading', { name: /两位常客/ }).waitFor({ state: 'visible', timeout: 10_000 });
@@ -749,17 +1114,18 @@ async function main() {
       await pageA.locator('#invite-input').fill(newInviteUrl);
       await pageA.getByRole('button', { name: /凭邀请函入座/ }).click();
       await pageA.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 10_000 });
-      // 身份是这台设备自己的座位，换邀请函不会丢；再确认页面上仍是摸鱼。
+      // 身份是这台设备自己的座位，换邀请函不会丢；上一步 Owen 在新周交了 12-27 18:03 准点记录 → 已开账 0:0 平局归摸鱼请。
       await waitScore(pageA, 'moyu', '0');
-      await waitPayer(pageA, '还没开张');
+      await waitPayer(pageA, '摸鱼');
+      await waitText(pageA.locator('#bill'), '第 02 局');
       await settleUi(pageA);
       await scrollSection(pageA, '#top');
-      await shot(pageA, '18-mobile-round-2.png');
+      await shot(pageA, '21-mobile-week-02-after-invite-rotate.png');
 
       await settings.getByRole('button', { name: '关闭账本管理' }).click();
       await settings.waitFor({ state: 'hidden' });
       await waitScore(pageB, 'moyu', '0');
-      await waitPayer(pageB, '还没开张');
+      await waitPayer(pageB, '摸鱼');
     });
 
     await step('真实浏览器离线兜底：断网只显示缓存，恢复后重试清除离线提示', async () => {
@@ -773,7 +1139,7 @@ async function main() {
       assert.equal(await pageA.locator('button', { hasText: '离线中 · 先看账本' }).count(), 1, '离线时首页凭证按钮标记为离线');
       assert.equal(await pageA.locator('[data-testid="dock-evidence-cta"]').isDisabled(), true, '离线时手机底栏交凭证按钮应禁用');
       await pageA.waitForTimeout(200);
-      await shot(pageA, '19-mobile-offline-cache.png');
+      await shot(pageA, '22-mobile-offline-cache.png');
       controlA.offline = false;
       await offlineBar.getByRole('button', { name: '重试' }).click();
       await offlineBar.waitFor({ state: 'hidden', timeout: 10_000 });
@@ -791,12 +1157,13 @@ async function main() {
       await attachApiMock(contextC, api.port);
       const pageC = await contextC.newPage();
       watchPage(pageC, '窄屏-320');
-      await pageC.clock.install({ time: BROWSER_NOW });
+      // 服务端时钟此时在第 02 周（12-27 周日 18:06），浏览器时钟同步到同一时刻。
+      await pageC.clock.install({ time: WEEK2_BROWSER_NOW });
       await pageC.goto(baseUrl, { waitUntil: 'domcontentloaded' });
       await pageC.getByRole('heading', { name: /两位常客/ }).waitFor();
       await assertNoHorizontalOverflow(pageC, '320 入席页');
       await scrollSection(pageC, '#top');
-      await shot(pageC, '20-narrow-320-invite.png');
+      await shot(pageC, '23-narrow-320-invite.png');
 
       await pageC.goto('about:blank');
       await pageC.goto(newInviteUrl, { waitUntil: 'domcontentloaded' });
@@ -804,16 +1171,29 @@ async function main() {
       await pageC.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
       await assertNoHorizontalOverflow(pageC, '320 首页');
       await scrollSection(pageC, '#top');
-      await shot(pageC, '21-narrow-320-hero.png');
+      await shot(pageC, '24-narrow-320-hero.png');
+      // 验证 320px 下夜账列表是横向排列的滑动容器（刚开新周卡少时不溢出，卡多时横向滑），并保证页面自身无横向溢出。
+      const narrowRack = pageC.locator('ul[aria-label="近七夜小票"]');
+      await narrowRack.scrollIntoViewIfNeeded();
+      const rackMetrics = await narrowRack.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { display: cs.display, overflowX: cs.overflowX, count: el.children.length, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+      });
+      assert.equal(rackMetrics.display, 'flex', '夜账列表应为横向 flex 排列');
+      assert.ok(['auto', 'scroll'].includes(rackMetrics.overflowX), '夜账列表应允许横向滚动');
+      if (rackMetrics.count >= 3) {
+        assert.ok(rackMetrics.scrollWidth > rackMetrics.clientWidth, `320px 卡数>=3 时小票夹应可横向滚动：${JSON.stringify(rackMetrics)}`);
+      }
 
       await pageC.locator('[data-testid="dock-evidence-cta"]').click();
       const sheetPanel = pageC.locator('dialog[open] > div').first();
       await sheetPanel.waitFor({ state: 'visible' });
       const sheetOverflow = await sheetPanel.evaluate((el) => el.scrollWidth - el.clientWidth);
       assert.ok(sheetOverflow <= 1, `320 交凭证抽屉出现横向溢出：${sheetOverflow}px`);
-      await shot(pageC, '22-narrow-320-evidence.png');
+      await shot(pageC, '25-narrow-320-evidence.png');
       // 底部吸底提交按钮在 320×720 抽屉未滚动时就在视口内
       const submit320 = pageC.locator('[data-testid="evidence-submit"]');
+      await submit320.waitFor({ state: 'visible' });
       const submitBox = await submit320.boundingBox();
       assert.ok(submitBox && submitBox.y + submitBox.height <= 720, '320×720 抽屉主按钮未滚动即在视口内');
       await pageC.locator('dialog[open]').getByRole('button', { name: '关闭交凭证弹层' }).click();
@@ -825,7 +1205,7 @@ async function main() {
       await waitText(settingsPanel, '2 号桌的抽屉');
       const settingsOverflow = await settingsPanel.evaluate((el) => el.scrollWidth - el.clientWidth);
       assert.ok(settingsOverflow <= 1, `320 账本管理抽屉出现横向溢出：${settingsOverflow}px`);
-      await shot(pageC, '23-narrow-320-settings.png');
+      await shot(pageC, '26-narrow-320-settings.png');
       await contextC.close();
     });
 

@@ -977,3 +977,24 @@
     animation: none !important;
   }
 }
+
+.weekClosedBanner {
+  border-bottom: 2px solid var(--ink);
+  background: #ffd964;
+  color: #261c18;
+}
+
+.weekClosedInner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.weekClosedInner span {
+  color: #b32b1a;
+}

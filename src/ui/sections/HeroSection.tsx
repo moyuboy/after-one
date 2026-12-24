@@ -9,11 +9,12 @@ import {
 } from '../../domain/model';
 import {
   formatDateWithWeekday,
-  formatNumericDate,
   isSubmissionTimely,
   sleepClockParts,
+  weekdayLabel,
 } from '../../domain/night';
 import { isLateNight } from '../../domain/rules';
+import { isCompetingWeekday, weekdayOfDate } from '../../domain/week';
 import { getBillCopy } from '../../application/billPresentation';
 import { selectNightRecords, type ViewModel } from '../../application/selectors';
 import { IconArrowDown, IconCamera, IconHeart, IconImage } from '../components/Icons';
@@ -96,6 +97,24 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
   const bill = getBillCopy(vm.settlement);
   const { moyu, owen } = vm.tally.late;
   const payerPayerText = vm.settlement.hasRecords ? `${bill.payerName}请` : '还没开张';
+  const currentWeekday = weekdayLabel(vm.currentNight);
+  const currentNightCompetes = isCompetingWeekday(vm.currentNight);
+  const weekDayIndex = weekdayOfDate(vm.currentNight) + 1;
+
+  let currentNightNote: string;
+  if (vm.week.status === 'weekend_closed') {
+    currentNightNote = '本周已封账：周五晚、周六晚不纳入比拼，周日 18:00 自动开启下一周。';
+  } else if (vm.week.status === 'not_started') {
+    currentNightNote = `第 ${vm.activeRound.number} 周将于 ${vm.week.startNight} 周日 18:00 开账，本周比拼周日~周四共 5 个夜。`;
+  } else {
+    const ownNote = ownRecord
+      ? `你已交：${sleepClockParts(ownRecord.sleptAt).clock}，${isLateNight(ownRecord.sleptAt) ? '过点 +1' : '准点'}。`
+      : '你还没交凭证，白天补昨夜可从下方夜账进入。';
+    const nightNote = currentNightCompetes
+      ? `本周比拼第 ${weekDayIndex} 天 / 本周只算周日~周四 5 个夜，今晚${currentWeekday}夜算比拼夜（01:00 整不算，01:01 起算过点）。`
+      : `本周只算周日~周四 5 个夜，今晚${currentWeekday}夜是早睡夜，不计入过点。`;
+    currentNightNote = `${nightNote}${ownNote}`;
+  }
 
   return (
     <section className={styles.hero} id="top" aria-labelledby="hero-title">
@@ -122,12 +141,12 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
           <div className={styles.desktopHeroDetails}>
             <p className={styles.heroLead}>
-              摸鱼和 Owen 的入睡时间，都存进这张卡带。第二天白天，各自交一张<span className={styles.nowrap}>「屏幕使用时间」</span>截图，再确认前一晚几点睡。过了 01:00 的夜，过点次数加 1。
+              摸鱼和 Owen 的入睡时间，都存进这张卡带。周日至周四共 5 个夜比拼早睡，周五晚、周六晚熬夜不算；第二天白天各交一张<span className={styles.nowrap}>「屏幕使用时间」</span>截图再确认时间，周日 18:00 自动开新一周。
             </p>
 
             <div className={styles.heroSteps} aria-label="玩法分三步">
-              <span><b>01</b> 白天截屏</span>
-              <span><b>02</b> 交凭证、签时间</span>
+              <span><b>01</b> 周日~周四比拼</span>
+              <span><b>02</b> 白天交图、签时间</span>
               <span><b>03</b> 多熬的人请客</span>
             </div>
 
@@ -177,6 +196,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       <i className={styles.verdictMark} aria-hidden="true" />
                       本轮买单
                     </span>
+                    <span className={styles.verdictScopeTag}>本周周日至周四比分</span>
                     {vm.settlement.tie && <span className={styles.verdictTieTag}>平局 · 老规矩</span>}
                     <span className={styles.verdictIcon} aria-hidden="true">
                       <IconHeart size={16} />
@@ -205,11 +225,17 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                     type="button"
                     className={`btn btn--primary btn--block ${styles.evidenceCta}`}
                     onClick={onRecord}
-                    disabled={offline}
+                    disabled={offline || !vm.canSubmit}
                     data-testid="hero-evidence-cta"
                   >
-                    {ownRecord ? <IconImage size={18} /> : <IconCamera size={18} />}
-                    {offline ? '离线中 · 先看账本' : ownRecord ? '改我的凭证' : '交这一夜的凭证'}
+                    {!vm.canSubmit ? <IconImage size={18} /> : ownRecord ? <IconImage size={18} /> : <IconCamera size={18} />}
+                    {!vm.canSubmit
+                      ? vm.weekStatusLabel
+                      : offline
+                        ? '离线中 · 先看账本'
+                        : ownRecord
+                          ? '改我的凭证'
+                          : '交这一夜的凭证'}
                   </button>
                   {anyRecord && (
                     <button type="button" className={styles.peekBtn} onClick={() => onOpenNight(vm.currentNight)}>
@@ -229,7 +255,13 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       data-testid="hero-evidence-mobile"
                     >
                       <IconCamera size={16} aria-hidden="true" />
-                      <span>{ownRecord ? '改我的时间' : '交凭证'} ▶</span>
+                      <span>
+                        {!vm.canSubmit
+                          ? vm.week.status === 'weekend_closed'
+                            ? '查看本周结果 ▶'
+                            : '周日 18:00 开账 · 查看本周'
+                          : `${ownRecord ? '改我的时间' : '交凭证'} ▶`}
+                      </span>
                     </button>
                   )}
                   {anyRecord && (
@@ -270,10 +302,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
           <p className={styles.currentNightNote}>
             <span aria-hidden="true">▶</span>
-            当前夜是 {formatNumericDate(vm.currentNight)}（今晚 18:00 到明晚 17:59 记这一夜）
-            {ownRecord
-              ? `。你已交：${sleepClockParts(ownRecord.sleptAt).clock}，${isLateNight(ownRecord.sleptAt) ? '过点 +1' : '准点'}。`
-              : '；白天补昨夜可从下方夜账进入。'}
+            {currentNightNote}
           </p>
 
           <details className={styles.mobileAbout}>
@@ -282,7 +311,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
             </summary>
             <div className={styles.mobileAboutBody}>
               <p>
-                第二天白天，各自交一张「屏幕使用时间」截图，再确认这一夜几点睡。凌晨 01:00 整不算，01:01 起算过点。
+                周日~周四 5 夜比拼，周五晚、周六晚不计入过点；周五 18:00 封账，周日 18:00 自动开新周。第二天白天交一张「屏幕使用时间」截图，再确认这一夜几点睡，01:00 整不算，01:01 起算过点。
               </p>
               <p>
                 过点次数更多的一方请吃饭；平局（含开账后的 0:0）按老规矩算摸鱼请。不晚于次日 18:00 交算按时，晚交能补，记「迟交」。
