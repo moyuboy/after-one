@@ -30,8 +30,11 @@ body {
   letter-spacing: 0;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  overflow: hidden;
+  /* 注意：只能限制横向溢出，绝不能写 overflow: hidden —— body 的 overflow 会传播给视口，
+     会连带把纵向滚动也锁死（在 iOS Safari 上整页无法上下滑动）。clip 不会创建滚动容器，纵向交给文档正常滚动；
+     iOS 15 不支持 clip 时该行被忽略，各 section 自身已有 overflow: hidden 兜底。 */
   overflow-x: clip;
+  overflow-y: visible;
 }
 
 /* 正交像素坐标网格放在伪元素上：视觉是 16px 像素棋盘，body 自身背景保持纯色，避免对比度脚本误判。 */

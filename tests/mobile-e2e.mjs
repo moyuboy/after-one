@@ -432,6 +432,65 @@ async function main() {
     }
   });
 
+  await step('整页用户滑动回归：手指上下滑真的能滚，开关抽屉后仍能滚（防止 overflow:hidden 锁死滚动）', async () => {
+    const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
+    async function touchSwipe(page, fromY, toY) {
+      const client = await page.context().newCDPSession(page);
+      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: fromY }] });
+      const steps = 14;
+      for (let i = 1; i <= steps; i += 1) {
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: 195, y: Math.round(fromY + ((toY - fromY) * i) / steps) }],
+        });
+        await page.waitForTimeout(16);
+      }
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await client.detach();
+      await page.waitForTimeout(450);
+    }
+    try {
+      const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
+      await page.goto(baseUrl);
+      await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
+      await page.waitForTimeout(400);
+      const docHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+      assert.ok(docHeight > 844 + 400, `页面应足够长以测试滚动（docHeight=${docHeight}）`);
+      const bodyOverflowY = await page.evaluate(() => getComputedStyle(document.body).overflowY);
+      assert.notEqual(bodyOverflowY, 'hidden', 'body 的 overflow-y 不能是 hidden（会把整页纵向滚动锁死）');
+
+      assert.equal(await page.evaluate(() => Math.round(window.scrollY)), 0);
+      await touchSwipe(page, 700, 280);
+      const afterSwipeDown = await page.evaluate(() => Math.round(window.scrollY));
+      assert.ok(afterSwipeDown > 150, `手指上滑后页面应向下滚动，实际 scrollY=${afterSwipeDown}`);
+      await assertNoOverflow(page, '390 滑动后页面');
+
+      await touchSwipe(page, 320, 720);
+      const afterSwipeUp = await page.evaluate(() => Math.round(window.scrollY));
+      assert.ok(afterSwipeUp < afterSwipeDown - 80, `手指下滑后页面应向上滚动，实际 scrollY=${afterSwipeUp}（之前 ${afterSwipeDown}）`);
+
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(250);
+      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('dialog[open]').waitFor({ state: 'visible' });
+      await page.waitForTimeout(200);
+      assert.equal(await page.evaluate(() => document.body.style.position), 'fixed', '抽屉打开时应锁住背景滚动');
+      await page.locator('dialog[open]').getByRole('button', { name: '关闭交凭证弹层' }).click();
+      await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(() => document.body.style.position), '', '抽屉关闭后必须还原 body 行内样式，不能残留 position:fixed');
+      const closedOverflowY = await page.evaluate(() => getComputedStyle(document.body).overflowY);
+      assert.notEqual(closedOverflowY, 'hidden', '抽屉关闭后 body overflow-y 不能是 hidden');
+      await touchSwipe(page, 700, 280);
+      const afterSheetSwipe = await page.evaluate(() => Math.round(window.scrollY));
+      assert.ok(afterSheetSwipe > 150, `开关抽屉后页面应仍可手指滑动，实际 scrollY=${afterSheetSwipe}`);
+      await assertNoOverflow(page, '390 抽屉关闭后页面');
+      assert.deepEqual(errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+
   await step('桌面回归：海报式大数字与小票按钮保留，抽屉内嵌确认正常工作', async () => {
     const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
     try {
