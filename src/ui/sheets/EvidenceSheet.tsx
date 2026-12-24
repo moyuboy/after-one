@@ -30,7 +30,7 @@ import { prepareEvidenceImage, type PreparedEvidenceImage } from '../../lib/imag
 import { useNow } from '../hooks/useNow';
 import { useConfirm } from './ConfirmProvider';
 import { Sheet, useSheetClose } from './Sheet';
-import { IconCamera, IconClose, IconImage, IconTrash } from '../components/Icons';
+import { IconArrowRight, IconCamera, IconClose, IconImage, IconTrash } from '../components/Icons';
 import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './Sheets.module.css';
 
@@ -351,6 +351,10 @@ function EvidenceSheetForm({
 
       <form className={styles.form} id="evidence-form" onSubmit={handleSubmit} noValidate>
         <section className={styles.dateBlock} aria-label="选择夜晚">
+          <div className={styles.blockHead}>
+            <label className={styles.fieldLabel} htmlFor="evidence-night">哪一夜的小票</label>
+            <span className={styles.blockHint}>{lockNight ? '这一夜已锁定' : '点白色日期框可换日子 ▾'}</span>
+          </div>
           <div className={styles.dateControls}>
             <input
               id="evidence-night"
@@ -430,6 +434,7 @@ function EvidenceSheetForm({
                     setErrorTarget(null);
                   }}
                 />
+                <span className={styles.timeInputHint} aria-hidden="true">点选 ▾</span>
               </label>
 
               <div className={styles.timeQuickChips} role="group" aria-label="常用入睡时间">
@@ -505,16 +510,23 @@ function EvidenceSheetForm({
                 <div className={styles.fileActions}>
                   <button
                     type="button"
-                    className="btn btn--small"
+                    className={styles.fileActionBtn}
                     disabled={processing || submitting}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <IconImage size={15} />
                     换一张
+                    <span className={styles.btnGlyph} aria-hidden="true">▶</span>
                   </button>
                   {existing && (
-                    <button type="button" className={styles.cancelImageBtn} onClick={() => setImage(null)}>
+                    <button
+                      type="button"
+                      className={styles.cancelImageBtn}
+                      disabled={processing || submitting}
+                      onClick={() => setImage(null)}
+                    >
                       不用新图，只改时间
+                      <span className={styles.btnGlyph} aria-hidden="true">▶</span>
                     </button>
                   )}
                 </div>
@@ -531,6 +543,7 @@ function EvidenceSheetForm({
               >
                 <IconCamera size={15} />
                 换截图
+                <span className={styles.btnGlyph} aria-hidden="true">▶</span>
               </button>
             </div>
           ) : (
@@ -546,6 +559,9 @@ function EvidenceSheetForm({
               <span className={styles.uploadText}>
                 <b>{processing ? '正在压缩截图…' : '选一张屏幕使用时间截图'}</b>
                 <small>iPhone 设置 → 屏幕使用时间 · 支持 PNG / JPG / HEIC</small>
+              </span>
+              <span className={styles.uploadActionTag} aria-hidden="true">
+                {processing ? '压缩中…' : '点这选图 ▶'}
               </span>
             </button>
           )}
@@ -576,6 +592,7 @@ function EvidenceSheetForm({
           >
             {(submitting || processing) && <i className={styles.spinner} aria-hidden="true" />}
             {submitLabel}
+            {!(submitting || processing) && <IconArrowRight size={18} />}
           </button>
           {existing && (
             <button
@@ -586,7 +603,8 @@ function EvidenceSheetForm({
               title="撤回这张凭证"
               onClick={() => void handleDelete()}
             >
-              <IconTrash size={20} />
+              <IconTrash size={18} />
+              <span>撤回</span>
             </button>
           )}
         </div>

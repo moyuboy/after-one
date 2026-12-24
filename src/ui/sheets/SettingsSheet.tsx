@@ -237,12 +237,13 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
           <div className={styles.settingActions}>
             <button
               type="button"
-              className="btn btn--small"
+              className={`btn btn--small ${styles.outlineDanger}`}
               disabled={busy !== null || !state.token}
               onClick={() => void handleCopyInvite()}
             >
               {copyStatus === 'copied' ? <IconCheck size={15} /> : <IconCopy size={15} />}
               {copyStatus === 'copied' ? '已复制' : '复制当前邀请函'}
+              {copyStatus !== 'copied' && <span className={styles.btnGlyph} aria-hidden="true">▶</span>}
             </button>
             <button
               type="button"
@@ -252,6 +253,7 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
             >
               <IconRefresh size={15} />
               {busy === 'rotate' ? '正在换新…' : '换新邀请函'}
+              {busy !== 'rotate' && <span className={styles.btnGlyph} aria-hidden="true">▶</span>}
             </button>
           </div>
         </section>
@@ -272,9 +274,14 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
                 aria-label="新的邀请函链接"
                 onFocus={(event) => event.currentTarget.select()}
               />
-              <button type="button" className="btn btn--small btn--primary" onClick={() => void handleCopyInvite()}>
+              <button
+                type="button"
+                className={`btn btn--small ${styles.outlineDanger}`}
+                onClick={() => void handleCopyInvite()}
+              >
                 {copyStatus === 'copied' ? <IconCheck size={15} /> : <IconCopy size={15} />}
                 {copyStatus === 'copied' ? '已复制' : '复制新链接'}
+                {copyStatus !== 'copied' && <span className={styles.btnGlyph} aria-hidden="true">▶</span>}
               </button>
             </div>
             <p>另一台设备要用这条新链接重新入座；入座后记得也告诉对方，别继续点旧链接。</p>
@@ -291,12 +298,14 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
           <div className={styles.settingActions}>
             <button
               type="button"
-              className="btn btn--small"
+              className={`btn btn--small ${styles.outlineDanger}`}
               disabled={busy !== null || !tally.hasRecords}
               title={!tally.hasRecords ? '这一局还没开单，不用重开' : undefined}
               onClick={() => void handleNewRound()}
             >
+              <IconRefresh size={15} />
               {busy === 'newRound' ? '正在封账…' : '开新一局'}
+              {busy !== 'newRound' && <span className={styles.btnGlyph} aria-hidden="true">▶</span>}
             </button>
           </div>
         </section>
@@ -315,6 +324,7 @@ function SettingsContent({ store, vm, state, onClose, onNotify }: SettingsSheetP
             >
               <IconTrash size={15} />
               退出本机
+              <span className={styles.btnGlyph} aria-hidden="true">▶</span>
             </button>
           </div>
         </section>

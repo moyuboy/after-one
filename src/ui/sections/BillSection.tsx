@@ -3,6 +3,7 @@ import {
 } from '../../domain/model';
 import type { ViewModel } from '../../application/selectors';
 import { getBarAriaLabel, getBillCopy, getGapLabel } from '../../application/billPresentation';
+import { IconCamera } from '../components/Icons';
 import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './BillSection.module.css';
 
@@ -169,13 +170,14 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
 
                 <div className={styles.slipMeta}>
                   <span className={styles.slipMetaLabel}>夜猫鉴定</span>
-                  <b>{copy.title}</b>
+                  <b className={styles.titleBadge}>{copy.title}</b>
                 </div>
 
                 <div className={styles.slipFoot}>
                   <span>照次数，不照嗓门</span>
                   <button type="button" className={styles.slipAction} onClick={onRecord} disabled={offline}>
-                    {offline ? '离线中 · 先看账' : '去交凭证 →'}
+                    <IconCamera size={16} aria-hidden="true" />
+                    <span>{offline ? '离线中 · 先看账' : '去交凭证 ▶'}</span>
                   </button>
                 </div>
               </aside>

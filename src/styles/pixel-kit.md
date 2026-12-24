@@ -18,8 +18,8 @@
 - 像素图标：`import { IconSettings, IconClose, IconCamera, IconRefresh, IconCopy, IconCheck, IconTrash, IconArrowRight, IconArrowDown, IconExternal, IconClock, IconSeat, IconImage, IconHeart, IconStar, IconMoon, IconSun, IconCoin } from '../components/Icons'`（路径按目录深度调整；`IconHeart` 等新增图标由公共 agent 提供，签名均为 `{ size?: number }` + SVGProps，内部用 `shapeRendering="crispEdges"`）。
 - 品牌像素 Logo：`Brand` 组件（同原路径 `../components/Brand`）已改为像素「01」卡带标。
 - **像素小人组件 `src/ui/components/PixelAvatars.tsx`（由「像素素材」agent 新建，其它 agent 直接引用它的导出）**：
-  - `export function PixelMoyu({ size = 96, className, mood }: { size?: number; className?: string; mood?: 'normal' | 'happy' | 'tired' | 'eating' })`：摸鱼像素小人半身像（深棕蓬松短发、黑色半框眼镜、酒红米白条纹围巾、黑色大衣）。
-  - `export function PixelOwen({ size = 96, className, mood }: { size?: number; className?: string; mood?: 'normal' | 'happy' | 'tired' | 'eating' })`：Owen 像素小人半身像（银灰蓬松碎发、金色细圆框眼镜（像素化为方形阶梯圆框）、黑色高领、深蓝灰牛仔外套、斜挎包带）。
+  - `export function PixelMoyu({ size = 96, className, mood }: { size?: number; className?: string; mood?: 'normal' | 'happy' | 'tired' | 'eating' })`：摸鱼像素胸像（用户提供立绘：**白毛银灰短发、细银框眼镜、眯眼比耶、深色棒球外套配灰卫衣**）。
+  - `export function PixelOwen({ size = 96, className, mood }: { size?: number; className?: string; mood?: 'normal' | 'happy' | 'tired' | 'eating' })`：Owen 像素胸像（用户提供立绘：**黑短发、红棕鹿角发箍、黑方框眼镜、黑大衣配红格围巾与斜挎包**）。
   - `export function PixelDuoScene({ className, compact }: { className?: string; compact?: boolean })`：两个小人并肩围坐在小方木桌边吃夜宵的**完整像素场景插画**（默认宽 viewBox `320 200`，`width="100%"` 自适应，`shapeRendering="crispEdges"`，含 02 桌号牌、两碗冒热气的拉面、两杯热饮、台灯暖光、窗外夜景与东方明珠像素剪影、墙上指向 01:00 的像素挂钟）。
   - 如果你要用而文件还没出现，先把 `<PixelMoyu size={...}/>` 按上述签名写好，合并前公共素材 agent 会交付该文件，最后由我（lead）统一构建验证。
 

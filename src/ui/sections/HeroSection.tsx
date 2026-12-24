@@ -133,10 +133,13 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
             <div className={styles.heroActions}>
               <a href="#bill" className={styles.heroBillLink}>
-                先看这顿归谁
+                <span>先看这顿归谁</span>
                 <IconArrowDown size={16} />
               </a>
-              <a href="#rules" className={styles.heroRuleLink}>先把规矩看清楚</a>
+              <a href="#rules" className={styles.heroRuleLink}>
+                <span>先把规矩看清楚</span>
+                <span aria-hidden="true">▶</span>
+              </a>
             </div>
 
             <div className={styles.sceneFrame}>
@@ -167,10 +170,13 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                   </span>
                 </div>
 
-                {/* 手机第一眼就要看到谁请：买单结论做成像素黄任务提示框 */}
+                {/* 本轮买单结论：纯信息展示块（暖黄实色、无黑框无按钮硬阴影） */}
                 <div className={styles.verdictBox} data-testid="hero-verdict">
                   <div className={styles.verdictTop}>
-                    <span className={styles.verdictLabel}>▶ 本轮买单</span>
+                    <span className={styles.verdictLabel}>
+                      <i className={styles.verdictMark} aria-hidden="true" />
+                      本轮买单
+                    </span>
                     {vm.settlement.tie && <span className={styles.verdictTieTag}>平局 · 老规矩</span>}
                     <span className={styles.verdictIcon} aria-hidden="true">
                       <IconHeart size={16} />
@@ -207,12 +213,13 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                   </button>
                   {anyRecord && (
                     <button type="button" className={styles.peekBtn} onClick={() => onOpenNight(vm.currentNight)}>
-                      {partnerRecord ? '看双方截图与凭证' : '看已交的凭证'}
+                      <IconImage size={16} aria-hidden="true" />
+                      <span>{partnerRecord ? '查看双方截图' : '查看已交截图'} ▶</span>
                     </button>
                   )}
                 </div>
 
-                {/* 手机端：轻量双入口 */}
+                {/* 手机端：实色立体双按键（浅金主键 + 米白次键，不抢底栏大红 CTA） */}
                 <div className={styles.mobileActions}>
                   {!offline && (
                     <button
@@ -221,7 +228,8 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       onClick={onRecord}
                       data-testid="hero-evidence-mobile"
                     >
-                      {ownRecord ? '改我的时间' : '补交凭证'}
+                      <IconCamera size={16} aria-hidden="true" />
+                      <span>{ownRecord ? '改我的时间' : '交凭证'} ▶</span>
                     </button>
                   )}
                   {anyRecord && (
@@ -231,10 +239,20 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       onClick={() => onOpenNight(vm.currentNight)}
                       data-testid="hero-view-screenshots-mobile"
                     >
-                      看截图
+                      <IconImage size={16} aria-hidden="true" />
+                      <span>看截图 ▶</span>
                     </button>
                   )}
-                  {offline && !anyRecord && <span className={styles.offlineLabel}>离线中</span>}
+                  {offline && (
+                    <button
+                      type="button"
+                      className={styles.mobileOfflineBtn}
+                      onClick={() => onOpenNight(vm.currentNight)}
+                    >
+                      <IconImage size={16} aria-hidden="true" />
+                      <span>离线看凭证 ▶</span>
+                    </button>
+                  )}
                 </div>
 
                 <p className={styles.saveFoot}>有图才算凭证 · 过 01:00 才算加餐</p>
@@ -258,8 +276,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
           <details className={styles.mobileAbout}>
             <summary>
-              <span>一点以后，怎么玩？</span>
-              <small>规则与说明</small>
+              <span className={styles.aboutSummaryText}>玩法说明：怎么算过点？</span>
             </summary>
             <div className={styles.mobileAboutBody}>
               <p>
@@ -268,7 +285,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
               <p>
                 过点次数更多的一方请吃饭；平局（含开账后的 0:0）按老规矩算摸鱼请。不晚于次日 18:00 交算按时，晚交能补，记「迟交」。
               </p>
-              <a href="#ledger" className={styles.mobileJumpLink}>去夜账明细补昨夜 →</a>
+              <a href="#ledger" className={styles.mobileJumpLink}>去夜账明细补昨夜 ▶</a>
             </div>
           </details>
         </div>

@@ -60,15 +60,21 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             <h2 id={titleId} className={styles.sheetTitle}>{pending.title}</h2>
             <p className={styles.confirmDesc}>{pending.description}</p>
             <div className={styles.confirmActions}>
-              <button type="button" className="btn" autoFocus onClick={() => settle(false)}>
+              <button
+                type="button"
+                className={`btn ${styles.confirmCancel}`}
+                autoFocus
+                onClick={() => settle(false)}
+              >
                 {pending.cancelLabel || '再想想'}
               </button>
               <button
                 type="button"
-                className={`btn ${pending.tone === 'danger' ? styles.btnDanger : 'btn--primary'}`}
+                className={`btn ${pending.tone === 'danger' ? `${styles.btnDanger} ${styles.confirmDanger}` : 'btn--primary'}`}
                 onClick={() => settle(true)}
               >
                 {pending.confirmLabel}
+                <span className={styles.btnGlyph} aria-hidden="true">▶</span>
               </button>
             </div>
           </div>

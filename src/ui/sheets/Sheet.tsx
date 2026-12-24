@@ -244,9 +244,7 @@ export function Sheet({
       >
         <div
           className={styles.handleZone}
-          aria-label="点按收起键盘，下拉关闭抽屉"
-          role="button"
-          tabIndex={-1}
+          aria-hidden="true"
           onClick={() => {
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
           }}

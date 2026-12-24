@@ -415,14 +415,15 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  min-height: 320px;
-  padding: 16px 18px 18px;
-  border: 3px solid var(--ink);
+  min-height: 380px;
+  padding: 14px 14px 0;
+  border: 4px solid var(--ink);
   border-radius: 0;
   background: var(--seat-moyu-bg);
-  box-shadow: 6px 6px 0 var(--ink);
+  box-shadow: 0 8px 0 var(--ink), 8px 12px 0 rgba(0, 0, 0, 0.2);
   color: var(--ink);
   text-align: center;
+  cursor: pointer;
   transition: none;
 }
 
@@ -430,17 +431,22 @@
   background: var(--seat-owen-bg);
 }
 
+.seatCard:focus-visible {
+  outline: 4px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
 .seatCard:active {
-  transform: translate(2px, 2px);
-  box-shadow: 3px 3px 0 var(--ink);
+  transform: translateY(5px);
+  box-shadow: 0 3px 0 var(--ink), 4px 5px 0 rgba(0, 0, 0, 0.2);
 }
 
 .seatCardMoyu .avatarFrame {
-  background: var(--paper-3);
+  background: #fff9eb;
 }
 
 .seatCardOwen .avatarFrame {
-  background: var(--paper-3);
+  background: #fff9eb;
 }
 
 .seatTop {
@@ -454,14 +460,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 42px;
-  height: 32px;
-  padding: 0 6px;
-  border: 2px solid #261c18;
+  min-width: 48px;
+  height: 34px;
+  padding: 0 8px;
+  border: 3px solid #261c18;
   background: #261c18;
-  color: var(--yolk);
+  color: #ffc928;
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1;
   letter-spacing: 0.02em;
 }
@@ -470,11 +476,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--ink-soft);
+  color: var(--ink);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.4;
   letter-spacing: 0.04em;
+  opacity: 0.85;
 }
 
 .seatCursor {
@@ -484,50 +491,98 @@
 }
 
 .avatarFrame {
-  display: grid;
-  place-items: center;
-  align-self: center;
-  width: min(128px, 100%);
-  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  align-self: stretch;
+  width: 100%;
+  height: 172px;
   margin-top: 12px;
+  padding: 4px 8px 6px;
   border: 3px solid var(--ink);
-  background: var(--paper-3);
-  box-shadow: 4px 4px 0 var(--ink);
+  background: #fff9eb;
+  box-shadow: inset 0 -6px 0 #e5c894, 4px 4px 0 var(--ink);
   overflow: hidden;
 }
 
-.avatarFrame :global(svg) {
-  display: block;
-  width: 112px !important;
-  height: 112px !important;
-  max-width: none;
-  image-rendering: pixelated;
+.seatNameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
+  margin-top: 14px;
 }
 
 .seatName {
-  margin-top: 14px;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: clamp(20px, 2.4vw, 26px);
+  font-size: clamp(19px, 2.3vw, 24px);
   line-height: 1.25;
   letter-spacing: 0.02em;
   white-space: nowrap;
+}
+
+.seatBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border: 2px solid #261c18;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.seatBadgeMoyu {
+  background: #e9edf5;
+  color: #261c18;
+  box-shadow: 2px 2px 0 #261c18;
+}
+
+.seatBadgeOwen {
+  background: #8f3b26;
+  color: #fff9eb;
+  box-shadow: 2px 2px 0 #261c18;
+}
+
+.seatHint {
+  margin-top: auto;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+}
+
+.seatHint::before {
+  content: '▼ ';
+  color: var(--red-text);
 }
 
 .seatAction {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 46px;
-  margin-top: 14px;
-  padding: 6px 8px;
-  border: 2px solid var(--ink);
-  background: var(--yolk);
+  gap: 8px;
+  width: auto;
+  align-self: stretch;
+  min-height: 52px;
+  margin-top: 0;
+  margin-left: -14px;
+  margin-right: -14px;
+  margin-bottom: -4px;
+  padding: 10px 14px;
+  border: 0;
+  border-top: 4px solid #261c18;
+  background: #ffc928;
   color: #261c18;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: inset 0 -5px 0 #e0a400;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -543,15 +598,14 @@
 
 @media (hover: hover) {
   .seatCard:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 8px 8px 0 var(--ink);
-    outline: 3px solid var(--yolk);
-    outline-offset: -7px;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 0 var(--ink), 10px 14px 0 rgba(0, 0, 0, 0.22);
   }
 
   .seatCard:hover .seatAction {
-    background: #d13a22;
+    background: #c42d19;
     color: #fff9eb;
+    box-shadow: inset 0 -5px 0 #8e1f10;
   }
 }
 
@@ -694,15 +748,8 @@
   width: 84px;
   height: 84px;
   border: 2px solid var(--ink);
-  background: var(--paper-2);
+  background: #fff9eb;
   overflow: hidden;
-}
-
-.errorSprite :global(svg) {
-  display: block;
-  width: 84px !important;
-  height: 84px !important;
-  image-rendering: pixelated;
 }
 
 .errorKicker {
@@ -880,13 +927,13 @@
     margin-bottom: 10px;
     padding: 0;
     border: 3px solid var(--ink);
-    background: #2b2230;
+    background: #1d1b2e;
     box-shadow: 4px 4px 0 var(--ink);
     overflow: hidden;
   }
 
   .sceneMobileCanvas {
-    width: 200px;
+    width: 100%;
     flex: 0 0 auto;
   }
 
@@ -1000,47 +1047,77 @@
 
   .seatCard {
     min-height: 0;
-    padding: 10px 10px 12px;
+    padding: 10px 8px 0;
     border-width: 3px;
-    box-shadow: 4px 4px 0 var(--ink);
+    box-shadow: 0 6px 0 var(--ink), 4px 8px 0 rgba(0, 0, 0, 0.18);
+  }
+
+  .seatCard:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 var(--ink), 2px 4px 0 rgba(0, 0, 0, 0.18);
   }
 
   .seatNo {
-    min-width: 36px;
+    min-width: 38px;
     height: 28px;
-    font-size: 12px;
+    border-width: 2px;
+    font-size: 13px;
   }
 
   .seatLatin {
     font-size: 12px;
     letter-spacing: 0;
+    color: var(--ink);
   }
 
   .avatarFrame {
     width: 100%;
-    max-width: 112px;
-    margin-top: 10px;
+    height: 166px;
+    margin-top: 8px;
+    padding: 4px 2px 4px;
     border-width: 2px;
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: inset 0 -5px 0 #e5c894, 2px 2px 0 var(--ink);
   }
 
-  .avatarFrame :global(svg) {
-    width: 96px !important;
-    height: 96px !important;
+  .avatarFrame > span {
+    max-width: 100% !important;
+  }
+
+  .seatNameRow {
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 10px;
   }
 
   .seatName {
-    margin-top: 10px;
     font-size: 16px;
   }
 
-  .seatAction {
-    min-height: 44px;
+  .seatBadge {
+    padding: 1px 6px;
+    font-size: 12px;
+  }
+
+  .seatHint {
     margin-top: 10px;
-    padding: 4px 4px;
-    gap: 2px;
-    font-size: 13px;
-    box-shadow: 2px 2px 0 var(--ink);
+    padding-top: 0;
+    padding-bottom: 8px;
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+
+  .seatAction {
+    width: auto;
+    min-height: 44px;
+    margin-left: -8px;
+    margin-right: -8px;
+    margin-top: auto;
+    margin-bottom: -3px;
+    padding: 8px 4px;
+    border-top-width: 3px;
+    gap: 4px;
+    font-size: 14px;
+    box-shadow: inset 0 -4px 0 #e0a400;
   }
 
   .identityNote {
@@ -1097,7 +1174,7 @@
   }
 
   .seatName {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .seatAction {

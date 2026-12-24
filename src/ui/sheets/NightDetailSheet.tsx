@@ -22,7 +22,7 @@ import type { LedgerStore } from '../../application/ledgerStore';
 import { useConfirm } from './ConfirmProvider';
 import { EvidenceImage } from './EvidenceImage';
 import { Sheet, useSheetClose } from './Sheet';
-import { IconCamera, IconClose, IconTrash } from '../components/Icons';
+import { IconArrowRight, IconCamera, IconClose, IconTrash } from '../components/Icons';
 import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './Sheets.module.css';
 
@@ -204,6 +204,7 @@ function NightDetailContent({
               onClick={() => onEditOwn(nightDate)}
             >
               {ownRecord ? '重交 / 改时间' : '交这一夜的凭证'}
+              <IconArrowRight size={18} />
             </button>
             {ownRecord && (
               <button
@@ -211,9 +212,11 @@ function NightDetailContent({
                 className={styles.iconDeleteBtn}
                 disabled={deleting}
                 aria-label="撤回这张"
+                title="撤回这张凭证"
                 onClick={() => void handleDelete()}
               >
-                <IconTrash size={20} />
+                <IconTrash size={18} />
+                <span>撤回</span>
               </button>
             )}
           </div>

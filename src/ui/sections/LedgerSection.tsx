@@ -18,7 +18,7 @@ import {
 import { isLateNight } from '../../domain/rules';
 import { tallyRound, type NightTally } from '../../domain/tally';
 import type { RecentNight, ViewModel } from '../../application/selectors';
-import { IconArrowRight, IconCamera } from '../components/Icons';
+import { IconCamera } from '../components/Icons';
 import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './LedgerSection.module.css';
 
@@ -55,6 +55,7 @@ function Ticket({
   const label = `${formatDateWithWeekday(night.nightDate)}这一夜：${PLAYERS.map(
     (id) => `${PLAYER_META[id].name} ${recordAria(night.records[id])}`,
   ).join('；')}。点击查看`;
+  const actionLabel = night.recordedCount === 0 ? '去补凭证' : night.complete ? '查看 / 修改' : '查看 / 补交';
 
   return (
     <li className={styles.ticketItem}>
@@ -65,52 +66,56 @@ function Ticket({
         aria-label={label}
         data-testid={`night-ticket-${night.nightDate}`}
       >
-        <span className={styles.ticketTop}>
-          <span className={styles.ticketDate}>{formatNumericDate(night.nightDate)}</span>
-          <span className={styles.ticketWeekday}>{weekdayLabel(night.nightDate)}</span>
-        </span>
-        {night.isCurrent && <span className={styles.currentFlag}>这一夜</span>}
-        <span className={styles.slotRule} aria-hidden="true" />
+        <span className={styles.ticketMain}>
+          <span className={styles.ticketTop}>
+            <span className={styles.ticketDate}>{formatNumericDate(night.nightDate)}</span>
+            <span className={styles.ticketWeekday}>{weekdayLabel(night.nightDate)}</span>
+          </span>
+          {night.isCurrent && <span className={styles.currentFlag}>当前夜</span>}
 
-        {PLAYERS.map((id) => {
-          const record = night.records[id];
-          if (!record) {
+          {PLAYERS.map((id) => {
+            const record = night.records[id];
+            if (!record) {
+              return (
+                <span key={id} className={styles.ticketRow}>
+                  <span className={styles.ticketWho}>
+                    <MiniAvatar playerId={id} />
+                    {PLAYER_META[id].name}
+                  </span>
+                  <span className={styles.ticketMissing}>待交</span>
+                </span>
+              );
+            }
+            const clock = sleepClockParts(record.sleptAt);
+            const late = isLateNight(record.sleptAt);
+            const timely = isSubmissionTimely(record.nightDate, record.evidence.submittedAt);
             return (
               <span key={id} className={styles.ticketRow}>
                 <span className={styles.ticketWho}>
                   <MiniAvatar playerId={id} />
                   {PLAYER_META[id].name}
                 </span>
-                <span className={styles.ticketMissing}>待交</span>
+                <span className={styles.ticketWhen}>
+                  {clock.nextDay && <small>次日</small>}
+                  <b>{clock.clock}</b>
+                  <em className={late ? styles.miniLate : styles.miniCalm}>{late ? '+1' : '准点'}</em>
+                  {!timely && <i className={styles.miniLateFlag}>迟</i>}
+                </span>
               </span>
             );
-          }
-          const clock = sleepClockParts(record.sleptAt);
-          const late = isLateNight(record.sleptAt);
-          const timely = isSubmissionTimely(record.nightDate, record.evidence.submittedAt);
-          return (
-            <span key={id} className={styles.ticketRow}>
-              <span className={styles.ticketWho}>
-                <MiniAvatar playerId={id} />
-                {PLAYER_META[id].name}
-              </span>
-              <span className={styles.ticketWhen}>
-                {clock.nextDay && <small>次日</small>}
-                <b>{clock.clock}</b>
-                <em className={late ? styles.miniLate : styles.miniCalm}>{late ? '+1' : '准点'}</em>
-                {!timely && <i className={styles.miniLateFlag}>迟</i>}
-              </span>
-            </span>
-          );
-        })}
+          })}
 
+          <span className={styles.ticketStatus}>
+            <span className={night.recordedCount === 0 ? styles.ticketStatusEmpty : styles.ticketStatusText}>
+              {night.complete ? '凭证齐了' : night.recordedCount === 0 ? '空着，点此补交' : '还差一位'}
+            </span>
+          </span>
+        </span>
+
+        {/* 贯穿整卡宽度的底部操作条：一眼看出这张卡能按 */}
         <span className={styles.ticketBottom}>
-          <span>
-            {night.complete ? '凭证齐了' : night.recordedCount === 0 ? '空着，点此补交' : '还差一位'}
-          </span>
-          <span className={styles.ticketArrow} aria-hidden="true">
-            <IconArrowRight size={14} />
-          </span>
+          <span className={styles.ticketActionText}>{actionLabel}</span>
+          <span className={styles.ticketArrow} aria-hidden="true">▶</span>
         </span>
       </button>
     </li>
@@ -245,9 +250,8 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
                   <b>2 号桌还没开单。</b>
                   点任意一晚，把第一张「屏幕使用时间」凭证交上；两张存档都写好，这夜才算记齐。
                 </p>
-                <button type="button" className="btn btn--small" onClick={onRecord}>
-                  交第一张
-                  <IconArrowRight size={15} />
+                <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
+                  去交第一张 ▶
                 </button>
               </div>
             )}
@@ -298,8 +302,8 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
               <div className={styles.emptyList}>
                 <p>{selectedIsActive ? '这一局还没有入账的夜晚。' : '这一局没有入账记录。'}</p>
                 {selectedIsActive && (
-                  <button type="button" className="btn btn--small btn--primary" onClick={onRecord}>
-                    去交第一张凭证
+                  <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
+                    去交第一张凭证 ▶
                   </button>
                 )}
               </div>

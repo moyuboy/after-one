@@ -33,59 +33,66 @@
   gap: 12px;
 }
 
+/* Tab 切换：红白机选项卡立体按键组 */
 .tabs {
   display: inline-flex;
-  border: 3px solid var(--ink);
-  background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
+  padding: 3px;
+  border: 2px solid #261c18;
+  background: #efe5d2;
+  box-shadow: 4px 4px 0 #261c18;
   border-radius: 0;
 }
 
 .tab {
   min-height: 44px;
   padding: 0 16px;
-  border-left: 2px solid var(--ink);
-  background: transparent;
-  color: var(--ink);
+  border: 2px solid #bfa07a;
+  background: #f8efe0;
+  color: #261c18;
+  box-shadow: none;
   font-family: var(--font-display);
   font-size: 14px;
   line-height: 1;
   border-radius: 0;
   transition: none;
-}
-
-.tab:first-child {
-  border-left: 0;
+  white-space: nowrap;
 }
 
 .tab[aria-pressed='true'] {
-  background: #ffd964;
+  border-color: #261c18;
+  background: #ffc928;
   color: #261c18;
+  box-shadow: inset 0 -4px 0 #d19b0b;
 }
 
 .tab:hover:not([aria-pressed='true']) {
-  background: var(--surface-hover);
+  background: #ffe8b8;
+  border-color: #bfa07a;
+}
+
+.tab:active {
+  transform: translate(2px, 2px);
 }
 
 .ledgerCta {
-  min-height: 46px;
-  border: 3px solid #261c18 !important;
-  background: #c93420 !important;
-  color: #fff9eb !important;
-  box-shadow: 4px 4px 0 var(--ink) !important;
-  font-size: 16px !important;
+  min-height: 48px;
+  border: 2px solid #261c18 !important;
+  background: #fff9eb !important;
+  color: #261c18 !important;
+  box-shadow: 4px 4px 0 #261c18 !important;
+  font-size: 15px !important;
   border-radius: 0 !important;
   transition: none !important;
 }
 
 .ledgerCta:hover:not(:disabled) {
-  background: #b32b1a !important;
+  background: #f2e2bd !important;
   transform: none !important;
 }
 
 .ledgerCta:active:not(:disabled) {
   transform: translate(2px, 2px) !important;
-  box-shadow: 2px 2px 0 var(--ink) !important;
+  box-shadow: 2px 2px 0 #261c18 !important;
 }
 
 .recentPanel {
@@ -101,9 +108,9 @@
   align-items: center;
   gap: 12px 16px;
   padding: 12px 14px;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--ink-line);
   background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
+  box-shadow: none;
   border-radius: 0;
 }
 
@@ -111,9 +118,9 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border: 2px solid #261c18;
+  width: 34px;
+  height: 34px;
+  border: 0;
   background: #ffd964;
   color: #261c18;
   font-family: var(--font-display);
@@ -134,7 +141,7 @@
   font-size: 14px;
 }
 
-/* —— 近 7 夜：像素存档槽 —— */
+/* —— 近 7 夜：每张都是可按的实色菜单键卡 —— */
 .ticketGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -152,30 +159,33 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   width: 100%;
   height: 100%;
-  min-height: 204px;
-  padding: 12px 11px 12px;
-  border: 3px solid var(--ink);
+  min-height: 232px;
+  padding: 0;
+  border: 2px solid #261c18;
   background-color: var(--paper-3);
   color: var(--ink);
-  box-shadow: 4px 4px 0 var(--ink);
+  box-shadow: 4px 4px 0 #261c18;
   border-radius: 0;
   text-align: left;
   transition: none;
+  overflow: hidden;
 }
 
 .ticket:hover {
-  background-color: var(--surface-hover);
+  background-color: var(--paper-3);
   transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 var(--ink);
+  box-shadow: 5px 5px 0 #261c18;
 }
 
 .ticket:active {
   transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 #261c18;
 }
 
+/* 当前夜：红边 + 红色厚阴影 + 当前角色签 */
 .ticketCurrent {
   border-color: #d9412b;
   background-color: var(--paper-3);
@@ -187,8 +197,40 @@
   box-shadow: 5px 5px 0 #d9412b;
 }
 
+.ticketCurrent:active {
+  box-shadow: 2px 2px 0 #d9412b;
+}
+
 .ticketQuiet {
   background-color: var(--paper-2);
+}
+
+:global(:root[data-theme='dark']) .ticket {
+  border-color: #5e588c;
+  box-shadow: 4px 4px 0 #090812;
+}
+
+:global(:root[data-theme='dark']) .ticket:hover {
+  background-color: var(--paper-3);
+  box-shadow: 5px 5px 0 #090812;
+}
+
+:global(:root[data-theme='dark']) .ticket:active {
+  box-shadow: 2px 2px 0 #090812;
+}
+
+:global(:root[data-theme='dark']) .ticketCurrent {
+  border-color: #ff6b4a;
+  box-shadow: 4px 4px 0 #d9412b;
+}
+
+.ticketMain {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  width: 100%;
+  padding: 11px 8px 8px;
+  text-align: left;
 }
 
 .ticketTop {
@@ -202,7 +244,7 @@
 .ticketDate {
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 23px;
   line-height: 1.1;
   white-space: nowrap;
 }
@@ -214,48 +256,63 @@
   white-space: nowrap;
 }
 
+/* 「当前夜」角标：纯信息小色签，无硬投影 */
 .currentFlag {
   display: inline-block;
   align-self: flex-start;
   margin-top: 5px;
-  padding: 1px 5px;
-  border: 2px solid #261c18;
-  background: #b32b1a;
-  color: #fff9eb;
+  padding: 1px 6px;
+  border: 0;
+  background: #ffe1d8;
+  color: #9c2828;
+  box-shadow: none;
   font-size: 12px;
-  line-height: 1.25;
+  line-height: 1.3;
   border-radius: 0;
   white-space: nowrap;
 }
 
-.slotRule {
-  display: block;
-  flex: 0 0 auto;
-  height: 3px;
-  margin: 9px 0 4px;
-  background: var(--ink-line);
+:global(:root[data-theme='dark']) .currentFlag {
+  background: #4b2030;
+  color: #ffb5a8;
 }
 
 .ticketRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 6px;
-  min-height: 34px;
+  gap: 4px;
+  min-height: 32px;
   padding: 4px 0;
-  border-bottom: 2px solid var(--ink-line);
+  border-bottom: 1px solid var(--ink-line);
+}
+
+.ticketRow:first-of-type {
+  margin-top: 6px;
 }
 
 .ticketWho {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   flex: 0 0 auto;
+  flex-shrink: 0;
   color: var(--ink);
   font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
+}
+
+.ticket .miniAvatar {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--ink-line);
+}
+
+.ticket .miniAvatar svg {
+  width: 18px;
+  height: 18px;
 }
 
 .miniAvatar {
@@ -264,8 +321,9 @@
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--ink-line);
   background: #fff9eb;
+  box-shadow: none;
   border-radius: 0;
   overflow: hidden;
 }
@@ -275,14 +333,22 @@
   height: 20px;
 }
 
+/* 待交：浅米灰小色签（无虚线框、无投影） */
 .ticketMissing {
   flex: 0 0 auto;
-  padding: 1px 4px;
-  border: 2px dashed var(--ink-soft);
-  color: var(--ink-soft);
+  padding: 1px 5px;
+  border: 0;
+  background: #efe5d2;
+  color: #5a4032;
   font-size: 12px;
-  line-height: 1.25;
+  line-height: 1.3;
+  border-radius: 0;
   white-space: nowrap;
+}
+
+:global(:root[data-theme='dark']) .ticketMissing {
+  background: #3b375e;
+  color: #e8e0f5;
 }
 
 .ticketWhen {
@@ -290,8 +356,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px 4px;
+  gap: 2px 3px;
   min-width: 0;
+}
+
+.ticketWhen > * {
+  flex-shrink: 0;
 }
 
 .ticketWhen small {
@@ -312,62 +382,118 @@
 .miniLate,
 .miniCalm {
   font-style: normal;
+  font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
+  border: 0;
+  box-shadow: none;
 }
 
 .miniLate {
-  padding: 0 3px;
-  border: 2px solid #b32b1a;
-  background: #ffe1d6;
-  color: #a52313;
-  font-size: 12px;
+  padding: 1px 4px;
+  background: #ffe1d8;
+  color: #9c2828;
   border-radius: 0;
 }
 
 .miniCalm {
-  color: var(--ink-soft);
-  font-size: 12px;
-}
-
-.miniLateFlag {
-  padding: 0 3px;
-  background: #261c18;
-  color: #ffd964;
-  font-size: 12px;
-  font-style: normal;
-  line-height: 1.3;
+  padding: 1px 4px;
+  background: #d8f3dc;
+  color: #1f5c3a;
   border-radius: 0;
 }
 
+.miniLateFlag {
+  padding: 1px 4px;
+  background: #efe5d2;
+  color: #261c18;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.3;
+  border: 0;
+  border-radius: 0;
+}
+
+:global(:root[data-theme='dark']) .miniLateFlag {
+  background: #3b375e;
+  color: #f7e7c4;
+}
+
+.ticketStatus {
+  display: block;
+  margin-top: auto;
+  padding-top: 7px;
+}
+
+.ticketStatusEmpty {
+  color: #9c2828;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+:global(:root[data-theme='dark']) .ticketStatusEmpty {
+  color: #ffb5a8;
+}
+
+.ticketStatusText {
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+/* 卡片底部贯穿整卡宽度的实色操作条 */
 .ticketBottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  margin-top: auto;
-  padding-top: 10px;
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.35;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 11px;
+  border-top: 2px solid #261c18;
+  background: #f2e2bd;
+  color: #261c18;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.ticketCurrent .ticketBottom {
+  background: #ffe8b8;
+  border-top-color: #d9412b;
+}
+
+.ticketActionText {
+  color: #261c18;
+  font-size: 13px;
+  line-height: 1.25;
 }
 
 .ticketArrow {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--ink);
-  background: var(--paper-3);
-  color: var(--ink);
+  width: 22px;
+  height: 22px;
+  border: 2px solid #261c18;
+  background: #fff9eb;
+  color: #261c18;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
   border-radius: 0;
   transition: none;
 }
 
+.ticket:hover .ticketBottom {
+  background: #ffd964;
+}
+
 .ticket:hover .ticketArrow {
-  background: var(--ink);
-  color: var(--paper-3);
+  background: #261c18;
+  color: #ffd964;
 }
 
 .gridFoot {
@@ -378,7 +504,7 @@
   text-align: right;
 }
 
-/* —— 全部记录：RPG 冒险记录卡列表 —— */
+/* —— 全部记录 —— */
 .allPanel {
   min-width: 0;
 }
@@ -407,21 +533,26 @@
   -webkit-appearance: none;
   min-width: 0;
   max-width: min(290px, 76vw);
-  min-height: 44px;
-  padding: 7px 34px 7px 12px;
-  border: 3px solid var(--ink);
+  min-height: 48px;
+  padding: 8px 36px 8px 12px;
+  border: 2px solid #261c18;
   border-radius: 0;
-  background-color: var(--paper-3);
+  background-color: #fff9eb;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23b32b1a' d='M0 0h12v2H0zM2 2h8v2H2zM4 4h4v2H4zM5 6h2v2H5z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
   background-size: 12px 8px;
-  box-shadow: 4px 4px 0 var(--ink);
-  color: var(--ink);
+  box-shadow: 4px 4px 0 #261c18;
+  color: #261c18;
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.4;
   cursor: pointer;
+}
+
+.roundSelect:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #261c18;
 }
 
 .allMeta {
@@ -437,21 +568,27 @@
 
 .archivedTag {
   padding: 2px 7px;
-  border: 2px solid var(--ink);
-  background: var(--paper-3);
-  color: var(--ink);
+  border: 0;
+  background: #efe5d2;
+  color: #261c18;
+  box-shadow: none;
   font-family: var(--font-body);
   font-size: 12px;
   border-radius: 0;
 }
 
+:global(:root[data-theme='dark']) .archivedTag {
+  background: #3b375e;
+  color: #f7e7c4;
+}
+
 .archivedNote {
   margin-bottom: 16px;
   padding: 10px 14px;
-  border: 2px solid var(--ink);
+  border: 1px solid #e8be55;
   background: #ffd964;
   color: #261c18;
-  box-shadow: 4px 4px 0 var(--ink);
+  box-shadow: none;
   font-size: 12px;
   line-height: 1.7;
   border-radius: 0;
@@ -469,9 +606,9 @@
   align-items: center;
   gap: 16px 24px;
   padding: 14px 16px;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--ink-line);
   background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
+  box-shadow: none;
   border-radius: 0;
 }
 
@@ -546,25 +683,27 @@
 }
 
 .recordLate {
-  padding: 1px 5px;
-  border: 2px solid #b32b1a;
-  background: #ffe1d6;
-  color: #a52313;
+  padding: 1px 6px;
+  border: 0;
+  background: #ffe1d8;
+  color: #9c2828;
+  box-shadow: none;
   font-size: 12px;
   font-style: normal;
-  line-height: 1.25;
+  line-height: 1.3;
   border-radius: 0;
   white-space: nowrap;
 }
 
 .recordCalm {
-  padding: 1px 5px;
-  border: 2px solid #1d5638;
-  background: #d6f0cf;
-  color: #1d5638;
+  padding: 1px 6px;
+  border: 0;
+  background: #d8f3dc;
+  color: #1f5c3a;
+  box-shadow: none;
   font-size: 12px;
   font-style: normal;
-  line-height: 1.25;
+  line-height: 1.3;
   border-radius: 0;
   white-space: nowrap;
 }
@@ -588,7 +727,15 @@
 }
 
 .lateMark {
-  color: var(--red-text);
+  padding: 0 4px;
+  background: #efe5d2;
+  color: #9c2828;
+  border-radius: 0;
+}
+
+:global(:root[data-theme='dark']) .lateMark {
+  background: #3b375e;
+  color: #ffb5a8;
 }
 
 .recordMissing {
@@ -619,16 +766,51 @@
   white-space: nowrap;
 }
 
+/* 行末按钮：浅米白实色立体小按键（精确文案 看凭证 / 看 / 改凭证） */
 .recordOpenBtn {
-  min-width: 112px;
-  min-height: 44px;
-  border: 2px solid var(--ink) !important;
-  background: var(--paper-3) !important;
-  color: var(--ink) !important;
-  box-shadow: 3px 3px 0 var(--ink) !important;
+  min-width: 116px;
+  min-height: 46px;
+  border: 2px solid #261c18 !important;
+  background: #fff9eb !important;
+  color: #261c18 !important;
+  box-shadow: 3px 3px 0 #261c18 !important;
   font-size: 14px !important;
   border-radius: 0 !important;
   transition: none !important;
+}
+
+@media (hover: hover) {
+  .recordOpenBtn:hover:not(:disabled) {
+    background: #ffd964 !important;
+    transform: none !important;
+    box-shadow: 3px 3px 0 #261c18 !important;
+  }
+}
+
+.recordOpenBtn:active:not(:disabled) {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 2px 2px 0 #261c18 !important;
+}
+
+.emptyCta {
+  min-height: 46px;
+  border: 2px solid #261c18 !important;
+  background: #ffd964 !important;
+  color: #261c18 !important;
+  box-shadow: 4px 4px 0 #261c18 !important;
+  font-size: 14px !important;
+  border-radius: 0 !important;
+  transition: none !important;
+}
+
+.emptyCta:hover:not(:disabled) {
+  background: #ffc928 !important;
+  transform: none !important;
+}
+
+.emptyCta:active:not(:disabled) {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 2px 2px 0 #261c18 !important;
 }
 
 .emptyList {
@@ -638,12 +820,51 @@
   justify-content: space-between;
   gap: 14px;
   padding: 24px 20px;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--ink-line);
   background: var(--paper-2);
   color: var(--ink-soft);
   font-size: 14px;
   line-height: 1.7;
   border-radius: 0;
+}
+
+/* 7 列并排（>1180px）卡片较窄：日期字号略收、左对齐紧凑，保证 Owen + 次日 00:48 + 准点 单行互不重叠 */
+@media (min-width: 1181px) {
+  .ticketMain {
+    padding: 11px 7px 8px;
+  }
+
+  .ticketDate {
+    font-size: 21px;
+  }
+
+  .ticket .miniAvatar {
+    width: 20px;
+    height: 20px;
+  }
+
+  .ticket .miniAvatar svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .ticketWhen {
+    gap: 1px 2px;
+  }
+
+  .ticketWhen small {
+    font-size: 11px;
+  }
+
+  .ticketWhen b {
+    font-size: 13px;
+  }
+
+  .miniLate,
+  .miniCalm {
+    font-size: 11px;
+    padding: 1px 3px;
+  }
 }
 
 @media (max-width: 1180px) {
@@ -653,8 +874,11 @@
   }
 
   .ticket {
-    min-height: 190px;
-    padding: 12px 13px;
+    min-height: 224px;
+  }
+
+  .ticketMain {
+    padding: 12px 12px 8px;
   }
 }
 
@@ -702,9 +926,8 @@
   }
 
   .tabs {
-    flex: 1 1 190px;
-    border-width: 2px;
-    box-shadow: 3px 3px 0 var(--ink);
+    flex: 1 1 170px;
+    box-shadow: 4px 4px 0 #261c18;
   }
 
   .tab {
@@ -715,19 +938,19 @@
   }
 
   .ledgerCta {
-    min-height: 46px;
+    min-height: 48px;
     padding: 0 12px;
     font-size: 14px !important;
   }
 
-  /* 手机横向滑动票夹 */
+  /* 手机横向滑动票夹（留出硬阴影与按压空间，避免 overflow 裁切阴影） */
   .ticketGrid {
     display: flex;
-    gap: 12px;
+    gap: 14px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
-    padding: 2px 4px 10px 2px;
+    padding: 4px 6px 12px 2px;
     margin-inline: -2px;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -738,15 +961,23 @@
   }
 
   .ticketItem {
-    flex: 0 0 176px;
-    width: 176px;
+    flex: 0 0 186px;
+    width: 186px;
     scroll-snap-align: start;
   }
 
   .ticket {
-    min-height: 204px;
-    padding: 10px 10px 10px;
-    box-shadow: 3px 3px 0 var(--ink);
+    min-height: 232px;
+    box-shadow: 4px 4px 0 #261c18;
+  }
+
+  .ticketMain {
+    padding: 10px 9px 8px;
+  }
+
+  .ticketBottom {
+    padding: 9px 10px;
+    font-size: 13px;
   }
 
   .ticketDate {
@@ -755,17 +986,6 @@
 
   .gridFoot {
     text-align: left;
-  }
-
-  .emptyNote {
-    padding: 11px 12px;
-    box-shadow: 3px 3px 0 var(--ink);
-  }
-
-  .allToolbar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 12px;
   }
 
   .roundSelectWrap {
@@ -797,8 +1017,8 @@
   }
 
   .recordPlayer {
-    padding: 6px 8px;
-    border: 2px solid var(--ink-line);
+    padding: 8px;
+    border: 1px solid var(--ink-line);
     background: var(--paper-3);
   }
 

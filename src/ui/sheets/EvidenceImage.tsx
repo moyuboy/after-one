@@ -69,6 +69,7 @@ export function EvidenceImage({ store, evidenceId, alt }: EvidenceImageProps) {
         <span>{state.message}</span>
         <button type="button" className={styles.retryLink} onClick={() => setAttempt((value) => value + 1)}>
           再取一次
+          <span aria-hidden="true">▶</span>
         </button>
       </div>
     );
@@ -89,7 +90,7 @@ export function EvidenceImage({ store, evidenceId, alt }: EvidenceImageProps) {
           loading="lazy"
           onError={() => setState({ status: 'error', message: '截图加载失败，可能是链接过期了。' })}
         />
-        <span className={styles.detailImageOpen}>点图放大</span>
+        <span className={styles.detailImageOpen}>点图放大 ▶</span>
       </button>
 
       {zoomed &&

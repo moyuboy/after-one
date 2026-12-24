@@ -16,7 +16,7 @@
   gap: 14px 32px;
   margin-bottom: 28px;
   padding-bottom: 18px;
-  border-bottom: 3px solid #4a456c;
+  border-bottom: 2px solid #3f3b63;
 }
 
 .title {
@@ -29,9 +29,10 @@
 
 .meta {
   padding: 6px 10px;
-  border: 2px solid #4a456c;
-  background: #1f1e38;
+  border: 1px solid #3f3b63;
+  background: #262442;
   color: #fff4d4;
+  box-shadow: none;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
@@ -45,12 +46,13 @@
   align-items: start;
 }
 
+/* 记分牌容器：静态信息面板，不带按钮式硬投影 */
 .scoreBoard {
   min-width: 0;
   padding: 18px;
-  border: 3px solid #fff4d4;
+  border: 2px solid #4a456c;
   background: #1f1e38;
-  box-shadow: 6px 6px 0 #0d0c16;
+  box-shadow: none;
   border-radius: 0;
 }
 
@@ -61,7 +63,7 @@
   gap: 10px;
   margin: -18px -18px 18px;
   padding: 7px 14px;
-  border-bottom: 3px solid #0d0c16;
+  border-bottom: 2px solid #3f3b63;
   background: #2b2844;
   color: #ffd964;
 }
@@ -98,8 +100,9 @@
   align-items: flex-start;
   min-width: 0;
   padding: 12px 12px 12px;
-  border: 2px solid #4a456c;
-  background: #2b2844;
+  border: 1px solid #3f3b63;
+  background: #262442;
+  box-shadow: none;
   border-radius: 0;
 }
 
@@ -125,9 +128,9 @@
   flex: 0 0 auto;
   width: 68px;
   height: 68px;
-  border: 3px solid #0d0c16;
+  border: 2px solid #4a456c;
   background: #fff9eb;
-  box-shadow: 3px 3px 0 #0d0c16;
+  box-shadow: none;
   border-radius: 0;
   overflow: hidden;
 }
@@ -212,10 +215,10 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 3px solid #0d0c16;
-  background: #ffc928;
+  border: 0;
+  background: #ffd964;
   color: #261c18;
-  box-shadow: 3px 3px 0 #0d0c16;
+  box-shadow: none;
   font-family: var(--font-display);
   font-size: 20px;
   line-height: 1;
@@ -226,12 +229,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 28px;
+  min-height: 26px;
   margin-top: 10px;
   padding: 2px 8px;
-  border: 2px solid #6b6694;
-  background: #1f1e38;
+  border: 0;
+  background: #343158;
   color: #fff4d4;
+  box-shadow: none;
   font-family: var(--font-display);
   font-size: 12px;
   line-height: 1.2;
@@ -240,10 +244,9 @@
 }
 
 .payerTagActive {
-  border-color: #0d0c16;
   background: #ffd964;
   color: #261c18;
-  box-shadow: 2px 2px 0 #0d0c16;
+  box-shadow: none;
 }
 
 .payerTagHidden {
@@ -253,7 +256,7 @@
 .barArea {
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 2px solid #4a456c;
+  border-top: 2px solid #3f3b63;
 }
 
 .barLabels {
@@ -280,8 +283,9 @@
   width: 100%;
   height: 24px;
   padding: 2px;
-  border: 3px solid #fff4d4;
-  background: #0d0c16;
+  border: 2px solid #6b6694;
+  background: #141326;
+  box-shadow: none;
   border-radius: 0;
   overflow: hidden;
 }
@@ -295,13 +299,13 @@
 
 .barMoyu {
   background: var(--green-bright);
-  border-right: 2px solid #0d0c16;
-  box-shadow: inset 0 -5px 0 rgba(20, 19, 38, 0.28);
+  border-right: 2px solid #141326;
+  box-shadow: none;
 }
 
 .barOwen {
   background: var(--brown-bright);
-  box-shadow: inset 0 -5px 0 rgba(20, 19, 38, 0.28);
+  box-shadow: none;
 }
 
 .barEmpty {
@@ -326,15 +330,16 @@
 .pendingNote {
   margin-top: 12px;
   padding: 8px 10px;
-  border: 2px solid #4a456c;
-  background: #141326;
-  color: #fff4d4;
+  border: 1px solid #3f3b63;
+  background: #17152c;
+  color: #e8e0f5;
+  box-shadow: none;
   font-size: 12px;
   line-height: 1.65;
   border-radius: 0;
 }
 
-/* —— 待结账单：像素战斗结算卡，固定浅米底 + 固定深字 —— */
+/* —— 待结账单：浅米色纸面容器 + 内部纯信息标签 + 一枚立体行动键 —— */
 .slipStage {
   min-width: 0;
 }
@@ -349,10 +354,10 @@
 .slip {
   position: relative;
   padding: 0 20px 20px;
-  border: 3px solid #0d0c16;
+  border: 2px solid #0d0c16;
   background-color: #fff2d6;
   color: #261c18;
-  box-shadow: 6px 6px 0 #0d0c16;
+  box-shadow: none;
   border-radius: 0;
   --ink: #261c18;
   --ink-2: #3d2b23;
@@ -369,7 +374,7 @@
   gap: 6px 12px;
   margin: 0 -20px 18px;
   padding: 8px 14px;
-  border-bottom: 3px solid #261c18;
+  border-bottom: 2px solid #261c18;
   background: #1d1b2e;
   color: #fff4d4;
   font-family: var(--font-mono);
@@ -414,7 +419,7 @@
 }
 
 .payerOwen {
-  color: #8a3a12;
+  color: #7a2e12;
 }
 
 .payerEmpty {
@@ -425,26 +430,27 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 74px;
-  height: 74px;
-  border: 3px solid #b32b1a;
-  background: #fff9eb;
-  color: #b32b1a;
-  box-shadow: 3px 3px 0 rgba(179, 43, 26, 0.25);
+  width: 68px;
+  height: 68px;
+  border: 2px solid #b32b1a;
+  background: #ffe1d8;
+  color: #9c2828;
+  box-shadow: none;
   font-family: var(--font-display);
   font-size: 24px;
   line-height: 1;
   letter-spacing: 0.05em;
   border-radius: 0;
-  transform: rotate(-3deg);
+  transform: none;
 }
 
 .payerNote {
   margin-top: 12px;
   padding: 10px 12px;
-  border: 2px solid #261c18;
+  border: 1px solid #e5cf9e;
   background: #fff9eb;
   color: #261c18;
+  box-shadow: none;
   font-size: 14px;
   line-height: 1.7;
   border-radius: 0;
@@ -454,7 +460,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px 10px;
   margin-top: 16px;
 }
 
@@ -464,17 +470,18 @@
   line-height: 1.4;
 }
 
-.slipMeta b {
+/* 夜猫鉴定称号：朴素浅金米色签，去粗黑框、去阴影 */
+.titleBadge {
   display: inline-block;
-  padding: 4px 10px;
-  border: 2px solid #261c18;
-  background: #ffd964;
+  padding: 3px 8px;
+  border: 0;
+  background: #f2e2bd;
   color: #261c18;
-  box-shadow: 3px 3px 0 #261c18;
+  box-shadow: none;
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.3;
+  line-height: 1.35;
   border-radius: 0;
 }
 
@@ -486,7 +493,7 @@
   gap: 12px;
   margin-top: 20px;
   padding-top: 14px;
-  border-top: 3px solid #261c18;
+  border-top: 2px solid #d9bd8c;
 }
 
 .slipFoot > span {
@@ -495,16 +502,18 @@
   line-height: 1.5;
 }
 
+/* 去交凭证：实心金米立体按键（与底部常驻大红 CTA 区分主次，且在米白账单上极醒目） */
 .slipAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
-  padding: 8px 14px;
+  gap: 6px;
+  min-height: 48px;
+  padding: 8px 16px;
   border: 2px solid #261c18;
-  background: #b32b1a;
-  color: #fff9eb;
-  box-shadow: 3px 3px 0 #261c18;
+  background: #ffd964;
+  color: #261c18;
+  box-shadow: 4px 4px 0 #261c18;
   font-family: var(--font-display);
   font-size: 14px;
   line-height: 1.2;
@@ -514,19 +523,20 @@
 }
 
 .slipAction:hover:not(:disabled) {
-  background: #9c2415;
+  background: #ffc928;
 }
 
 .slipAction:active:not(:disabled) {
   transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 #261c18;
+  box-shadow: 2px 2px 0 #261c18;
 }
 
 .slipAction:disabled {
-  background: #6b4e3b;
-  color: #fff9eb;
+  background: #efe5d2;
+  color: #5a4032;
   opacity: 1;
-  box-shadow: 2px 2px 0 #261c18;
+  border-color: #8f7658;
+  box-shadow: 2px 2px 0 #8f7658;
 }
 
 @media (max-width: 980px) {
@@ -564,7 +574,6 @@
 
   .scoreBoard {
     padding: 12px;
-    box-shadow: 4px 4px 0 #0d0c16;
   }
 
   .boardBar {
@@ -594,7 +603,6 @@
   .avatarBox {
     width: 52px;
     height: 52px;
-    border-width: 2px;
   }
 
   .avatarBox svg {
@@ -627,12 +635,10 @@
     width: 36px;
     height: 36px;
     font-size: 16px;
-    border-width: 2px;
   }
 
   .slip {
     padding: 0 14px 14px;
-    box-shadow: 4px 4px 0 #0d0c16;
   }
 
   .slipHead {
@@ -649,14 +655,22 @@
   }
 
   .stamp {
-    width: 64px;
-    height: 64px;
+    width: 60px;
+    height: 60px;
     font-size: 22px;
   }
 
   .payerNote {
     padding: 8px 10px;
     font-size: 12px;
+  }
+
+  .slipFoot {
+    justify-content: space-between;
+  }
+
+  .slipAction {
+    flex: 0 0 auto;
   }
 }
 
@@ -680,8 +694,8 @@
   }
 
   .stamp {
-    width: 56px;
-    height: 56px;
+    width: 54px;
+    height: 54px;
     font-size: 20px;
   }
 
@@ -691,6 +705,15 @@
 
   .payerEmpty {
     font-size: 26px;
+  }
+
+  .slipFoot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .slipAction {
+    width: 100%;
   }
 }
 

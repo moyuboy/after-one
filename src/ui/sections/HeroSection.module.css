@@ -39,16 +39,17 @@
   white-space: nowrap;
 }
 
+/* 「打烊线」：纯信息色签，无粗黑框、无按钮硬投影 */
 .heroNumberNote {
   display: inline-flex;
   flex-direction: column;
   gap: 2px;
   margin-bottom: 6px;
   padding: 5px 9px;
-  border: 2px solid #261c18;
-  background: #b32b1a;
-  color: #fff9eb;
-  box-shadow: 3px 3px 0 var(--ink);
+  border: 0;
+  background: #ffe1d8;
+  color: #9c2828;
+  box-shadow: none;
   font-family: var(--font-display);
   font-size: 14px;
   line-height: 1.25;
@@ -58,7 +59,7 @@
 .heroNumberNote small {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: #fff9eb;
+  color: #9c2828;
   line-height: 1.2;
 }
 
@@ -75,10 +76,10 @@
   display: inline-block;
   margin-top: 4px;
   padding: 2px 10px 4px;
-  border: 3px solid #261c18;
+  border: 0;
   background: #ffd964;
   color: #261c18;
-  box-shadow: 4px 4px 0 #261c18;
+  box-shadow: none;
   border-radius: 0;
 }
 
@@ -93,11 +94,11 @@
 .mobileBrandMark {
   display: inline-block;
   margin-left: 4px;
-  padding: 0 6px 2px;
-  border: 2px solid #261c18;
+  padding: 1px 6px;
+  border: 0;
   background: #ffd964;
   color: #261c18;
-  box-shadow: 3px 3px 0 #261c18;
+  box-shadow: none;
 }
 
 .nowrap {
@@ -112,6 +113,7 @@
   line-height: 1.8;
 }
 
+/* 步骤提示：浅米底小色签（无框、无投影） */
 .heroSteps {
   display: flex;
   flex-wrap: wrap;
@@ -123,12 +125,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 5px 10px;
-  border: 2px solid var(--ink);
-  background: var(--paper-2);
-  color: var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 0;
+  background: #efe5d2;
+  color: #261c18;
+  box-shadow: none;
   font-size: 12px;
   line-height: 1.3;
   border-radius: 0;
@@ -136,31 +138,41 @@
 }
 
 .heroSteps b {
-  color: var(--red-text);
+  color: #9c2828;
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 400;
+}
+
+:global(:root[data-theme='dark']) .heroSteps span {
+  background: #3b375e;
+  color: #f7e7c4;
+}
+
+:global(:root[data-theme='dark']) .heroSteps b {
+  color: #ffb36b;
 }
 
 .heroActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
+  gap: 12px 14px;
   margin-top: 22px;
 }
 
+/* 桌面导航锚点：做成实色立体按键（明确可点） */
 .heroBillLink {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 8px 14px;
+  min-height: 48px;
+  padding: 8px 16px;
   border: 2px solid #261c18;
-  background: #261c18;
-  color: #ffd964;
-  box-shadow: 4px 4px 0 var(--red-text);
+  background: #fff9eb;
+  color: #261c18;
+  box-shadow: 4px 4px 0 #261c18;
   font-family: var(--font-display);
   font-size: 14px;
   line-height: 1.2;
@@ -169,27 +181,39 @@
 }
 
 .heroBillLink:hover {
-  background: #3d2b23;
+  background: #f2e2bd;
 }
 
 .heroBillLink:active {
   transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 var(--red-text);
+  box-shadow: 2px 2px 0 #261c18;
 }
 
 .heroRuleLink {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  color: var(--ink);
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 2px solid #261c18;
+  background: #ffe8b8;
+  color: #261c18;
+  box-shadow: 4px 4px 0 #261c18;
+  font-family: var(--font-display);
   font-size: 14px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 2px;
+  line-height: 1.2;
+  border-radius: 0;
+  transition: none;
 }
 
 .heroRuleLink:hover {
-  color: var(--red-text);
+  background: #ffd964;
+}
+
+.heroRuleLink:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #261c18;
 }
 
 .sceneFrame {
@@ -210,7 +234,7 @@
   top: 8px;
   left: 8px;
   padding: 2px 7px;
-  border: 2px solid #261c18;
+  border: 0;
   background: #ffd964;
   color: #261c18;
   font-size: 12px;
@@ -225,7 +249,7 @@
   image-rendering: pixelated;
 }
 
-/* —— 右侧游戏存档面板 —— */
+/* —— 右侧游戏存档面板（外框是窗口容器；内部信息块与按键严格区分） —— */
 .saveCol {
   min-width: 0;
 }
@@ -315,15 +339,21 @@
   gap: 6px;
 }
 
+/* 「当前夜」：浅米灰小色签，去粗黑框、去投影、不旋转 */
 .currentTag {
-  padding: 1px 5px;
-  border: 2px solid var(--ink);
-  background: var(--paper-3);
-  color: var(--ink);
+  padding: 1px 6px;
+  border: 0;
+  background: #efe5d2;
+  color: #261c18;
   font-size: 12px;
-  line-height: 1.3;
+  line-height: 1.35;
   border-radius: 0;
   white-space: nowrap;
+}
+
+:global(:root[data-theme='dark']) .currentTag {
+  background: #3b375e;
+  color: #f7e7c4;
 }
 
 .dateText {
@@ -334,14 +364,16 @@
   white-space: nowrap;
 }
 
-/* BOSS 悬赏 / 任务提示框：固定黄底深字，深浅主题都清晰 */
+/* 本轮买单结论：固定暖黄实色底块 + 固定深字；去黑框、去硬阴影 */
 .verdictBox {
+  --ink: #261c18;
+  --ink-soft: #4a3328;
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 3px solid #261c18;
+  border: 1px solid #e8be55;
   background: #ffd964;
   color: #261c18;
-  box-shadow: 4px 4px 0 #261c18;
+  box-shadow: none;
   border-radius: 0;
 }
 
@@ -353,17 +385,28 @@
 }
 
 .verdictLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: #261c18;
   font-family: var(--font-display);
   font-size: 12px;
   line-height: 1.3;
 }
 
+.verdictMark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  background: #b32b1a;
+}
+
 .verdictTieTag {
-  padding: 1px 5px;
-  border: 2px solid #b32b1a;
-  background: #fff9eb;
-  color: #b32b1a;
+  padding: 1px 6px;
+  border: 0;
+  background: #fff3d1;
+  color: #9c2828;
   font-size: 12px;
   line-height: 1.3;
   border-radius: 0;
@@ -418,6 +461,7 @@
   margin-bottom: 12px;
 }
 
+/* 每人一行状态区：浅底色槽（无投影），不是按钮 */
 .row {
   display: flex;
   align-items: center;
@@ -426,8 +470,9 @@
   gap: 6px 8px;
   min-height: 46px;
   padding: 5px 8px;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--ink-line);
   background: var(--paper-3);
+  box-shadow: none;
   border-radius: 0;
 }
 
@@ -444,8 +489,9 @@
   flex: 0 0 auto;
   width: 38px;
   height: 38px;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--ink-line);
   background: #fff9eb;
+  box-shadow: none;
   border-radius: 0;
   overflow: hidden;
 }
@@ -460,10 +506,11 @@
 
 .youTag {
   padding: 1px 4px;
-  border: 2px solid var(--ink-soft);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-soft);
   font-size: 12px;
-  line-height: 1.2;
+  line-height: 1.3;
   border-radius: 0;
 }
 
@@ -494,7 +541,9 @@
 .calmBadge,
 .lateSubmitBadge {
   display: inline-block;
-  padding: 2px 5px;
+  padding: 2px 6px;
+  border: 0;
+  box-shadow: none;
   font-size: 12px;
   line-height: 1.3;
   border-radius: 0;
@@ -502,26 +551,31 @@
 }
 
 .lateBadge {
-  border: 2px solid #b32b1a;
-  background: #ffe1d6;
-  color: #a52313;
+  background: #ffe1d8;
+  color: #9c2828;
 }
 
 .calmBadge {
-  border: 2px solid #1d5638;
-  background: #d6f0cf;
-  color: #1d5638;
+  background: #d8f3dc;
+  color: #1f5c3a;
 }
 
 .lateSubmitBadge {
-  border: 2px solid #261c18;
-  background: #261c18;
-  color: #ffd964;
+  background: #efe5d2;
+  color: #261c18;
 }
 
+:global(:root[data-theme='dark']) .lateSubmitBadge {
+  background: #3b375e;
+  color: #f7e7c4;
+}
+
+/* 「还没交凭证」：朴素灰字，不套虚线框、无阴影 */
 .emptyBadge {
-  padding: 2px 6px;
-  border: 2px dashed var(--ink-soft);
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink-soft);
   font-size: 12px;
   line-height: 1.35;
@@ -535,8 +589,8 @@
 
 .evidenceCta {
   min-height: 54px;
-  border: 3px solid #261c18 !important;
-  background: #c93420 !important;
+  border: 2px solid #261c18 !important;
+  background: #c9321e !important;
   color: #fff9eb !important;
   box-shadow: 4px 4px 0 #261c18 !important;
   font-size: 20px;
@@ -555,29 +609,77 @@
   box-shadow: 2px 2px 0 #261c18 !important;
 }
 
+/* 桌面次按钮：白/浅米实色 + 2px 深框 + 4px 硬阴影 */
 .peekBtn {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   margin-top: 10px;
-  padding: 6px 10px;
-  border: 2px solid var(--ink);
-  background: var(--paper-3);
-  color: var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
-  font-size: 12px;
+  padding: 8px 12px;
+  border: 2px solid #261c18;
+  background: #fff9eb;
+  color: #261c18;
+  box-shadow: 4px 4px 0 #261c18;
+  font-family: var(--font-display);
+  font-size: 14px;
   line-height: 1.3;
   border-radius: 0;
+  transition: none;
 }
 
 .peekBtn:hover {
-  background: var(--surface-hover);
+  background: #f2e2bd;
+}
+
+.peekBtn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #261c18;
 }
 
 .mobileActions {
   display: none;
+}
+
+.mobilePrimaryBtn,
+.mobileGhostBtn,
+.mobileOfflineBtn {
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 2px solid #261c18;
+  box-shadow: 4px 4px 0 #261c18;
+  color: #261c18;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 1.2;
+  border-radius: 0;
+  transition: none;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mobilePrimaryBtn {
+  background: #ffd964;
+  color: #261c18;
+}
+
+.mobileGhostBtn,
+.mobileOfflineBtn {
+  background: #fff9eb;
+  color: #261c18;
+}
+
+.mobilePrimaryBtn:active,
+.mobileGhostBtn:active,
+.mobileOfflineBtn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #261c18;
 }
 
 .saveFoot {
@@ -629,18 +731,18 @@
 /* —— 手机与小平板：存档卡即首屏，一眼看到买单人与双人状态 —— */
 @media (max-width: 880px) {
   .hero {
-    padding: 10px 0 24px;
+    padding: 8px 0 20px;
   }
 
   .heroGrid {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     align-items: stretch;
   }
 
   .heroKicker {
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     font-size: 12px;
     line-height: 1.3;
   }
@@ -651,8 +753,8 @@
   }
 
   .heroTitle {
-    font-size: 22px;
-    line-height: 1.3;
+    font-size: 21px;
+    line-height: 1.28;
   }
 
   .desktopBrandLine {
@@ -673,36 +775,36 @@
   }
 
   .winBar {
-    min-height: 32px;
-    padding: 5px 10px;
+    min-height: 30px;
+    padding: 4px 10px;
   }
 
   .saveBody {
-    padding: 10px 12px 10px;
+    padding: 9px 10px 10px;
   }
 
   .metaRow {
-    margin-bottom: 8px;
+    margin-bottom: 7px;
   }
 
   .verdictBox {
-    margin-bottom: 10px;
-    padding: 8px 10px;
-    box-shadow: 3px 3px 0 #261c18;
+    margin-bottom: 8px;
+    padding: 7px 10px;
+    box-shadow: none;
   }
 
   .verdictPayer {
     margin-top: 2px;
-    font-size: 30px;
-    line-height: 1.15;
+    font-size: 28px;
+    line-height: 1.14;
   }
 
   .verdictNone {
-    font-size: 26px;
+    font-size: 25px;
   }
 
   .verdictDetail {
-    margin-top: 4px;
+    margin-top: 3px;
   }
 
   .rows {
@@ -712,16 +814,16 @@
 
   .row {
     min-height: 44px;
-    padding: 4px 7px;
+    padding: 4px 8px;
   }
 
   .avatarBox {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
   }
 
   .clockText {
-    font-size: 20px;
+    font-size: 19px;
   }
 
   .desktopActions {
@@ -740,47 +842,13 @@
     margin-top: 2px;
   }
 
-  .mobilePrimaryBtn,
-  .mobileGhostBtn {
-    min-height: 46px;
-    padding: 8px 12px;
-    font-family: var(--font-display);
-    font-size: 14px;
-    line-height: 1.2;
-    border-radius: 0;
-    transition: none;
-    text-align: center;
-  }
-
   .mobilePrimaryBtn {
-    flex: 1 1 130px;
-    border: 2px solid #261c18;
-    background: #c93420;
-    color: #fff9eb;
-    box-shadow: 3px 3px 0 #261c18;
+    flex: 1 1 128px;
   }
 
-  .mobileGhostBtn {
-    flex: 0 1 auto;
-    border: 2px solid var(--ink);
-    background: var(--paper-3);
-    color: var(--ink);
-    box-shadow: 3px 3px 0 var(--ink);
-  }
-
-  .mobilePrimaryBtn:active,
-  .mobileGhostBtn:active {
-    transform: translate(2px, 2px);
-    box-shadow: 1px 1px 0 #261c18;
-  }
-
-  .offlineLabel {
-    font-size: 12px;
-    color: var(--ink-soft);
-  }
-
-  .saveFoot {
-    display: none;
+  .mobileGhostBtn,
+  .mobileOfflineBtn {
+    flex: 1 1 118px;
   }
 
   .mobileSceneBanner {
@@ -790,11 +858,11 @@
     justify-content: center;
     width: 100%;
     max-width: 560px;
-    height: 112px;
-    margin: 12px auto 0;
-    border: 3px solid var(--ink);
+    height: 104px;
+    margin: 10px auto 0;
+    border: 2px solid var(--ink);
     background: var(--paper-2);
-    box-shadow: 4px 4px 0 var(--ink);
+    box-shadow: none;
     border-radius: 0;
     overflow: hidden;
   }
@@ -805,7 +873,7 @@
     top: 6px;
     left: 6px;
     padding: 1px 5px;
-    border: 2px solid #261c18;
+    border: 0;
     background: #ffd964;
     color: #261c18;
     font-size: 12px;
@@ -814,7 +882,7 @@
 
   .duoCompact {
     display: block;
-    height: 108px;
+    height: 100px;
     width: auto;
     max-width: 100%;
     image-rendering: pixelated;
@@ -822,19 +890,20 @@
 
   .currentNightNote {
     max-width: 560px;
-    margin: 10px auto 0;
+    margin: 8px auto 0;
     font-size: 12px;
     line-height: 1.6;
     text-align: left;
   }
 
+  /* 玩法说明折叠：整条 summary 就是一枚实色立体按键，右侧方框 ＋ / － */
   .mobileAbout {
     display: block;
     max-width: 560px;
     margin: 10px auto 0;
-    border: 2px solid var(--ink);
-    background: var(--paper-2);
-    box-shadow: 3px 3px 0 var(--ink);
+    border: 0;
+    background: transparent;
+    box-shadow: none;
     border-radius: 0;
   }
 
@@ -842,35 +911,71 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 44px;
-    padding: 8px 10px;
-    color: var(--ink);
+    gap: 10px;
+    width: 100%;
+    min-height: 50px;
+    padding: 8px 10px 8px 12px;
+    border: 2px solid #261c18;
+    background: #fff9eb;
+    color: #261c18;
+    box-shadow: 4px 4px 0 #261c18;
     font-family: var(--font-display);
     font-size: 14px;
     line-height: 1.3;
     list-style: none;
     cursor: pointer;
+    border-radius: 0;
+    transition: none;
   }
 
   .mobileAbout summary::-webkit-details-marker {
     display: none;
   }
 
-  .mobileAbout summary small {
-    color: var(--ink-soft);
-    font-size: 12px;
+  .mobileAbout summary:active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 #261c18;
+  }
+
+  .mobileAbout summary::after {
+    content: '+';
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border: 2px solid #261c18;
+    background: #ffd964;
+    color: #261c18;
+    font-family: var(--font-mono);
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  .mobileAbout[open] summary::after {
+    content: '−';
+  }
+
+  .mobileAbout[open] summary {
+    margin-bottom: 6px;
+  }
+
+  .aboutSummaryText {
+    min-width: 0;
+    color: #261c18;
   }
 
   .mobileAboutBody {
-    padding: 0 10px 12px;
-    border-top: 2px solid var(--ink-line);
+    padding: 10px 12px 12px;
+    border: 1px solid var(--ink-line);
+    background: var(--paper-2);
     color: var(--ink-soft);
     font-size: 12px;
     line-height: 1.75;
   }
 
   .mobileAboutBody p:first-child {
-    margin-top: 10px;
+    margin-top: 0;
   }
 
   .mobileAboutBody p + p {
@@ -880,26 +985,38 @@
   .mobileJumpLink {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    margin-top: 6px;
-    color: var(--red-text);
-    font-size: 12px;
-    text-decoration: underline;
-    text-underline-offset: 4px;
+    justify-content: center;
+    gap: 6px;
+    min-height: 46px;
+    margin-top: 10px;
+    padding: 8px 12px;
+    border: 2px solid #261c18;
+    background: #ffe8b8;
+    color: #261c18;
+    box-shadow: 3px 3px 0 #261c18;
+    font-family: var(--font-display);
+    font-size: 13px;
+    line-height: 1.3;
+    border-radius: 0;
+  }
+
+  .mobileJumpLink:active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 #261c18;
   }
 }
 
 @media (max-width: 360px) {
   .heroTitle {
-    font-size: 20px;
+    font-size: 19px;
   }
 
   .verdictPayer {
-    font-size: 26px;
+    font-size: 25px;
   }
 
   .verdictNone {
-    font-size: 24px;
+    font-size: 23px;
   }
 
   .verdictTieTag {
@@ -912,6 +1029,13 @@
 
   .nextDayTag {
     font-size: 12px;
+  }
+
+  .mobilePrimaryBtn,
+  .mobileGhostBtn,
+  .mobileOfflineBtn {
+    flex: 1 1 100%;
+    font-size: 14px;
   }
 }
 

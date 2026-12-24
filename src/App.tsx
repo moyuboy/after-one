@@ -247,11 +247,20 @@ function AppView() {
 
       <header className={styles.topbar}>
         <div className={`container ${styles.topbarInner}`}>
-          <Brand />
+          <Brand asLink={false} />
           <nav className={styles.nav} aria-label="页面导航">
-            <a href="#bill">对账单</a>
-            <a href="#ledger">夜账明细</a>
-            <a href="#rules">桌上的规矩</a>
+            <a href="#bill">
+              <span className={styles.navIcon} aria-hidden="true">▸</span>
+              对账单
+            </a>
+            <a href="#ledger">
+              <span className={styles.navIcon} aria-hidden="true">▸</span>
+              夜账明细
+            </a>
+            <a href="#rules">
+              <span className={styles.navIcon} aria-hidden="true">▸</span>
+              桌上的规矩
+            </a>
           </nav>
           <button
             type="button"
@@ -263,9 +272,9 @@ function AppView() {
             <span className={`${styles.seatDot} ${styles[playerId]}`} aria-hidden="true" />
             <span className={styles.seatButtonText}>
               {PLAYER_META[playerId].name}
-              <small>账本</small>
+              <small>管理</small>
             </span>
-            <IconSettings size={19} />
+            <IconSettings size={18} />
           </button>
           <button
             type="button"
@@ -286,11 +295,24 @@ function AppView() {
             <span className={styles.offlineDot} aria-hidden="true" />
             <p>离线中 · 先看上次同步的账本，交凭证需要联网。</p>
             <button type="button" className={styles.offlineRetry} onClick={() => void store.refresh()}>
-              重试
+              重试<span className={styles.retryArrow} aria-hidden="true">▶</span>
             </button>
           </div>
         </div>
       )}
+
+      <nav className={styles.mobileQuickNav} aria-label="快捷跳转">
+        <span className={styles.mobileQuickLabel}>跳到</span>
+        <a href="#bill" className={styles.quickLink}>
+          <span className={styles.quickIcon} aria-hidden="true">▸</span>比分
+        </a>
+        <a href="#ledger" className={styles.quickLink}>
+          <span className={styles.quickIcon} aria-hidden="true">▸</span>夜账
+        </a>
+        <a href="#rules" className={styles.quickLink}>
+          <span className={styles.quickIcon} aria-hidden="true">▸</span>规矩
+        </a>
+      </nav>
 
       <main>
         <HeroSection
@@ -309,23 +331,28 @@ function AppView() {
       <footer className={styles.footer}>
         <div className={`container ${styles.footerInner}`}>
           <div className={styles.footerBrand}>
-            <Brand light />
+            <Brand light asLink={false} />
             <p className={styles.footerMotto}>把两个人的熬夜，记成一本明明白白的饭账。</p>
           </div>
           <div className={styles.footerCols}>
             <div>
-              <span className={styles.footerLabel}>桌子</span>
+              <span className={styles.footerLabel}>桌号</span>
               <p>2 号桌 · 第 {roundLabel} 局 · 固定两位常客</p>
             </div>
             <div>
-              <span className={styles.footerLabel}>时间</span>
+              <span className={styles.footerLabel}>时区</span>
               <p>一律按北京时间（UTC+8）记</p>
             </div>
             <div>
-              <span className={styles.footerLabel}>凭证</span>
+              <span className={styles.footerLabel}>私密</span>
               <p>只给摸鱼和 Owen 的私有账本看，不公开展示</p>
             </div>
           </div>
+        </div>
+        <div className={`container ${styles.footerLinks}`}>
+          <a href="#top" className={styles.footerTopLink}>▶ 回到顶部</a>
+          <a href="#bill" className={styles.footerJumpLink}>▸ 看对账单</a>
+          <a href="#ledger" className={styles.footerJumpLink}>▸ 翻夜账</a>
         </div>
         <div className={`container ${styles.footerBottom}`}>
           <span>一点以后 · AFTER ONE · {new Date().getFullYear()} 起营业</span>
@@ -342,13 +369,15 @@ function AppView() {
         >
           <span className={styles.dockHpRow}>
             <span className={styles.dockHeart} aria-hidden="true">
-              <IconHeart size={18} />
+              <IconHeart size={16} />
             </span>
             <strong className={styles.dockPayer}>{dockBill.payerId ? `${dockBill.payerName}请` : '还没开张'}</strong>
+            <span className={styles.dockUpHint} aria-hidden="true">▴</span>
           </span>
           <span className={styles.dockLabel}>
             <span className={styles.dockScoreValue}>{vm.tally.late.moyu}:{vm.tally.late.owen}</span>
             <span className={styles.dockRound}>第 {roundLabel} 局</span>
+            <span className={styles.dockTapHint}>点看首屏</span>
           </span>
         </button>
         <button
@@ -358,8 +387,10 @@ function AppView() {
           disabled={state.sync === 'offline'}
           data-testid="dock-evidence-cta"
         >
+          <span className={styles.dockKeyCap} aria-hidden="true">A</span>
           <IconCamera size={18} />
           {state.sync === 'offline' ? '离线中' : defaultOwnDone ? '改凭证' : defaultNightInfo.isPendingLastNight ? '补昨夜' : '交凭证'}
+          {state.sync !== 'offline' && <span className={styles.dockBtnArrow} aria-hidden="true">▶</span>}
         </button>
       </div>
 

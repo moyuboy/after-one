@@ -1,33 +1,31 @@
-import { useMemo } from 'react';
 import type { CSSProperties } from 'react';
+import {
+  DUO_FULL_SRC,
+  MOYU_BUST_SRC,
+  MOYU_FULL_SRC,
+  OWEN_BUST_SRC,
+  OWEN_FULL_SRC,
+} from './pixelSpriteAssets';
 
 /**
- * 像素人物与双人夜宵场景：全部由「字符像素矩阵 PixelGrid + 调色板 + gridToRects 水平连续合并」生成。
- * 每一个像素都是整数坐标正方形，外层 <svg shapeRendering="crispEdges">，放大任意倍零抗锯齿毛边。
- * 字符 '.' 统一代表透明像素。
+ * 立绘素材组件：统一使用用户提供的像素立绘（透明底 PNG data URL，内联以支持单文件离线）。
+ * 角色归属（不可对调）：
+ * - 摸鱼（moyu）= 白毛银灰短发、细银框眼镜、眯眼比耶、深蓝黑棒球外套
+ * - Owen（owen）= 黑短发、红棕鹿角发箍、黑方框眼镜、黑大衣配红格围巾
  */
-export type PixelGrid = readonly string[];
-export type PixelPalette = Readonly<Record<string, string>>;
 export type AvatarMood = 'normal' | 'happy' | 'tired' | 'eating';
 
-interface RectSpec {
-  key: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  fill: string;
-}
+export type PixelGrid = readonly string[];
+export type PixelPalette = Readonly<Record<string, string>>;
 
-/** 纯函数：遍历 PixelGrid，将水平方向连续相同颜色字符合并为一个 width=len、height=scale 的矩形 */
 export function gridToRects(
   rows: PixelGrid,
   palette: PixelPalette,
   scale = 1,
   ox = 0,
   oy = 0,
-): RectSpec[] {
-  const rects: RectSpec[] = [];
+) {
+  const rects: { key: string; x: number; y: number; w: number; h: number; fill: string }[] = [];
   for (let y = 0; y < rows.length; y++) {
     const row = rows[y];
     let x = 0;
@@ -37,14 +35,7 @@ export function gridToRects(
       while (end < row.length && row[end] === ch) end++;
       const fill = palette[ch];
       if (ch !== '.' && ch !== ' ' && fill) {
-        rects.push({
-          key: `${x}-${y}-${end - x}`,
-          x: ox + x * scale,
-          y: oy + y * scale,
-          w: (end - x) * scale,
-          h: scale,
-          fill,
-        });
+        rects.push({ key: `${x}-${y}-${end - x}`, x: ox + x * scale, y: oy + y * scale, w: (end - x) * scale, h: scale, fill });
       }
       x = end;
     }
@@ -52,385 +43,75 @@ export function gridToRects(
   return rects;
 }
 
-// ===================== 摸鱼 PixelMoyu（36×36 字符矩阵） =====================
+function moodMotion(mood: AvatarMood | undefined): CSSProperties {
+  if (mood === 'happy') return { transform: 'scale(1.06)' };
+  if (mood === 'tired') return { transform: 'translateY(1px)' };
+  return {};
+}
 
-const MOYU_PALETTE: PixelPalette = {
-  k: '#261c18',
-  w: '#ffffff',
-  s: '#ffe3cd',
-  S: '#f0c3a5',
-  n: '#e0a184',
-  p: '#ffaab4',
-  t: '#ff8fa3',
-  m: '#9c2b36',
-  D: '#6b3f2e',
-  "~": '#cdeaf5',
-  h: '#5a3825',
-  H: '#7e5135',
-  d: '#3b2317',
-  b: '#b5906a',
-  r: '#8b2635',
-  R: '#ab3a4d',
-  q: '#641824',
-  f: '#f4eadc',
-  F: '#d8c6ad',
-  c: '#2d2a30',
-  C: '#47434f',
-  L: '#1d1b21',
-};
-
-// h 深棕主发、H 头发高光、d 发丝暗部；s/S 肤色；k 黑半框眉线上框、b #b5906a 浅金棕细下框；~ 镜片浅蓝反光；
-// r/R/q 酒红围巾、f/F 米白围巾；c/C 黑色大衣翻领；p 腮红。
-const MOYU_GRIDS: Readonly<Record<AvatarMood, PixelGrid>> = {
-    normal: [
-    "....................kkk.............",
-    "..............kkkkkkhhhk............",
-    "...........kkkhhhhhhhhhhkkk.........",
-    ".........kkhhhhhhhhhhhhhhhhkk.......",
-    ".......kkhhhHHHHhhhhhhhhhhhhhk......",
-    "......khhhhHHHHHhhhhhhhdhhhhhhk.....",
-    ".....khhhhHHHhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhhhhhhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhHHHhhhhhhhhhdhdhhhhhhhhk...",
-    "....khhhHHhhdhhhhhhhdhdhhhhhhhhhk...",
-    "....khhhhhhhhhdhhhhdhdhhhhhhhhhhk...",
-    "....khhhhhhhhhhhhhhhhhhhhhhhhhhk....",
-    "....hhhhhhhhhhhhhhhhhhhhhhhhhhhh....",
-    "....hhhhddhhhddhhhhhddhhhhddhhhh....",
-    "....hhsssssDDDDssssssDDDDssssshh....",
-    ".....hhkkkkkkkkBBBBBBkkkkkkkkhh.....",
-    "....khhkkkkkkkkkkkkkkkkkkkkkkhhk....",
-    "....khhhkkkkkkksssssskkkkkkkhhhk....",
-    "....khhhkkswkksbbssbbswkkskkhhhk....",
-    "....kkkkkkskkksbssssbskkkskkkkkk....",
-    "......sskkskkDsbssssbskkDskkss......",
-    "......kkkbbbbbbbssssbbbbbbbkkk......",
-    "........kspppssssnssssspppsk........",
-    "........kssssssskssksssssssk........",
-    "........ksssssssskkssssssssk........",
-    ".........kSSSSSSSSSSSSSSSSk.........",
-    "........kkkkkkkkkkkkkkkkkkkk........",
-    "..kkkkkkkqqqqqqqqqqqqqqqqqqkkkkkkk..",
-    "..kckCCkkRRRRRRRRRRRRRRRRRRkCkccck..",
-    "..kckCCCkffffffffffffffFFFFkCCkcck..",
-    "..kcckCCkffffffffffffffFFFFkCkccck..",
-    "..kccckkkqkkkkkkkqqqqqqqqqqkkcccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckrrrrrkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-  ],   happy: [
-    "....................kkk.............",
-    "..............kkkkkkhhhk............",
-    "...........kkkhhhhhhhhhhkkk.........",
-    ".........kkhhhhhhhhhhhhhhhhkk.......",
-    ".......kkhhhHHHHhhhhhhhhhhhhhk......",
-    "......khhhhHHHHHhhhhhhhdhhhhhhk.....",
-    ".....khhhhHHHhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhhhhhhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhHHHhhhhhhhhhdhdhhhhhhhhk...",
-    "....khhhHHhhdhhhhhhhdhdhhhhhhhhhk...",
-    "....khhhhhhhhhdhhhhdhdhhhhhhhhhhk...",
-    "....khhhhhhhhhhhhhhhhhhhhhhhhhhk....",
-    "....hhhhhhhhhhhhhhhhhhhhhhhhhhhh....",
-    "....hhhhddhhhddhhhhhddhhhhddhhhh....",
-    "....hhsssssDDDDssssssDDDDssssshh....",
-    ".....hhkkkkkkkkBBBBBBkkkkkkkkhh.....",
-    "....khhkkkkkkkkkkkkkkkkkkkkkkhhk....",
-    "....khhhkkkkkkksssssskkkkkkkhhhk....",
-    "....khhhkksskssbbssbbssksskkhhhk....",
-    "....kkkkkksksksbssssbskskskkkkkk....",
-    "......sskksksksbssssbskskskkss......",
-    "......kkkbbbbbbbssssbbbbbbbkkk......",
-    "........kspppssssnssssspppsk........",
-    "........ksspsssksssksssspssk........",
-    "........kssssssskkkssssssssk........",
-    ".........kSSSSSSSSSSSSSSSSk.........",
-    "........kkkkkkkkkkkkkkkkkkkk........",
-    "..kkkkkkkqqqqqqqqqqqqqqqqqqkkkkkkk..",
-    "..kckCCkkRRRRRRRRRRRRRRRRRRkCkccck..",
-    "..kckCCCkffffffffffffffFFFFkCCkcck..",
-    "..kcckCCkffffffffffffffFFFFkCkccck..",
-    "..kccckkkqkkkkkkkqqqqqqqqqqkkcccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckrrrrrkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-  ],   tired: [
-    "....................kkk.............",
-    "..............kkkkkkhhhk............",
-    "...........kkkhhhhhhhhhhkkk.........",
-    ".........kkhhhhhhhhhhhhhhhhkk.......",
-    ".......kkhhhHHHHhhhhhhhhhhhhhk......",
-    "......khhhhHHHHHhhhhhhhdhhhhhhk.....",
-    ".....khhhhHHHhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhhhhhhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhHHHhhhhhhhhhdhdhhhhhhhhk...",
-    "....khhhHHhhdhhhhhhhdhdhhhhhhhhhk...",
-    "....khhhhhhhhhdhhhhdhdhhhhhhhhhhk...",
-    "....khhhhhhhhhhhhhhhhhhhhhhhhhhk....",
-    "....hhhhhhhhhhhhhhhhhhhhhhhhhhhh....",
-    "....hhhhddhhhddhhhhhddhhhhddhhhh....",
-    "....hhsssssDDDDssssssDDDDssssshh....",
-    ".....hhkkkkkkkkBBBBBBkkkkkkkkhh.....",
-    "....khhkkkkkkkkkkkkkkkkkkkkkkhhk....",
-    "....khhhkkkkkkksssssskkkkkkkhhhk....",
-    "....khhhkksssssbbssbbssssskkhhhk....",
-    "....kkkkkkskkksbssssbskkkskkkkkk....",
-    "......sskksssssbssssbssssskkss......",
-    "......kkkbbbbbbbssssbbbbbbbkkk......",
-    "........kspppssssnssssspppsk........",
-    "........kssssssskkkksssssssk........",
-    "........kssssssssssssssssssk........",
-    ".........kSSSSSSSSSSSSSSSSk.........",
-    "........kkkkkkkkkkkkkkkkkkkk........",
-    "..kkkkkkkqqqqqqqqqqqqqqqqqqkkkkkkk..",
-    "..kckCCkkRRRRRRRRRRRRRRRRRRkCkccck..",
-    "..kckCCCkffffffffffffffFFFFkCCkcck..",
-    "..kcckCCkffffffffffffffFFFFkCkccck..",
-    "..kccckkkqkkkkkkkqqqqqqqqqqkkcccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckrrrrrkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-  ],   eating: [
-    "....................kkk.............",
-    "..............kkkkkkhhhk............",
-    "...........kkkhhhhhhhhhhkkk.........",
-    ".........kkhhhhhhhhhhhhhhhhkk.......",
-    ".......kkhhhHHHHhhhhhhhhhhhhhk......",
-    "......khhhhHHHHHhhhhhhhdhhhhhhk.....",
-    ".....khhhhHHHhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhhhhhhhhhhhhhhdhdhhhhhhk....",
-    "....khhhhHHHhhhhhhhhhdhdhhhhhhhhk...",
-    "....khhhHHhhdhhhhhhhdhdhhhhhhhhhk...",
-    "....khhhhhhhhhdhhhhdhdhhhhhhhhhhk...",
-    "....khhhhhhhhhhhhhhhhhhhhhhhhhhk....",
-    "....hhhhhhhhhhhhhhhhhhhhhhhhhhhh....",
-    "....hhhhddhhhddhhhhhddhhhhddhhhh....",
-    "....hhsssssDDDDssssssDDDDssssshh....",
-    ".....hhkkkkkkkkBBBBBBkkkkkkkkhh.....",
-    "....khhkkkkkkkkkkkkkkkkkkkkkkhhk....",
-    "....khhhkkkkkkksssssskkkkkkkhhhk....",
-    "....khhhkkswkksbbssbbswkkskkhhhk....",
-    "....kkkkkkskkksbssssbskkkskkkkkk....",
-    "......sskkskkDsbssssbskkDskkss......",
-    "......kkkbbbbbbbssssbbbbbbbkkk......",
-    "........kspppssssnssssspppsk........",
-    "........ksspsssskkkksssspssk........",
-    "........kssssssskmmksssssssk........",
-    ".........kSSSSSSSffSSSSSSSk.........",
-    "........kkkkkkkkkkkkkkkkkkkk........",
-    "..kkkkkkkqqqqqqqqqqqqqqqqqqkkkkkkk..",
-    "..kckCCkkRRRRRRRRRRRRRRRRRRkCkccck..",
-    "..kckCCCkffffffffffffffFFFFkCCkcck..",
-    "..kcckCCkffffffffffffffFFFFkCkccck..",
-    "..kccckkkqkkkkkkkqqqqqqqqqqkkcccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-    "..kccccccckrrrrrkcccccccccccccccck..",
-    "..kccccccckFffffkcccccccccccccccck..",
-  ], };
-
-// ===================== Owen PixelOwen（36×36 字符矩阵） =====================
-
-const OWEN_PALETTE: PixelPalette = {
-  k: '#261c18',
-  w: '#ffffff',
-  s: '#ffe3cd',
-  S: '#f0c3a5',
-  n: '#e0a184',
-  p: '#ffaab4',
-  t: '#ff8fa3',
-  m: '#9c2b36',
-  D: '#6b4f4a',
-  "~": '#cdeaf5',
-  h: '#d5d9e3',
-  H: '#f2f3f8',
-  d: '#a8afbd',
-  g: '#d4a348',
-  G: '#f7d77e',
-  v: '#22212a',
-  V: '#3c3a49',
-  j: '#3f5872',
-  J: '#5d7c9b',
-  q: '#2a3b4e',
-  c: '#2b2422',
-  C: '#4c3f38',
-};
-
-// h/H/d 银灰三色碎发（y 圆润头顶 + 偏右一撮小呆毛 + V 字碎刘海）；g/G 金框眼镜与金高光；
-// v/V 黑色高领毛衣、j/J/q 深蓝灰牛仔外套、Z? 此处 c/C 为斜挎包带。
-const OWEN_GRIDS: Readonly<Record<AvatarMood, PixelGrid>> = {
-    normal: [
-    "....................kHhk............",
-    "..............kkkkkkHhhk............",
-    "...........kkkhhhhhhhhhkkk..........",
-    ".........kkhhhhhhhhhhhhhhhkk........",
-    ".......kkhhhhHHHHHhhhhhhhhhhk.......",
-    "......khhhhHHHHHhhdhhhhhhhhhhk......",
-    ".....khhhHHHHHhhhhhdhhhhdhhhhhk.....",
-    "....khhhhHHHhhhhhhhdhhhhdhhhhhhk....",
-    "....khhhhhhhhhhhhhdhhhhdhhhhhhhk....",
-    "....khhhhhhhhhhhhdhhhhdhhhdhhhhk....",
-    "....khhhhhhhhhhhdhhhhdhhhdhhhhhk....",
-    "...khhhhhhhhhddhhdhhdhhhhhhhhhhhk...",
-    "...kdhhhkhHhhhHHhhhhhhhhhhhkhhhdk...",
-    "...kdhhhkhhshhshhdshhsdhshhkhhhdk...",
-    "...kdhhhkssshsssshssssshssskhhhdk...",
-    "...kdhhhkssbbbbssssssbbbbsskhhhdk...",
-    "...kdhhhksgGggssssssssgGggskhhhdk...",
-    "...kdhhgggGwkkggggggggwkksggghhdk...",
-    "...khhhhkgskkkgssssssgkkksgkhhhhk...",
-    "...k..sSkgskkDgssssssgkkDsgkSs..k...",
-    "......sskgssssgssssssgssssgkss......",
-    "......kkksggggssssssssggggskkk......",
-    "........kspppssssnssssspppsk........",
-    "........kssssssskssksssssssk........",
-    "........ksssssssskkssssssssk........",
-    ".........kSSSSSSSSSSSSSSSSk.........",
-    "..........kkkkkkkkkkkkkkkk..........",
-    "..kkkkkkkkkkkvVvVvVvVvCckkkkkkkkkk..",
-    "..kjkJJJjkjjvvvvvvvvvCcvjjkjJJJkjk..",
-    "..kjkJJJJjkjkkkkkkkkCckkjkjJJJJkjk..",
-    "..kjkJJJJJjkjjjjjjjCcjjkkjJJJJJkjk..",
-    "..kqqkkkkkkkjjjjjjCcjkjqkkkkkkkqqk..",
-    "..kqqqqqjjjjjjjjjCckkkkkjjjjjjjqqk..",
-    "..kqqqJqjjJjjjjjCcjqkGGkjjjqqqjqqk..",
-    "..kqqjjjjjjjjjjCcqqkkkkkjjjjjjjqqk..",
-    "..kqqqqqqqqqqqCcqqkqqqqqqqqqqqqqqk..",
-  ],   happy: [
-    "....................kHhk............",
-    "..............kkkkkkHhhk............",
-    "...........kkkhhhhhhhhhkkk..........",
-    ".........kkhhhhhhhhhhhhhhhkk........",
-    ".......kkhhhhHHHHHhhhhhhhhhhk.......",
-    "......khhhhHHHHHhhdhhhhhhhhhhk......",
-    ".....khhhHHHHHhhhhhdhhhhdhhhhhk.....",
-    "....khhhhHHHhhhhhhhdhhhhdhhhhhhk....",
-    "....khhhhhhhhhhhhhdhhhhdhhhhhhhk....",
-    "....khhhhhhhhhhhhdhhhhdhhhdhhhhk....",
-    "....khhhhhhhhhhhdhhhhdhhhdhhhhhk....",
-    "...khhhhhhhhhddhhdhhdhhhhhhhhhhhk...",
-    "...kdhhhkhHhhhHHhhhhhhhhhhhkhhhdk...",
-    "...kdhhhkhhshhshhdshhsdhshhkhhhdk...",
-    "...kdhhhkssshsssshssssshssskhhhdk...",
-    "...kdhhhkssbbbbssssssbbbbsskhhhdk...",
-    "...kdhhhksgGggssssssssgGggskhhhdk...",
-    "...kdhhgggGsksggggggggskssggghhdk...",
-    "...khhhhkgskskgssssssgksksgkhhhhk...",
-    "...k..sSkgskskgssssssgksksgkSs..k...",
-    "......sskgssssgssssssgssssgkss......",
-    "......kkksggggssssssssggggskkk......",
-    "........kspppssssnssssspppsk........",
-    "........ksspsssksssksssspssk........",
-    "........kssssssskkkssssssssk........",
-    ".........kSSSSSSSSSSSSSSSSk.........",
-    "..........kkkkkkkkkkkkkkkk..........",
-    "..kkkkkkkkkkkvVvVvVvVvCckkkkkkkkkk..",
-    "..kjkJJJjkjjvvvvvvvvvCcvjjkjJJJkjk..",
-    "..kjkJJJJjkjkkkkkkkkCckkjkjJJJJkjk..",
-    "..kjkJJJJJjkjjjjjjjCcjjkkjJJJJJkjk..",
-    "..kqqkkkkkkkjjjjjjCcjkjqkkkkkkkqqk..",
-    "..kqqqqqjjjjjjjjjCckkkkkjjjjjjjqqk..",
-    "..kqqqJqjjJjjjjjCcjqkGGkjjjqqqjqqk..",
-    "..kqqjjjjjjjjjjCcqqkkkkkjjjjjjjqqk..",
-    "..kqqqqqqqqqqqCcqqkqqqqqqqqqqqqqqk..",
-  ],   tired: [
-    "....................kHhk............",
-    "..............kkkkkkHhhk............",
-    "...........kkkhhhhhhhhhkkk..........",
-    ".........kkhhhhhhhhhhhhhhhkk........",
-    ".......kkhhhhHHHHHhhhhhhhhhhk.......",
-    "......khhhhHHHHHhhdhhhhhhhhhhk......",
-    ".....khhhHHHHHhhhhhdhhhhdhhhhhk.....",
-    "....khhhhHHHhhhhhhhdhhhhdhhhhhhk....",
-    "....khhhhhhhhhhhhhdhhhhdhhhhhhhk....",
-    "....khhhhhhhhhhhhdhhhhdhhhdhhhhk....",
-    "....khhhhhhhhhhhdhhhhdhhhdhhhhhk....",
-    "...khhhhhhhhhddhhdhhdhhhhhhhhhhhk...",
-    "...kdhhhkhHhhhHHhhhhhhhhhhhkhhhdk...",
-    "...kdhhhkhhshhshhdshhsdhshhkhhhdk...",
-    "...kdhhhkssshsssshssssshssskhhhdk...",
-    "...kdhhhksssssssssssssssssskhhhdk...",
-    "...kdhhhksgGggssssssssgGggskhhhdk...",
-    "...kdhhgggGsssggggggggssssggghhdk...",
-    "...khhhhkgskkkgssssssgkkksgkhhhhk...",
-    "...k..sSkgssssgssssssgssssgkSs..k...",
-    "......sskgssssgssssssgssssgkss......",
-    "......kkksggggssssssssggggskkk......",
-    "........kspppssssnssssspppsk........",
-    "........kssssssskkkksssssssk........",
-    "........kssssssssssssssssssk........",
-    ".........kSSSSSSSSSSSSSSSSk.........",
-    "..........kkkkkkkkkkkkkkkk..........",
-    "..kkkkkkkkkkkvVvVvVvVvCckkkkkkkkkk..",
-    "..kjkJJJjkjjvvvvvvvvvCcvjjkjJJJkjk..",
-    "..kjkJJJJjkjkkkkkkkkCckkjkjJJJJkjk..",
-    "..kjkJJJJJjkjjjjjjjCcjjkkjJJJJJkjk..",
-    "..kqqkkkkkkkjjjjjjCcjkjqkkkkkkkqqk..",
-    "..kqqqqqjjjjjjjjjCckkkkkjjjjjjjqqk..",
-    "..kqqqJqjjJjjjjjCcjqkGGkjjjqqqjqqk..",
-    "..kqqjjjjjjjjjjCcqqkkkkkjjjjjjjqqk..",
-    "..kqqqqqqqqqqqCcqqkqqqqqqqqqqqqqqk..",
-  ],   eating: [
-    "....................kHhk............",
-    "..............kkkkkkHhhk............",
-    "...........kkkhhhhhhhhhkkk..........",
-    ".........kkhhhhhhhhhhhhhhhkk........",
-    ".......kkhhhhHHHHHhhhhhhhhhhk.......",
-    "......khhhhHHHHHhhdhhhhhhhhhhk......",
-    ".....khhhHHHHHhhhhhdhhhhdhhhhhk.....",
-    "....khhhhHHHhhhhhhhdhhhhdhhhhhhk....",
-    "....khhhhhhhhhhhhhdhhhhdhhhhhhhk....",
-    "....khhhhhhhhhhhhdhhhhdhhhdhhhhk....",
-    "....khhhhhhhhhhhdhhhhdhhhdhhhhhk....",
-    "...khhhhhhhhhddhhdhhdhhhhhhhhhhhk...",
-    "...kdhhhkhHhhhHHhhhhhhhhhhhkhhhdk...",
-    "...kdhhhkhhshhshhdshhsdhshhkhhhdk...",
-    "...kdhhhkssshsssshssssshssskhhhdk...",
-    "...kdhhhkssbbbbssssssbbbbsskhhhdk...",
-    "...kdhhhksgGggssssssssgGggskhhhdk...",
-    "...kdhhgggGwkkggggggggwkksggghhdk...",
-    "...khhhhkgskkkgssssssgkkksgkhhhhk...",
-    "...k..sSkgskkDgssssssgkkDsgkSs..k...",
-    "......sskgssssgssssssgssssgkss......",
-    "......kkksggggssssssssggggskkk......",
-    "........kspppssssnssssspppsk........",
-    "........ksspsssskkkksssspssk........",
-    "........kssssssskmmksssssssk........",
-    ".........kSSSSSSSSSSSSSSSSk.........",
-    "..........kkkkkkkkkkkkkkkk..........",
-    "..kkkkkkkkkkkvVvVvVvVvCckkkkkkkkkk..",
-    "..kjkJJJjkjjvvvvvvvvvCcvjjkjJJJkjk..",
-    "..kjkJJJJjkjkkkkkkkkCckkjkjJJJJkjk..",
-    "..kjkJJJJJjkjjjjjjjCcjjkkjJJJJJkjk..",
-    "..kqqkkkkkkkjjjjjjCcjkjqkkkkkkkqqk..",
-    "..kqqqqqjjjjjjjjjCckkkkkjjjjjjjqqk..",
-    "..kqqqJqjjJjjjjjCcjqkGGkjjjqqqjqqk..",
-    "..kqqjjjjjjjjjjCcqqkkkkkjjjjjjjqqk..",
-    "..kqqqqqqqqqqqCcqqkqqqqqqqqqqqqqqk..",
-  ], };
-
-function AvatarSvg({ rows, palette, size, className }: { rows: PixelGrid; palette: PixelPalette; size: number; className?: string }) {
-  const rects = useMemo(() => gridToRects(rows, palette), [rows, palette]);
-  const style: CSSProperties = { imageRendering: 'pixelated', display: 'block' };
+function BustAvatar({
+  src,
+  size,
+  className,
+  mood = 'normal',
+}: {
+  src: string;
+  size: number;
+  className?: string;
+  mood?: AvatarMood;
+}) {
+  const wrapStyle: CSSProperties = {
+    position: 'relative',
+    display: 'inline-block',
+    width: size,
+    height: size,
+    maxWidth: '100%',
+    maxHeight: '100%',
+    aspectRatio: '1 / 1',
+    verticalAlign: 'middle',
+    imageRendering: 'pixelated',
+  };
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={size}
-      height={size}
-      viewBox="0 0 36 36"
-      shapeRendering="crispEdges"
-      className={className}
-      style={style}
-      aria-hidden="true"
-      focusable={false}
-    >
-      {rects.map((r) => (
-        <rect key={r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />
-      ))}
-    </svg>
+    <span className={className} style={wrapStyle}>
+      <svg
+        viewBox="0 0 40 40"
+        width={size}
+        height={size}
+        aria-hidden="true"
+        focusable="false"
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'block',
+          imageRendering: 'pixelated',
+          ...moodMotion(mood),
+        }}
+      >
+        <image href={src} x={0} y={0} width={40} height={40} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />
+      </svg>
+      {mood === 'tired' && size >= 64 && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            padding: '1px 4px',
+            border: '2px solid #261c18',
+            background: '#ffc928',
+            color: '#261c18',
+            fontFamily: 'var(--font-mono, monospace)',
+            fontSize: Math.max(10, Math.round(size * 0.14)),
+            lineHeight: 1.1,
+            letterSpacing: 0,
+            opacity: 0.95,
+            pointerEvents: 'none',
+          }}
+        >
+          Zz
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -443,7 +124,7 @@ export function PixelMoyu({
   className?: string;
   mood?: AvatarMood;
 }) {
-  return <AvatarSvg rows={MOYU_GRIDS[mood] ?? MOYU_GRIDS.normal} palette={MOYU_PALETTE} size={size} className={className} />;
+  return <BustAvatar src={MOYU_BUST_SRC} size={size} className={className} mood={mood} />;
 }
 
 export function PixelOwen({
@@ -455,276 +136,231 @@ export function PixelOwen({
   className?: string;
   mood?: AvatarMood;
 }) {
-  return <AvatarSvg rows={OWEN_GRIDS[mood] ?? OWEN_GRIDS.normal} palette={OWEN_PALETTE} size={size} className={className} />;
+  return <BustAvatar src={OWEN_BUST_SRC} size={size} className={className} mood={mood} />;
 }
 
-// ===================== 双人夜宵场景 PixelDuoScene =====================
-// 原生 160×100 字符像素矩阵（组件 viewBox 320×200，每像素 2×2），含 02 桌号牌、红蓝边拉面、两杯热饮、
-// 暖黄吊灯、深夜窗景、月亮星星雪花、上海天际线与东方明珠像素剪影、像素挂钟指向 1 点（01:00）。
-
-const SCENE_PALETTE: PixelPalette = {
-  "1": "#b47640",
-  "2": "#e2aa70",
-  "3": "#94582e",
-  "4": "#6d3f20",
-  "5": "#c8508b",
-  "6": "#f28ec2",
-  "7": "#8e3368",
-  "8": "#ffe599",
-  "9": "#fff6cf",
-  k: "#261c18",
-  w: "#ffffff",
-  s: "#ffe3cd",
-  S: "#f0c3a5",
-  n: "#e0a184",
-  p: "#ffaab4",
-  t: "#ff8fa3",
-  m: "#9c2b36",
-  D: "#6b3f2e",
-  "~": "#d8ecff",
-  h: "#5a3825",
-  H: "#7e5135",
-  d: "#3b2317",
-  b: "#b5906a",
-  r: "#8b2635",
-  R: "#ab3a4d",
-  q: "#641824",
-  f: "#f4eadc",
-  F: "#d8c6ad",
-  c: "#2d2a30",
-  C: "#47434f",
-  L: "#1d1b21",
-  z: "#6b4f4a",
-  y: "#d5d9e3",
-  Y: "#f2f3f8",
-  u: "#a8afbd",
-  g: "#d4a348",
-  G: "#f7d77e",
-  v: "#22212a",
-  V: "#3c3a49",
-  j: "#3f5872",
-  J: "#5d7c9b",
-  i: "#2a3b4e",
-  Z: "#2b2422",
-  e: "#4c3f38",
-  W: "#52363e",
-  I: "#432b32",
-  X: "#2b1b1f",
-  o: "#8a5634",
-  O: "#b87e50",
-  T: "#c98a52",
-  a: "#1b1a33",
-  A: "#2a2852",
-  B: "#353364",
-  N: "#232244",
-  "*": "#ffd964",
-  "!": "#fff7e8",
-  "@": "#d9412b",
-  "%": "#2f80ed",
-  "^": "#f0b74d",
-  "&": "#ffdf80",
-  "(": "#ffb52e",
-  ")": "#e89a86",
-  "+": "#c46e5c",
-  "=": "#4fa35a",
-  ";": "#7fd17c",
-  "?": "#263d2b",
-  "/": "#b5653b",
-  M: "#6aa86b",
-  "[": "#d9703c",
-  "]": "#4fa35a",
-  "{": "#7ed17a",
-  "}": "#2f7040",
-  $: "#fff9e6",
-  "#": "#ff9c2e",
-};
-
-const SCENE_GRID: PixelGrid = [
-
-"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
-  "kWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWkkWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWkWWWWWWWWWWWWWWWWWWWkWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWkkWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWkWWWWWWWWWWWWWWWWWWWkWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWkkooooookkWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWk",
-  "kWkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWkkOOooooooooooookkWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWk",
-  "kWkoooookoooooooooooooooooookooookkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkOOOoooooooooooookkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkWWWWWWWWWWWWWWWWWWWk",
-  "kIko!!!!!!!!!!!!!!!!!!!!!!!!!!!!okOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOkkOOOOOoooooooooooooookkOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOkkIIIIIIkkkkkkkIIIIIIk",
-  "kWko!!!!@@@@@!!!!!@@@@@!!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkOOOOOOooooooooooooooookkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWWWkkkkkkkkkkkWWWWk",
-  "kWko!!!@@!!!@@!!!@@!!!@@!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkOOOOOOOoooooooooooooooookkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWWkkk!!!k!!!kkkWWWk",
-  "kWko!!!@@!!!@@!!!!!!!!@@!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkOOOOOOOOooooooooooooooooookkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWkk!!!!!k!!!!!kkWWk",
-  "kWko!!!@@!!!@@!!!!!!!@@!!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkOOOOOOOOOOooooooooooooooooooookkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWkk!!!!!!k!!!!!!kkWk",
-  "kWko!!!@@!!!@@!!!!!!@@!!!!!!!!!!okaaaaaaaaaaaaaa*aaaaaaaaaaaaakkOOOOOOOOOOOoooooooooooooooooooookkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWkk!!!!!!k!!k!!!kkWk",
-  "kIko!!!@@!!!@@!!!!!@@!!!!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaakkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkkk!!!!!!!k!!k!!!!kkk",
-  "kWko!!!@@!!!@@!!!!@@!!!!!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8888888888$$$$$$$$$$8888888888aaaaaaaaaaaaaaaaaaaaaaaaaaaaa8888aaaaaaaaaokkkk!!!!!!!k!k!!!!!kkk",
-  "kWko!!!@@!!!@@!!!@@!!!!!!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaOokaa$$******$$aaaaaaaaaaaaaaaaaaaaaaaaa*aaaaaaaaaaaa988888aaaaaaaaokkkk!!!!!!!kk!!!!!!kkk",
-  "kWko!!!!@@@@@!!!!@@@@@@@!!!!!!!!okaaaaaaaaaaaaaaaaaa*aaaaaaaaaaaaaaaaaOokaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*9*aaaaaaaaaa98888aaaaaaaaaaokkkkk!!!!!!@!!!!!!kkkk",
-  "kWko!!!!!!!!!!!!!!!!!!!!!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8aaaaaaaaaaaokkkk!!!!!!!!!!!!!!!kkk",
-  "kWko!!!!!!!!!!!!!!!!!!!!!!!!!!!!okaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkkk!!!!!!!!!!!!!!!kkk",
-  "kIkoFFFFFFFFFFFFFFFFFFFFFFFFFFFFokaaaaaaaaaaaaaa*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkkk!!!!!!!!!!!!!!!kkk",
-  "kWkooooooooooooooooooooooooooooookaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWkk!!!!!!!!!!!!!kkWk",
-  "kWkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk~aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*aaaaaaaaaaaa8aaaaaaaaaaaokkWkk!!!!!!!!!!!!!kkWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa88aaaaaaaaaaokkWWkk!!!!!!!!!!!kkWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8888aaaaaaaaokkWWWkkk!!!k!!!kkkWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa888aaaaaaaaaokkWWWWkkkkkkkkkkkWWWWk",
-  "kIIIIIIIIIIIIIIIIIIIkoaaaaaaaaaaaaaa*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkIIIIIIkkkkkkkIIIIIIk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoOOOOOOOOOOOOOOOOOOaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaOOOOOOOOOOOOOkkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoooooooooooooooooooaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaoooooooooooookkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kIIIIIIIIIIIIIIIIIIIkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkIIIIIIIIIIIIIIIIIIIk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa~~~aokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaNNNaaaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaNNNaaaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kIIIIIIIIIIIIIIIIIIIkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaNNNNNNNaaaaokkIIIIIIIIIIIIIIIIIIIk",
-  "kWWWWWWWWWWWWWWWWWWWkoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaNNNNNNNaaaaokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoAAAAA~~~AAAAAAAAAAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNNNNNNAAAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoAAAAAAAAAAAAAAAAAAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNNNNNNAAAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoAAAAAAAAAAAAAAAAAAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANN8NNNNAAAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoAAAAAAAAAAAAAAAAAAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANN8NNNNAAAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kIIIIIIIIIIIIIIIIIIIkoAAAAAAAAAAAAAAAAAAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNNNNNNAAAAokkIIIIIIIIIIIIIIIIIIIk",
-  "kWWWWWWWWWWWWWWWWWWWkoAAAAAAAAAAAAAA$ABBaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNNkkkkAAAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoAAAAAAAA}{AAAA$ABBaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNk8888kAAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoAAAAAA}{{}AAAAAABBaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANk889988kAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoBBBBB}{{}BB}$BAABBaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANk899998kAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoBBBBBB}BBB{{$BAABBaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANk889988kAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kIIIIIIIIIIIIIIIIIIIkoBBB8BBB}{{}BB$AABBaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNk8888kAAAokkIIIIIIIIIIIIIIIIIIIk",
-  "kWWWWWWWWWWWWWWWWWWWkoBBB8BkkkkkkkkkkkkkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNNNkkNAAAAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWko$BBBBBOOOOOOk?$??kaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNNNkkNAA$AokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWWWWWWWWWWWWkoB$BBBB[[[[[[k?$??kaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaANNNNkkNA$AAokkWWWWWWWWWWWWWWWWWWWk",
-  "kWWWWWWWWkkkkkkkkkkkkkkkkkkkkkkkkkk$???k!kk++$++kkkk!(!!k&kkkOoooksssskkkkkkkkkkkkkkkkkkkssssokkkOo????k!kk+++++kkkk!$!!kkkk$kkkkkkkkkkkkkkkkkkkkkkkkkkWWWWWWWWk",
-  "kWWWWWWWWkT2222222222222$222222222k????k!22+)))+2222!!(!2&2&ooo222ssssk22kkkkkkkkkkkkkk2kssss2o2o2kOo?Ok!22+)))+2222!!(!222222222222222$2222222222222TkWWWWWWWWk",
-  "kIIIIIIIIkTTTTTTTTTTTTTT$TTTTTTTTTk????kkkk+++++=kkkkkkk=&o&oTTTTTkkkkkTTk!!!!!!!!!!!!kTkkkkkTTTToo????oOkk+++++=kkkkkkk=kkkkTTTTTTTTTTT$TTTTTTTTTTTTTkIIIIIIIIk",
-  "kWWWWWWWWkTTTTTTTTTTTTT$TTTTTTTTTk^^&^^&^^&^^&=^&^;&^^&^^O^o^^kTTTTTTTTTTk!@@@!!@@@!!!kTTTTTTTTTTk^oo^o&^oO^^&=^&^;&^^&^^&^^^^kTTTTTTTTT$TTTTTTT@@@TTTkWWWWWWWWk",
-  "kWWWWWWWWkTTTTTTTTTTTTTTTTTTTTTTT!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!TTTTTTTTTTk!@!@!!!!@!!!kTTTTTTTTTT!!!!!!oo!!!!!!!!!!!!!!!!!!!!!!TTTTTTTTTTTTTTTTT@@@TTTkWWWWWWWWk",
-  "kWWWWWWWWkTkkkkkkTTkkFF!FFkkTTTTTk@@@@@@@@@@@@@@@@@@@@@@@@@@@@kTTTTTTTTTTk!@!@!!@@@!!!kTTTTTTTTTTk%%%%%%%oo%%%%%%%%%%%%%%%%%%%kTTTTkkff!ffkkTTTkkkkkTTkWWWWWWWWk",
-  "kWWWWWWWWkTk8888kTTkkkkkkkkkTTTTTT@@@@@@@@@@@@@@@@@@@@@@@@@@@@TTTTTTTTTTTk!@!@!!@!!!!!kTTTTTTTTTTT%%%%%%%%%%%%%%%%%%%%%%%%%%%%TTTTTkkkkkkkkkTTTk444kTTkWWWWWWWWk",
-  "kWWWWWWWWkTk8#88kTTk/O/////kTTTTTT@@@@@@@@@@@@@@@@@@@@@@@@@@@@TTTTTTTTTTTk!@@@!!@@@!!!kTTTTTTTTTTT%%%%%%%%%%%%%%%%%%%%%%%%%%%%TTTTTkMOMMMMMkTTTk444kTTkWWWWWWWWk",
-  "kIIIIIIIIkTk8988kTTk/O/////kkkkTTTTk@@@@@@@@@@@@@@@@@@@@@@@@kTTTTTTTTTTTTk!!!!!!!!!!!!kTTTTTTTTTTTTk%%%%%%%%%%%%%%%%%%%%%%%%kTTTkkkkMOMMMMMkTTTkfffkTTkIIIIIIIIk",
-  "kWWWWWWWWkTk8888kTTk/O/////kkTkTTTTk@@@@@@@@@@@@@@@@@@@@@@@@kTTTTTTTTTTTTkkkkkkkkkkkkkkTTTTTTTTTTTTk%%%%%%%%%%%%%%%%%%%%%%%%kTTTkTkkMOMMMMMkTTTkfffkTTkWWWWWWWWk",
-  "kWWWWWWWWkTk8888kTTk/O/////kkTkTTTTTkff!!!fffffffffffffffffkTTTTTTTTTTTkooooooooooooooookTTTTTTTTTTTkff!!!fffffffffffffffffkTTTTkTkkMOMMMMMkTTTk444kTTkWWWWWWWWk",
-  "kWWWWWWWWkTk8888kTTk/O/////kkTkTTTTTkff!!!fffffffffffffffffkTTTTTTTTTTTkkkkkkkkkkkkkkkkkkTTTTTTTTTTTkff!!!fffffffffffffffffkTTTTkTkkMOMMMMMkTTTk444kTTkWWWWWWWWk",
-  "kWWWWWWWWk1kkkkkk11k/O/////kkkk111111kf!!!ffffffffffffffffk111111111111111111111111111111111111111111kf!!!ffffffffffffffffk11111kkkkMOMMMMMk111kkkkk11kWWWWWWWWk",
-  "kWWWWWWWWk111111111k///////k111111111kffffffffffffffffffffk111111111111111111111111111111111111111111kffffffffffffffffffffk11111111kMMMMMMMk1111111111kWWWWWWWWk",
-  "kIIIIIIIIkkTTTTTTTTk///////kTTTTTTTTT3kffffffffffffffffffk3TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT3kffffffffffffffffffk3TTTTTTTTkMMMMMMMkTTTTTTTTTkkIIIIIIIIk",
-  "kWWWWWWWWkk33333333kkkkkkkkk3333333333kffffffffffffffffffk33333333333343333333333333334333333333333333kffffffffffffffffffk333333333kkkkkkkkk333333333kkWWWWWWWWk",
-  "kWWWWWWWWkk333333333334333333333333333433333333333333343333333333333334333333333333333433333333333333343333333333333334333333333333333433333333333333kkWWWWWWWWk",
-  "kWWWWWWWWWW333333333334333333333333333433333333333333343333333333333334333333333333333433333333333333343333333333333334333333333333333433333333333333WWWWWWWWWWk",
-  "kWWWWWWWWWW333333333334333333333333333433333333333333343333333333333334333333333333333433333333333333343333333333333334333333333333333433333333333333WWWWWWWWWWk",
-  "kWWWWWWWWWW444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444WWWWWWWWWWk",
-  "kIIIIIIIIIIIIIIIIIk4444kIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIk4444kIIIIIIIIIIIIIIIIIk",
-  "kWWWWWWWWWWWWWWWWWk4444kWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWk4444kWWWWWWWWWWWWWWWWWk",
-  "kOOOOOOOOOOOOOOOOOk4444kOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOk4444kOOOOOOOOOOOOOOOOOk",
-  "koooooooooooooooook4444kooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooook4444koooooooooooooooook",
-  "koooooooooooooooook4444kooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooook4444koooooooooooooooook",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k33333333333333333k4444k3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333k4444k33333333333333333k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k33333333333333333k4444k3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333k4444k33333333333333333k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k444kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk444k44444444444444444k",
-  "k44444444444444444k444k333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333k444k44444444444444444k",
-  "k33333333333333333k444kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk444k33333333333333333k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444ccck44ccck44444444444444444444444444444444fffk44fffk44444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444k4444k4444444444444444444444444444444ccck44ccck44444444444444444444444444444444fffk44fffk44444444444444444444444444444k4444k44444444444444444k",
-  "k33333333333333333k4444k3333333333333333333333333333333kkkk33kkkk33333333333333333333333333333333kkkk33kkkk33333333333333333333333333333k4444k33333333333333333k",
-  "k44444444444444444k4444k4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444k4444k44444444444444444k",
-  "k44444444444444444kkkkkk4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444kkkkkk44444444444444444k",
-  "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
-];
-
-// 对齐像素网格的半透明暖光阶梯光束（画在人物与桌面上方形成温暖柔光，整数坐标零斜边）
-interface LightBand { y: number; x: number; w: number; h: number; opacity: number }
-const LIGHT_BANDS: readonly LightBand[] = Array.from({ length: 19 }, (_, i) => {
-  const y = 14 + i * 2;
-  const half = Math.round(13 + ((y - 14) / 37) * 28);
-  return {
-    y: y * 2,
-    x: (80 - half) * 2,
-    w: half * 4,
-    h: 4,
-    opacity: i % 2 === 0 ? 0.055 : 0.035,
+export function PixelFullBody({
+  player,
+  size = 160,
+  className,
+}: {
+  player: 'moyu' | 'owen';
+  size?: number;
+  className?: string;
+}) {
+  const src = player === 'moyu' ? MOYU_FULL_SRC : OWEN_FULL_SRC;
+  const style: CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    flex: '0 0 auto',
+    height: size,
+    maxHeight: '100%',
+    maxWidth: '100%',
+    lineHeight: 0,
+    verticalAlign: 'bottom',
+    imageRendering: 'pixelated',
   };
-});
+  return (
+    <span className={className} style={style}>
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{
+          display: 'block',
+          height: '100%',
+          width: 'auto',
+          maxWidth: '100%',
+          objectFit: 'contain',
+          imageRendering: 'pixelated',
+        }}
+      />
+    </span>
+  );
+}
+
+/** 像素拉面碗（利落的整数 <rect> 像素块） */
+function RamenBowl({ x, y, accent }: { x: number; y: number; accent: string }) {
+  return (
+    <g>
+      {/* 热气 */}
+      <rect x={x + 12} y={y - 14} width={4} height={4} fill="#fff4d4" opacity={0.55} />
+      <rect x={x + 10} y={y - 18} width={4} height={4} fill="#fff4d4" opacity={0.45} />
+      <rect x={x + 22} y={y - 12} width={4} height={4} fill="#fff4d4" opacity={0.5} />
+      <rect x={x + 24} y={y - 16} width={4} height={4} fill="#fff4d4" opacity={0.4} />
+      {/* 碗底描边与碗身 */}
+      <rect x={x + 8} y={y + 26} width={28} height={4} fill="#261c18" />
+      <rect x={x + 6} y={y + 22} width={32} height={4} fill="#261c18" />
+      <rect x={x + 4} y={y + 16} width={36} height={6} fill="#261c18" />
+      <rect x={x} y={y + 4} width={44} height={12} fill="#261c18" />
+      <rect x={x + 2} y={y + 6} width={40} height={8} fill={accent} />
+      <rect x={x + 6} y={y + 14} width={32} height={6} fill={accent} />
+      <rect x={x + 8} y={y + 20} width={28} height={4} fill={accent} />
+      <rect x={x + 11} y={y + 24} width={22} height={2} fill={accent} />
+      {/* 碗沿高光与面条 */}
+      <rect x={x + 4} y={y + 6} width={36} height={2} fill="#fff9eb" />
+      <rect x={x + 8} y={y + 8} width={12} height={3} fill="#ffd964" />
+      <rect x={x + 22} y={y + 8} width={10} height={3} fill="#ffe599" />
+      <rect x={x + 12} y={y + 11} width={14} height={2} fill="#f5b942" />
+      {/* 碗身小横纹 */}
+      <rect x={x + 10} y={y + 15} width={24} height={2} fill="#fff4d4" opacity={0.85} />
+    </g>
+  );
+}
 
 export function PixelDuoScene({ className, compact = false }: { className?: string; compact?: boolean }) {
-  const rects = useMemo(() => gridToRects(SCENE_GRID, SCENE_PALETTE, 2, 0, 0), []);
-  const style: CSSProperties = { imageRendering: 'pixelated', display: 'block', height: 'auto' };
-  const viewBox = compact ? '16 10 288 180' : '0 0 320 200';
-  // 头像原生 36×36 网格，按 scale(1.5) 映射到场景 SVG（每像素 3 SVG 单位，整数无半格）
-  // 头像组件内部 SVG 自带 viewBox，外层用 <g transform> 平移后用像素矩阵 <rect> 渲染以保证零嵌套 viewBox 缩放误差
-  const moyuRects = useMemo(() => gridToRects(MOYU_GRIDS.normal, MOYU_PALETTE, 1.5, 0, 0), []);
-  const owenRects = useMemo(() => gridToRects(OWEN_GRIDS.normal, OWEN_PALETTE, 1.5, 0, 0), []);
+  const svgStyle: CSSProperties = {
+    display: 'block',
+    width: '100%',
+    height: 'auto',
+    imageRendering: 'pixelated',
+    backgroundColor: '#1d1b2e',
+    boxSizing: 'border-box',
+  };
+
+  // viewBox 统一 320×200：DUO 立绘 88×88 按 1.8 倍整数像素缩放为 158.4×158.4，
+  // 占画面高度约 79%（78%~85% 区间），鹿角顶 y=20、脚底 y≈178，完整不裁切，保留左白毛摸鱼、右鹿角 Owen。
+  const duoScale = 1.8;
+  const duoSize = 88 * duoScale;
+  const duoX = (320 - duoSize) / 2;
+  const duoY = 20;
+
+  const stars = [
+    { x: 18, y: 22, s: 4 },
+    { x: 44, y: 44, s: 3 },
+    { x: 64, y: 18, s: 4 },
+    { x: 82, y: 58, s: 3 },
+    { x: 236, y: 24, s: 4 },
+    { x: 258, y: 52, s: 3 },
+    { x: 286, y: 30, s: 4 },
+    { x: 298, y: 66, s: 3 },
+  ];
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={viewBox}
+      viewBox="0 0 320 200"
       width="100%"
       shapeRendering="crispEdges"
       className={className}
-      style={style}
+      style={svgStyle}
       role="img"
-      aria-label="摸鱼和 Owen 并肩坐在 2 号桌吃夜宵的像素场景"
+      aria-label="摸鱼和 Owen 围坐在 2 号桌"
+      data-compact={compact ? 'true' : undefined}
     >
-      {rects.map((r) => (
-        <rect key={r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />
+      {/* 夜空渐变底 */}
+      <defs>
+        <linearGradient id="after-one-duo-night" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#17162a" />
+          <stop offset="100%" stopColor="#252344" />
+        </linearGradient>
+      </defs>
+      <rect x={0} y={0} width={320} height={200} fill="url(#after-one-duo-night)" />
+      <rect x={2} y={2} width={316} height={156} fill="#1d1b2e" />
+
+      {/* 像素窗框与窗内夜色（左右两扇，中间留给灯带与人物） */}
+      <g>
+        {/* 左窗 */}
+        <rect x={12} y={22} width={74} height={110} fill="#0f0e1e" />
+        <rect x={16} y={26} width={66} height={102} fill="#191830" />
+        <rect x={47} y={26} width={4} height={102} fill="#3d3352" />
+        <rect x={16} y={70} width={66} height={4} fill="#3d3352" />
+        <rect x={12} y={128} width={74} height={4} fill="#5a3d2e" />
+        {/* 左窗远景楼影 */}
+        <rect x={18} y={102} width={14} height={26} fill="#242242" />
+        <rect x={34} y={94} width={12} height={34} fill="#2b284f" />
+        <rect x={52} y={106} width={12} height={22} fill="#242242" />
+        <rect x={66} y={98} width={14} height={30} fill="#2b284f" />
+        <rect x={36} y={98} width={3} height={3} fill="#ffd964" opacity={0.7} />
+        <rect x={69} y={103} width={3} height={3} fill="#ffd964" opacity={0.65} />
+
+        {/* 右窗 */}
+        <rect x={234} y={22} width={74} height={110} fill="#0f0e1e" />
+        <rect x={238} y={26} width={66} height={102} fill="#191830" />
+        <rect x={269} y={26} width={4} height={102} fill="#3d3352" />
+        <rect x={238} y={70} width={66} height={4} fill="#3d3352" />
+        <rect x={234} y={128} width={74} height={4} fill="#5a3d2e" />
+        {/* 右窗像素弯月与远楼 */}
+        <rect x={280} y={36} width={8} height={4} fill="#ffe599" />
+        <rect x={276} y={40} width={10} height={12} fill="#ffe599" />
+        <rect x={280} y={52} width={8} height={4} fill="#ffe599" />
+        <rect x={280} y={38} width={8} height={12} fill="#191830" />
+        <rect x={240} y={100} width={16} height={28} fill="#242242" />
+        <rect x={260} y={108} width={14} height={20} fill="#2b284f" />
+        <rect x={278} y={96} width={22} height={32} fill="#242242" />
+        <rect x={244} y={105} width={3} height={3} fill="#ffd964" opacity={0.65} />
+        <rect x={284} y={102} width={3} height={3} fill="#ffd964" opacity={0.7} />
+      </g>
+
+      {/* 简单像素星星点 */}
+      {stars.map((s, i) => (
+        <rect key={`star-${i}`} x={s.x} y={s.y} width={s.s} height={s.s} fill={i % 2 === 0 ? '#ffe599' : '#fff4d4'} opacity={0.85} />
       ))}
-      {/* 背景补层：夜窗里的月亮、像素星星、上海天际线与东方明珠（画在两人身后，不被人物遮挡层次混乱） */}
-      <g shapeRendering="crispEdges">
-        {/* 窗户横框补回（横穿两人身后上方） */}
-        <rect x={44} y={38} width={232} height={4} fill="#6d3f20" />
-        {/* 像素弯月（用整数矩形拼出 C 形缺口，悬在夜空中央不压窗框） */}
-        <rect x={262} y={44} width={10} height={4} fill="#ffe599" />
-        <rect x={258} y={48} width={12} height={4} fill="#ffe599" />
-        <rect x={254} y={52} width={12} height={10} fill="#ffe599" />
-        <rect x={258} y={62} width={12} height={4} fill="#ffe599" />
-        <rect x={262} y={66} width={10} height={4} fill="#ffe599" />
-        {/* 远景楼群 */}
-        <rect x={52} y={88} width={20} height={22} fill="#1b1a33" />
-        <rect x={76} y={80} width={16} height={30} fill="#232244" />
-        <rect x={188} y={84} width={18} height={26} fill="#1b1a33" />
-        <rect x={210} y={76} width={16} height={34} fill="#232244" />
-        <rect x={232} y={90} width={24} height={20} fill="#1b1a33" />
-        {/* 东方明珠电视塔（阶梯像素球体 + 尖顶） */}
-        <rect x={222} y={62} width={2} height={50} fill="#6d3f20" />
-        <rect x={221} y={70} width={4} height={12} fill="#8e3368" />
-        <rect x={219} y={73} width={8} height={7} fill="#c8508b" />
-        <rect x={220} y={74} width={5} height={4} fill="#f28ec2" />
-        <rect x={217} y={90} width={12} height={12} fill="#8e3368" />
-        <rect x={219} y={92} width={7} height={6} fill="#f28ec2" />
-        {/* 楼窗微光 */}
-        <rect x={56} y={92} width={3} height={3} fill="#ffe599" />
-        <rect x={64} y={98} width={3} height={3} fill="#ffe599" />
-        <rect x={192} y={88} width={3} height={3} fill="#ffe599" />
-        <rect x={238} y={94} width={3} height={3} fill="#ffe599" />
+
+      {/* 顶部暖黄灯带与吊灯 */}
+      <rect x={88} y={0} width={4} height={12} fill="#4a3b32" />
+      <rect x={228} y={0} width={4} height={12} fill="#4a3b32" />
+      <rect x={84} y={10} width={152} height={6} fill="#261c18" />
+      <rect x={88} y={11} width={144} height={3} fill="#ffd964" />
+      <rect x={92} y={16} width={136} height={2} fill="#ffe599" opacity={0.35} />
+      {/* 灯带柔光柱（硬边像素块，不模糊） */}
+      <rect x={92} y={18} width={136} height={120} fill="#ffd964" opacity={0.04} />
+
+      {/* 人物身后的矮护墙板/卡座靠背，强化围坐感 */}
+      <rect x={2} y={132} width={316} height={26} fill="#2b2233" />
+      <rect x={2} y={132} width={316} height={3} fill="#4a3440" />
+
+      {/* 主角：用户双人立绘（左白毛摸鱼、右鹿角 Owen，1.8 倍等比放大） */}
+      <image
+        href={DUO_FULL_SRC}
+        x={duoX}
+        y={duoY}
+        width={duoSize}
+        height={duoSize}
+        style={{ imageRendering: 'pixelated' }}
+      />
+
+      {/* 木质桌面（压在人物脚前，两碗面刚好摆上桌面） */}
+      <rect x={0} y={156} width={320} height={44} fill="#7a4a2b" />
+      <rect x={0} y={156} width={320} height={4} fill="#3b2318" />
+      <rect x={0} y={160} width={320} height={6} fill="#b87e50" />
+      <rect x={0} y={166} width={320} height={2} fill="#9c663d" />
+      <rect x={0} y={178} width={320} height={2} fill="#94582e" />
+      <rect x={0} y={192} width={320} height={8} fill="#5e3620" />
+      <rect x={0} y={190} width={320} height={2} fill="#3b2318" />
+
+      {/* 两碗像素拉面（放在左右人物身前桌面上） */}
+      <RamenBowl x={76} y={146} accent="#d9412b" />
+      <RamenBowl x={200} y={146} accent="#2f80ed" />
+
+      {/* 两杯热饮 */}
+      <g>
+        <rect x={40} y={160} width={14} height={18} fill="#261c18" />
+        <rect x={42} y={162} width={10} height={14} fill="#f4eadc" />
+        <rect x={42} y={166} width={10} height={3} fill="#7a4a2b" />
+        <rect x={266} y={160} width={14} height={18} fill="#261c18" />
+        <rect x={268} y={162} width={10} height={14} fill="#f4eadc" />
+        <rect x={268} y={166} width={10} height={3} fill="#7a4a2b" />
       </g>
-      {/* 吊灯吊杆（在灯罩上方 y=0..20 区域，不穿过灯罩） */}
-      <rect x={158} y={0} width={5} height={20} fill="#6d3f20" />
-      {/* 摸鱼：中心 x=104，顶部 y=46（宽 54 高 54，底边 y=100，刚好在碗口 y≈106 上方） */}
-      <g transform="translate(77, 46)">
-        {moyuRects.map((r) => (
-          <rect key={'m-' + r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />
-        ))}
+
+      {/* 中间「02」小桌牌（置于两人中间偏下空隙前的桌面中央，不遮挡鹿角与脸） */}
+      <g>
+        <rect x={147} y={152} width={26} height={28} fill="#261c18" />
+        <rect x={149} y={154} width={22} height={24} fill="#fff4d4" />
+        <rect x={149} y={154} width={22} height={3} fill="#d9412b" />
+        <rect x={152} y={180} width={16} height={3} fill="#261c18" />
+        {/* 数字 0（空心像素环） */}
+        <rect x={152} y={160} width={6} height={14} fill="#261c18" />
+        <rect x={154} y={162} width={2} height={10} fill="#fff4d4" />
+        {/* 数字 2 */}
+        <rect x={160} y={160} width={7} height={2} fill="#261c18" />
+        <rect x={165} y={162} width={2} height={3} fill="#261c18" />
+        <rect x={160} y={165} width={7} height={2} fill="#261c18" />
+        <rect x={160} y={167} width={2} height={3} fill="#261c18" />
+        <rect x={160} y={170} width={7} height={2} fill="#261c18" />
       </g>
-      {/* Owen：中心 x=166，与摸鱼肩膀轻挨 */}
-      <g transform="translate(141, 46)">
-        {owenRects.map((r) => (
-          <rect key={'o-' + r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />
-        ))}
-      </g>
-      {LIGHT_BANDS.map((b, i) => (
-        <rect key={'l-' + i} x={b.x} y={b.y} width={b.w} height={b.h} fill="#ffd86b" opacity={b.opacity} />
-      ))}
     </svg>
   );
 }

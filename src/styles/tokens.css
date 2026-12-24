@@ -65,7 +65,7 @@
   --pixel-shadow: 4px 4px 0 #261c18;
   --pixel-shadow-sm: 3px 3px 0 #261c18;
   --pixel-shadow-lg: 6px 6px 0 #261c18;
-  --pixel-shadow-dark: 4px 4px 0 #0d0c16;
+  --pixel-shadow-dark: 4px 4px 0 #090812;
   --pixel-border: 3px solid #261c18;
   --pixel-border-thin: 2px solid #261c18;
   --hard-shadow: 4px 4px 0 var(--ink);
@@ -81,6 +81,44 @@
   --grain: none;
   /* 像素阶梯锯齿（规则方形锯齿，不用 2.5% 斜切 polygon） */
   --zigzag: none;
+
+  /* ===== 可点击性（Affordance）专用变量：立体按键 vs 平面贴纸 =====
+   * 铁律：能点的一律实色填充 + 深框 + 4px 硬底边/硬阴影（blur=0）；不能点的标签去粗框、无阴影。
+   */
+  --btn-face: #fff9eb;             /* 次按钮实色米白面（绝不透明） */
+  --btn-face-hover: #ffe9b8;
+  --btn-face-fg: #261c18;
+  --btn-border: #1d1b2e;           /* 按键深墨框 */
+  --btn-lip: #1d1b2e;              /* 按键厚底边/硬投影 */
+  --btn-primary-bg: #c9321e;       /* 主行动砖红（#fff9eb 白字对比度 5.05:1） */
+  --btn-primary-hover: #b32b1a;
+  --btn-primary-fg: #fff9eb;
+  --btn-menu-bg: #fff2d6;          /* 导航小菜单键实色浅底 */
+  --btn-menu-bg-hover: #ffd964;
+  --btn-menu-fg: #261c18;
+  --btn-dark-bg: #2b2844;          /* 深底掌机按键块 */
+  --btn-dark-bg-hover: #3a355c;
+  --btn-dark-border: #ffd964;
+  --btn-dark-fg: #fff4d4;
+  --link-btn-bg: #ffe9b8;          /* 文字链接小实色按键底 */
+  --link-btn-fg: #b32b1a;          /* 链接砖红字（在 #ffe9b8 上 > 5.4:1） */
+
+  /* 平面标签贴纸（无硬投影、细同色边或无外边） */
+  --tag-late-bg: #ffe0d6;
+  --tag-late-fg: #9c2828;          /* 6.15:1 */
+  --tag-late-line: #f3b7a8;
+  --tag-calm-bg: #d8f3dc;
+  --tag-calm-fg: #1f5c3a;          /* 6.71:1 */
+  --tag-calm-line: #a8dcb5;
+  --tag-neutral-bg: #efe3c8;
+  --tag-neutral-fg: #4a3326;       /* 9.20:1 */
+  --tag-neutral-line: #d5bf98;
+  --tag-info-bg: #ddeefc;
+  --tag-info-fg: #1d4f7c;          /* 7.19:1 */
+  --tag-info-line: #b3d5f2;
+  --notice-bg: #f3dfb8;
+  --notice-fg: #3d2b23;
+  --notice-bar: #d97724;
 }
 
 :root[data-theme='dark'] {
@@ -130,4 +168,35 @@
   --pixel-shadow-lg: 6px 6px 0 #090812;
   --hard-shadow: 4px 4px 0 #090812;
   --hard-shadow-sm: 3px 3px 0 #090812;
+
+  /* ===== 夜间主题：按键用清晰亮框 + 厚黑底边；标签用深底亮色贴纸字（均 ≥4.5:1） ===== */
+  --btn-face: #2e2c52;
+  --btn-face-hover: #3d3a68;
+  --btn-face-fg: #f7e7c4;
+  --btn-border: #f7e7c4;
+  --btn-lip: #090812;
+  --btn-primary-bg: #c9321e;
+  --btn-primary-hover: #d93b25;
+  --btn-primary-fg: #fff9eb;
+  --btn-menu-bg: #232240;
+  --btn-menu-bg-hover: #3d3a68;
+  --btn-menu-fg: #f7e7c4;
+  --link-btn-bg: #2b2844;
+  --link-btn-fg: #ffb09c;          /* 在 #2b2844 上约 7:1 */
+
+  --tag-late-bg: #4b2030;
+  --tag-late-fg: #ff8a70;          /* 5.89:1 */
+  --tag-late-line: #6d3042;
+  --tag-calm-bg: #1f3b2e;
+  --tag-calm-fg: #7be09c;          /* 7.53:1 */
+  --tag-calm-line: #315c47;
+  --tag-neutral-bg: #2b2844;
+  --tag-neutral-fg: #e8dfc8;       /* 10.6:1 */
+  --tag-neutral-line: #454166;
+  --tag-info-bg: #1f3352;
+  --tag-info-fg: #8fd3ff;          /* 7.82:1 */
+  --tag-info-line: #34537a;
+  --notice-bg: #232240;
+  --notice-fg: #f7e7c4;
+  --notice-bar: #ffc928;
 }

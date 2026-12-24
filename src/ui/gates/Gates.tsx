@@ -3,7 +3,7 @@ import { PLAYER_META, PLAYERS, type PlayerId } from '../../domain/model';
 import type { Result } from '../../application/ports';
 import { Brand } from '../components/Brand';
 import { IconArrowRight, IconMoon, IconRefresh, IconSeat, IconStar, IconSun } from '../components/Icons';
-import { PixelDuoScene, PixelMoyu, PixelOwen } from '../components/PixelAvatars';
+import { PixelDuoScene, PixelFullBody, PixelMoyu } from '../components/PixelAvatars';
 import { useTheme } from '../hooks/useTheme';
 import styles from './Gates.module.css';
 
@@ -185,11 +185,17 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
                 </span>
               </span>
               <span className={styles.avatarFrame}>
-                {id === 'moyu' ? <PixelMoyu size={112} /> : <PixelOwen size={112} />}
+                {id === 'moyu' ? <PixelFullBody player="moyu" size={148} /> : <PixelFullBody player="owen" size={156} />}
               </span>
-              <span className={styles.seatName}>{index === 0 ? '1P · 摸鱼' : '2P · Owen'}</span>
+              <span className={styles.seatNameRow}>
+                <span className={styles.seatName}>{index === 0 ? '1P · 摸鱼' : '2P · Owen'}</span>
+                <span className={`${styles.seatBadge} ${index === 0 ? styles.seatBadgeMoyu : styles.seatBadgeOwen}`}>
+                  {index === 0 ? '白毛' : '鹿角'}
+                </span>
+              </span>
+              <span className={styles.seatHint} aria-hidden="true">点我选择</span>
               <span className={styles.seatAction}>
-                我是{PLAYER_META[id].name}
+                <span>我是{PLAYER_META[id].name}</span>
                 <IconArrowRight size={16} />
               </span>
             </button>
