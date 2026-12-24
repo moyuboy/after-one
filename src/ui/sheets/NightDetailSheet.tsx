@@ -73,9 +73,9 @@ function PlayerEvidenceCard({
             aria-hidden="true"
           >
             {playerId === 'moyu' ? (
-              <PixelMoyu size={26} mood={record ? (late ? 'tired' : 'normal') : 'tired'} />
+              <PixelMoyu size={26} mood="normal" fitParent />
             ) : (
-              <PixelOwen size={26} mood={record ? (late ? 'tired' : 'happy') : 'normal'} />
+              <PixelOwen size={26} mood="normal" fitParent />
             )}
           </span>
           <span className={styles.detailName}>{meta.name}</span>

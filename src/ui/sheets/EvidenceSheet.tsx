@@ -402,7 +402,7 @@ function EvidenceSheetForm({
           <div className={styles.blockHead}>
             <span className={styles.fieldLabel}>
               <span className={styles.labelAvatar} aria-hidden="true">
-                {playerId === 'moyu' ? <PixelMoyu size={26} mood="normal" /> : <PixelOwen size={26} mood="normal" />}
+                {playerId === 'moyu' ? <PixelMoyu size={26} mood="normal" fitParent /> : <PixelOwen size={26} mood="normal" fitParent />}
               </span>
               几点睡的
             </span>

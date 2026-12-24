@@ -86,7 +86,7 @@ npm test          # Vitest：领域规则 / 对账展示 / 默认夜策略 / 邀
 npm run test:api  # Node test：真实 handler + 内存 CloudBase 替身，共 23 组（含只改时间）
 npm run build
 npm run test:e2e  # Playwright + Edge：生产版 dist 走 15 组双设备真实浏览器验收
-npm run test:mobile # 移动端专项 8 组：默认夜矩阵、只改时间、深色对比度、键盘压缩、草稿保护、返回手势、真实触摸滑动回归
+npm run test:mobile # 移动端专项 9 组：默认夜矩阵、只改时间、深色对比度、键盘压缩、草稿保护、返回手势、真实触摸滑动、头像不被裁切回归
 npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量文本扫描
 ```
 

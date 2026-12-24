@@ -31,9 +31,9 @@ interface HeroSectionProps {
 
 function PlayerAvatar({ playerId, size = 32, mood = 'normal' }: { playerId: PlayerId; size?: number; mood?: 'normal' | 'happy' | 'tired' }) {
   return playerId === 'moyu' ? (
-    <PixelMoyu size={size} mood={mood} />
+    <PixelMoyu size={size} mood={mood} fitParent />
   ) : (
-    <PixelOwen size={size} mood={mood} />
+    <PixelOwen size={size} mood={mood} fitParent />
   );
 }
 

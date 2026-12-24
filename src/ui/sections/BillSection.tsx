@@ -55,7 +55,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
               <div className={`${styles.playerCell} ${styles.playerMoyu}`}>
                 <div className={styles.playerHead}>
                   <span className={styles.avatarBox} aria-hidden="true">
-                    <PixelMoyu size={64} mood={payerIsMoyu ? 'tired' : 'normal'} />
+                    <PixelMoyu size={64} mood="normal" fitParent />
                   </span>
                   <div className={styles.playerNameWrap}>
                     <span className={styles.playerName}>摸鱼</span>
@@ -84,7 +84,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
               <div className={`${styles.playerCell} ${styles.playerCellRight} ${styles.playerOwen}`}>
                 <div className={styles.playerHead}>
                   <span className={styles.avatarBox} aria-hidden="true">
-                    <PixelOwen size={64} mood={payerIsOwen ? 'tired' : 'normal'} />
+                    <PixelOwen size={64} mood="normal" fitParent />
                   </span>
                   <div className={styles.playerNameWrap}>
                     <span className={styles.playerName}>Owen</span>

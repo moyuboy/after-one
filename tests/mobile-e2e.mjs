@@ -491,6 +491,51 @@ async function main() {
     }
   });
 
+  await step('角色立绘头像完整显示：在首屏、比分卡、夜账与抽屉里都不被容器裁切（防止 64px 画塞进 52px 框）', async () => {
+    const env = await launchMobileAudit({
+      clockIso: '2026-12-24T11:30:00.000Z',
+      seedRecords: [
+        { id: 'rec-a', playerId: 'moyu', nightDate: '2026-12-23', sleptClock: '01:26', submittedAt: '2026-12-23T20:00:00.000Z' },
+        { id: 'rec-b', playerId: 'owen', nightDate: '2026-12-23', sleptClock: '01:48', submittedAt: '2026-12-24T02:00:00.000Z' },
+      ],
+    });
+    async function assertAvatarsFit(page, label) {
+      const clipped = await page.evaluate(() => {
+        const svgs = Array.from(document.querySelectorAll('svg[aria-hidden="true"]')).filter((svg) => svg.querySelector('image') && svg.getAttribute('viewBox') === '0 0 40 40');
+        const out = [];
+        for (const svg of svgs) {
+          const span = svg.parentElement;
+          const holder = span?.parentElement;
+          if (!span || !holder) continue;
+          const sr = svg.getBoundingClientRect();
+          const hr = holder.getBoundingClientRect();
+          if (sr.width < 4 || sr.height < 4) continue;
+          const fits = sr.left >= hr.left - 1.5 && sr.right <= hr.right + 1.5 && sr.top >= hr.top - 1.5 && sr.bottom <= hr.bottom + 1.5;
+          const square = Math.abs(sr.width - sr.height) < 1.5;
+          if (!fits || !square) {
+            out.push(`${holder.className}: svg=${Math.round(sr.width)}x${Math.round(sr.height)} holder=${Math.round(hr.width)}x${Math.round(hr.height)}`);
+          }
+        }
+        return out;
+      });
+      assert.deepEqual(clipped, [], `${label} 存在被裁切或变形的头像：${clipped.join(' | ')}`);
+    }
+    try {
+      const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
+      await page.goto(baseUrl);
+      await page.locator('[data-testid="score-moyu"]').first().waitFor({ state: 'attached' });
+      await page.waitForTimeout(600);
+      await assertAvatarsFit(page, '首页与比分卡');
+      await page.locator('[data-testid^="night-ticket-"]').first().click();
+      await page.locator('dialog[open]').waitFor({ state: 'visible' });
+      await page.waitForTimeout(300);
+      await assertAvatarsFit(page, '夜晚详情抽屉');
+      assert.deepEqual(errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+
   await step('桌面回归：海报式大数字与小票按钮保留，抽屉内嵌确认正常工作', async () => {
     const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
     try {

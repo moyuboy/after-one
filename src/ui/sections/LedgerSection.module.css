@@ -311,8 +311,8 @@
 }
 
 .ticket .miniAvatar svg {
-  width: 18px;
-  height: 18px;
+  width: 100%;
+  height: 100%;
 }
 
 .miniAvatar {
@@ -329,8 +329,8 @@
 }
 
 .miniAvatar svg {
-  width: 20px;
-  height: 20px;
+  width: 100%;
+  height: 100%;
 }
 
 /* 待交：浅米灰小色签（无虚线框、无投影） */
@@ -844,8 +844,8 @@
   }
 
   .ticket .miniAvatar svg {
-    width: 16px;
-    height: 16px;
+    width: 100%;
+    height: 100%;
   }
 
   .ticketWhen {

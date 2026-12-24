@@ -44,8 +44,8 @@ export function gridToRects(
 }
 
 function moodMotion(mood: AvatarMood | undefined): CSSProperties {
-  if (mood === 'happy') return { transform: 'scale(1.06)' };
-  if (mood === 'tired') return { transform: 'translateY(1px)' };
+  // 只做不超出容器范围的轻微状态变化，禁止 translate 导致贴边裁切或比例变形
+  if (mood === 'happy') return { transform: 'scale(1.03)' };
   return {};
 }
 
@@ -54,23 +54,38 @@ function BustAvatar({
   size,
   className,
   mood = 'normal',
+  fitParent = false,
 }: {
   src: string;
   size: number;
   className?: string;
   mood?: AvatarMood;
+  fitParent?: boolean;
 }) {
-  const wrapStyle: CSSProperties = {
-    position: 'relative',
-    display: 'inline-block',
-    width: size,
-    height: size,
-    maxWidth: '100%',
-    maxHeight: '100%',
-    aspectRatio: '1 / 1',
-    verticalAlign: 'middle',
-    imageRendering: 'pixelated',
-  };
+  // 关键：外层固定尺寸、内层 SVG 严格跟随外层百分比尺寸（不受父容器 flex/grid 拉伸影响），
+  // 当 fitParent=true（放在带固定宽高与 overflow:hidden 的相框里）时，外层 100% 填满父相框内容区，
+  // 保证 SVG 永远与可见框等大，绝不再出现 64px 画塞进 52px 框被切掉一半的情况。
+  const wrapStyle: CSSProperties = fitParent
+    ? {
+        position: 'relative',
+        display: 'block',
+        width: '100%',
+        height: '100%',
+        aspectRatio: '1 / 1',
+        imageRendering: 'pixelated',
+        overflow: 'hidden',
+      }
+    : {
+        position: 'relative',
+        display: 'inline-block',
+        width: size,
+        height: size,
+        flex: '0 0 auto',
+        aspectRatio: '1 / 1',
+        verticalAlign: 'middle',
+        imageRendering: 'pixelated',
+        overflow: 'hidden',
+      };
   return (
     <span className={className} style={wrapStyle}>
       <svg
@@ -79,6 +94,7 @@ function BustAvatar({
         height={size}
         aria-hidden="true"
         focusable="false"
+        preserveAspectRatio="xMidYMid meet"
         style={{
           width: '100%',
           height: '100%',
@@ -89,28 +105,6 @@ function BustAvatar({
       >
         <image href={src} x={0} y={0} width={40} height={40} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />
       </svg>
-      {mood === 'tired' && size >= 64 && (
-        <span
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            padding: '1px 4px',
-            border: '2px solid #261c18',
-            background: '#ffc928',
-            color: '#261c18',
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: Math.max(10, Math.round(size * 0.14)),
-            lineHeight: 1.1,
-            letterSpacing: 0,
-            opacity: 0.95,
-            pointerEvents: 'none',
-          }}
-        >
-          Zz
-        </span>
-      )}
     </span>
   );
 }
@@ -119,24 +113,28 @@ export function PixelMoyu({
   size = 96,
   className,
   mood = 'normal',
+  fitParent = false,
 }: {
   size?: number;
   className?: string;
   mood?: AvatarMood;
+  fitParent?: boolean;
 }) {
-  return <BustAvatar src={MOYU_BUST_SRC} size={size} className={className} mood={mood} />;
+  return <BustAvatar src={MOYU_BUST_SRC} size={size} className={className} mood={mood} fitParent={fitParent} />;
 }
 
 export function PixelOwen({
   size = 96,
   className,
   mood = 'normal',
+  fitParent = false,
 }: {
   size?: number;
   className?: string;
   mood?: AvatarMood;
+  fitParent?: boolean;
 }) {
-  return <BustAvatar src={OWEN_BUST_SRC} size={size} className={className} mood={mood} />;
+  return <BustAvatar src={OWEN_BUST_SRC} size={size} className={className} mood={mood} fitParent={fitParent} />;
 }
 
 export function PixelFullBody({

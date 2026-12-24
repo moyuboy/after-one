@@ -34,7 +34,7 @@ type LedgerView = 'recent' | 'all';
 function MiniAvatar({ playerId }: { playerId: PlayerId }) {
   return (
     <span className={styles.miniAvatar} aria-hidden="true">
-      {playerId === 'moyu' ? <PixelMoyu size={32} /> : <PixelOwen size={32} />}
+      {playerId === 'moyu' ? <PixelMoyu size={32} fitParent /> : <PixelOwen size={32} fitParent />}
     </span>
   );
 }
