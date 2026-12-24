@@ -5,7 +5,7 @@ import {
   otherPlayer,
   type PlayerId,
 } from './domain/model';
-import { formatNumericDate } from './domain/night';
+import { addDays, formatNumericDate } from './domain/night';
 import { selectDefaultNight } from './application/defaultNight';
 import { getBillCopy } from './application/billPresentation';
 import { selectViewModel } from './application/selectors';
@@ -17,7 +17,7 @@ import { BillSection } from './ui/sections/BillSection';
 import { LedgerSection } from './ui/sections/LedgerSection';
 import { RulesSection } from './ui/sections/RulesSection';
 import { Brand } from './ui/components/Brand';
-import { IconCamera, IconHeart, IconMoon, IconSettings, IconSun } from './ui/components/Icons';
+import { IconArrowDown, IconCamera, IconHeart, IconMoon, IconSettings, IconSun } from './ui/components/Icons';
 import { Toast, type ToastState } from './ui/components/Toast';
 import { StampBurst, type StampState } from './ui/components/StampBurst';
 import { ConfirmProvider } from './ui/sheets/ConfirmProvider';
@@ -118,6 +118,15 @@ function AppView() {
 
   const openDefaultEvidence = useCallback(() => {
     if (!vm || !data || !state.playerId) return;
+    // 未开账 / 周末封账期没有可交的凭证：主按钮改为带路去看开账安排或本周结果，
+    // 不再把用户送进一整张禁用的交凭证表单。
+    if (!vm.canSubmit) {
+      setToast(null);
+      setNightDetail(null);
+      const target = vm.week.status === 'not_started' ? 'ledger' : 'bill';
+      document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     setToast(null);
     setNightDetail(null);
     const chosen = selectDefaultNight(data, state.playerId, new Date());
@@ -234,7 +243,7 @@ function AppView() {
 
   const playerId = state.playerId;
   const roundLabel = formatRoundNumber(vm.activeRound.number);
-  const dockBill = getBillCopy(vm.settlement);
+  const dockBill = getBillCopy(vm.settlement, vm.week.status);
   const defaultNightInfo = selectDefaultNight(data, playerId, now);
   const defaultOwnDone = Boolean(
     vm.tally.nights.find((night) => night.nightDate === defaultNightInfo.nightDate)?.records[playerId],
@@ -304,11 +313,30 @@ function AppView() {
       {!vm.canSubmit && state.sync !== 'offline' && (
         <div className={styles.weekClosedBanner} role="status" data-testid="week-status-banner">
           <div className={`container ${styles.weekClosedInner}`}>
-            <span aria-hidden="true">■</span>
-            <p>
+            <span className={styles.weekClosedMark} aria-hidden="true">■</span>
+            <p className={styles.weekClosedCopy}>
+              <strong>
+                {vm.week.status === 'weekend_closed'
+                  ? `第 ${roundLabel} 周已封账 · 周末休息`
+                  : `第 ${roundLabel} 周尚未开账`}
+              </strong>
+              <span className={styles.weekClosedRule}>
               {vm.week.status === 'weekend_closed'
-                ? `本周已封账 · 周五晚、周六晚不计入比拼 · 周日 18:00 自动开启下一周`
-                : `第 ${roundLabel} 周尚未开账 · 周日 18:00 正式开始（只比拼周日~周四 5 夜）`}
+                ? (
+                    <>
+                      <span className={styles.weekClosedSeg}>周五晚、周六晚不比拼</span>
+                      <span className={styles.weekClosedDot} aria-hidden="true">·</span>
+                      <span className={styles.weekClosedSeg}>{formatNumericDate(addDays(vm.week.startNight, 7))} 周日 18:00 自动开新周</span>
+                    </>
+                  )
+                : (
+                    <>
+                      <span className={styles.weekClosedSeg}>{formatNumericDate(vm.week.startNight)} 周日 18:00 开账</span>
+                      <span className={styles.weekClosedDot} aria-hidden="true">·</span>
+                      <span className={styles.weekClosedSeg}>只比周日~周四 5 夜</span>
+                    </>
+                  )}
+              </span>
             </p>
           </div>
         </div>
@@ -350,7 +378,7 @@ function AppView() {
           <div className={styles.footerCols}>
             <div>
               <span className={styles.footerLabel}>桌号</span>
-              <p>2 号桌 · 第 {roundLabel} 局 · 固定两位常客</p>
+              <p>2 号桌 · 第 {roundLabel} 周 · 固定两位常客</p>
             </div>
             <div>
               <span className={styles.footerLabel}>时区</span>
@@ -384,36 +412,44 @@ function AppView() {
             <span className={styles.dockHeart} aria-hidden="true">
               <IconHeart size={16} />
             </span>
-            <strong className={styles.dockPayer}>{dockBill.payerId ? `${dockBill.payerName}请` : '还没开张'}</strong>
+            <strong className={styles.dockPayer}>
+              {dockBill.payerId ? `${dockBill.payerName}请` : dockBill.payerName}
+            </strong>
             <span className={styles.dockUpHint} aria-hidden="true">▴</span>
           </span>
           <span className={styles.dockLabel}>
             <span className={styles.dockScoreValue}>{vm.tally.late.moyu}:{vm.tally.late.owen}</span>
-            <span className={styles.dockRound}>第 {roundLabel} 局</span>
+            <span className={styles.dockRound}>第 {roundLabel} 周</span>
             <span className={styles.dockTapHint}>点看首屏</span>
           </span>
         </button>
         <button
           type="button"
-          className={`btn btn--primary ${styles.dockBtn}`}
+          className={`btn btn--primary ${styles.dockBtn}${!vm.canSubmit && state.sync !== 'offline' ? ` ${styles.dockBtnCalm}` : ''}`}
           onClick={openDefaultEvidence}
           disabled={state.sync === 'offline'}
           data-testid="dock-evidence-cta"
         >
-          <span className={styles.dockKeyCap} aria-hidden="true">A</span>
-          <IconCamera size={18} />
+          {state.sync !== 'offline' && vm.canSubmit && (
+            <span className={styles.dockKeyCap} aria-hidden="true">A</span>
+          )}
+          {vm.canSubmit || state.sync === 'offline' ? (
+            <IconCamera size={18} aria-hidden="true" />
+          ) : (
+            <IconArrowDown size={18} aria-hidden="true" />
+          )}
           {state.sync === 'offline'
             ? '离线中'
             : !vm.canSubmit
               ? vm.week.status === 'weekend_closed'
-                ? '本周结果'
-                : '周日开账'
+                ? '看本周结果'
+                : '看开账安排'
               : defaultOwnDone
                 ? '改凭证'
                 : defaultNightInfo.isPendingLastNight
                   ? '补昨夜'
                   : '交凭证'}
-          <span className={styles.dockBtnArrow} aria-hidden="true">▶</span>
+          {vm.canSubmit && <span className={styles.dockBtnArrow} aria-hidden="true">▶</span>}
         </button>
       </div>
 

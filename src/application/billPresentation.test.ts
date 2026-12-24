@@ -10,6 +10,21 @@ describe('对账单展示：只消费 Settlement，不重算规则', () => {
     expect(getBarAriaLabel(settlement)).toBe('还没有过点记录');
   });
 
+  it('未开账 / 周末封账的空账：不写「还没落座 / 先交第一张」，也不讨债', () => {
+    const settlement = settle({ moyu: 0, owen: 0 }, false);
+    const pending = getBillCopy(settlement, 'not_started');
+    expect(pending).toMatchObject({ payerName: '还没开账', payerId: null, title: '等开账' });
+    expect(pending.verdict).not.toContain('先交第一张');
+    expect(getGapLabel(settlement, 'not_started')).toBe('还没开账');
+
+    const closed = getBillCopy(settlement, 'weekend_closed');
+    expect(closed).toMatchObject({ payerName: '还没开张', payerId: null, title: '周末休息' });
+    expect(closed.verdict).toContain('周末休息');
+    // 已开账（有记录）后的账单结论不受周状态影响
+    const opened = settle({ moyu: 2, owen: 1 }, true);
+    expect(getBillCopy(opened, 'weekend_closed')).toEqual(getBillCopy(opened, 'open'));
+  });
+
   it('开账后的 0:0：进度条说“平手”而不是“还没开单”，并按老规矩归摸鱼请', () => {
     const settlement = settle({ moyu: 0, owen: 0 }, true);
     const copy = getBillCopy(settlement);

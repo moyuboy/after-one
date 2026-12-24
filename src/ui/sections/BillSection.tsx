@@ -15,14 +15,15 @@ interface BillSectionProps {
 
 export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
   const { settlement, tally, activeRound } = vm;
-  const copy = getBillCopy(settlement);
+  const weekStatus = vm.week.status;
+  const copy = getBillCopy(settlement, weekStatus);
   const totalLate = tally.totalLate;
   const moyuWidth = totalLate > 0 ? `${(tally.late.moyu / totalLate) * 100}%` : '0%';
   const owenWidth = totalLate > 0 ? `${(tally.late.owen / totalLate) * 100}%` : '0%';
   const roundLabel = formatRoundNumber(activeRound.number);
   const payerIsMoyu = copy.payerId === 'moyu';
   const payerIsOwen = copy.payerId === 'owen';
-  const gapText = getGapLabel(settlement);
+  const gapText = getGapLabel(settlement, weekStatus);
 
   return (
     <section className={styles.bill} id="bill" aria-labelledby="bill-title">
@@ -35,7 +36,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
           <div className={styles.metaGroup}>
             <span className={styles.weekTag}>本周规则 · 周日~周四 5 夜</span>
             <p className={styles.meta}>
-              第 {roundLabel} 局 · 已交 {tally.recordedNights} 夜 · 过点共 {totalLate} 次
+              第 {roundLabel} 周 · 已交 {tally.recordedNights} 夜 · 过点共 {totalLate} 次
             </p>
           </div>
         </header>
@@ -43,10 +44,10 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
         <div className={styles.grid}>
           <div
             className={styles.scoreBoard}
-            aria-label={`本轮过点次数：摸鱼 ${tally.late.moyu} 次，Owen ${tally.late.owen} 次。${copy.payerId ? `当前买单人：${copy.payerName}。` : '账本还没开张。'}`}
+            aria-label={`本周过点次数：摸鱼 ${tally.late.moyu} 次，Owen ${tally.late.owen} 次。${copy.payerId ? `当前买单人：${copy.payerName}。` : copy.payerName + '。'}`}
           >
             <div className={styles.boardBar}>
-              <span className={styles.boardBarText}>ROUND {roundLabel} · VS MODE</span>
+              <span className={styles.boardBarText}>WEEK {roundLabel} · VS MODE</span>
               <span className={styles.boardBarBlocks} aria-hidden="true">
                 <i />
                 <i />
@@ -141,7 +142,13 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
                 </p>
               )}
               {!tally.hasRecords && (
-                <p className={styles.pendingNote}>账本还空着。没有记录的时候不讨债，交了第一张凭证再算。</p>
+                <p className={styles.pendingNote}>
+                  {weekStatus === 'not_started'
+                    ? '账本先空着——还没开账，不讨债；周日 18:00 开账后交了第一张凭证再算。'
+                    : weekStatus === 'weekend_closed'
+                      ? '这一周没人交凭证——空账不讨债，周日 18:00 开新一周再来。'
+                      : '账本还空着。没有记录的时候不讨债，交了第一张凭证再算。'}
+                </p>
               )}
               <p className={styles.weekNote}>
                 周五晚、周六晚不计入本周过点；周五 18:00 封账，周日 18:00 自动开新周
@@ -154,7 +161,7 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
               <aside className={styles.slip} data-testid="bill-slip">
                 <div className={styles.slipHead}>
                   <span>RESULT</span>
-                  <span>待结账单 / 第 {roundLabel} 局</span>
+                  <span>待结账单 / 第 {roundLabel} 周</span>
                 </div>
 
                 <div className={styles.slipMain}>
@@ -183,23 +190,17 @@ export function BillSection({ vm, offline, onRecord }: BillSectionProps) {
 
                 <div className={styles.slipFoot}>
                   <span>{vm.canSubmit ? '照次数，不照嗓门' : vm.weekStatusLabel}</span>
-                  <button
-                    type="button"
-                    className={styles.slipAction}
-                    onClick={onRecord}
-                    disabled={offline || !vm.canSubmit}
-                  >
-                    <IconCamera size={16} aria-hidden="true" />
-                    <span>
-                      {!vm.canSubmit
-                        ? vm.week.status === 'weekend_closed'
-                          ? '周末已封账'
-                          : '周日开账'
-                        : offline
-                          ? '离线中 · 先看账'
-                          : '去交凭证 ▶'}
-                    </span>
-                  </button>
+                  {vm.canSubmit && (
+                    <button
+                      type="button"
+                      className={styles.slipAction}
+                      onClick={onRecord}
+                      disabled={offline}
+                    >
+                      <IconCamera size={16} aria-hidden="true" />
+                      <span>{offline ? '离线中 · 先看账' : '去交凭证 ▶'}</span>
+                    </button>
+                  )}
                 </div>
               </aside>
             </div>

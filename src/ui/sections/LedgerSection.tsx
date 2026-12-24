@@ -8,6 +8,7 @@ import {
   type SleepRecord,
 } from '../../domain/model';
 import {
+  addDays,
   formatDateWithWeekday,
   formatNumericDate,
   formatSubmittedAt,
@@ -40,8 +41,8 @@ function MiniAvatar({ playerId }: { playerId: PlayerId }) {
   );
 }
 
-function recordAria(record: SleepRecord | undefined): string {
-  if (!record) return '还没交凭证';
+function recordAria(record: SleepRecord | undefined, canSubmit: boolean): string {
+  if (!record) return canSubmit ? '还没交凭证' : '未交凭证';
   const clock = sleepClockParts(record.sleptAt);
   return `${clock.nextDay ? '次日 ' : ''}${clock.clock}，${isLateNight(record.sleptAt) ? '过点一次' : '准点'}`;
 }
@@ -56,7 +57,7 @@ function Ticket({
   onOpen: () => void;
 }) {
   const label = `${formatDateWithWeekday(night.nightDate)}这一夜：${PLAYERS.map(
-    (id) => `${PLAYER_META[id].name} ${recordAria(night.records[id])}`,
+    (id) => `${PLAYER_META[id].name} ${recordAria(night.records[id], canSubmit)}`,
   ).join('；')}。点击查看`;
   const actionLabel = !canSubmit
     ? '查看这一夜'
@@ -97,7 +98,7 @@ function Ticket({
                     <MiniAvatar playerId={id} />
                     {PLAYER_META[id].name}
                   </span>
-                  <span className={styles.ticketMissing}>待交</span>
+                  <span className={styles.ticketMissing}>{canSubmit ? '待交' : '未交'}</span>
                 </span>
               );
             }
@@ -122,7 +123,13 @@ function Ticket({
 
           <span className={styles.ticketStatus}>
             <span className={night.recordedCount === 0 ? styles.ticketStatusEmpty : styles.ticketStatusText}>
-              {night.complete ? '凭证齐了' : night.recordedCount === 0 ? '空着，点此补交' : '还差一位'}
+              {night.complete
+                ? '凭证齐了'
+                : night.recordedCount === 0
+                  ? canSubmit
+                    ? '空着，点此补交'
+                    : '这晚空着'
+                  : '还差一位'}
             </span>
           </span>
         </span>
@@ -228,6 +235,11 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
       );
   const activeTally = vm.tally;
   const hasNoActiveRecords = !activeTally.hasRecords;
+  const weekStatus = vm.week.status;
+  const isNotStarted = weekStatus === 'not_started';
+  const isWeekendClosed = weekStatus === 'weekend_closed';
+  const nextSunday = formatNumericDate(addDays(vm.week.startNight, 7));
+  const nextWeekNumber = formatRoundNumber(vm.activeRound.number + 1);
 
   return (
     <section className={styles.ledger} id="ledger" aria-labelledby="ledger-title">
@@ -237,7 +249,11 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
             <p className="kicker">MEMORY CARD · 存档槽 / 夜账明细</p>
             <h2 id="ledger-title" className={`sectionTitle ${styles.title}`}>每一夜，都留着存档。</h2>
             <p className="sectionLead">
-              本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。点一张存档卡看截图或交凭证：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。
+              {isNotStarted
+                ? '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。开账后每交一张凭证都会存进这里：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'
+                : isWeekendClosed
+                  ? '本周已封账：点开存档卡可回看截图；周五晚、周六晚不纳入过点。下周日 18:00 自动开启新一周。'
+                  : '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。点一张存档卡看截图或交凭证：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'}
             </p>
           </div>
 
@@ -260,37 +276,68 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
                 全部记录
               </button>
             </div>
-            <button
-              type="button"
-              className={`btn btn--small btn--primary ${styles.ledgerCta}`}
-              onClick={onRecord}
-              disabled={!vm.canSubmit}
-              title={!vm.canSubmit ? vm.weekStatusLabel : undefined}
-              data-testid="ledger-evidence-cta"
-            >
-              <IconCamera size={16} />
-              {vm.canSubmit ? '交凭证' : vm.week.status === 'weekend_closed' ? '本周已封账' : '周日开账'}
-            </button>
+            {vm.canSubmit ? (
+              <button
+                type="button"
+                className={`btn btn--small btn--primary ${styles.ledgerCta}`}
+                onClick={onRecord}
+                data-testid="ledger-evidence-cta"
+              >
+                <IconCamera size={16} />
+                交凭证
+              </button>
+            ) : (
+              <span className={styles.ledgerClosedTag} data-testid="ledger-week-tag">
+                {isNotStarted ? `${formatNumericDate(vm.week.startNight)} 开账` : '本周已封账'}
+              </span>
+            )}
           </div>
         </header>
 
         {view === 'recent' ? (
           <div className={styles.recentPanel}>
             {hasNoActiveRecords && (
-              <div className={styles.emptyNote}>
-                <span className={styles.emptyMark} aria-hidden="true">空</span>
-                <p>
-                  <b>{vm.canSubmit ? '本周还没开单。' : vm.weekStatusLabel}</b>
-                  {vm.canSubmit
-                    ? '点本周任意一个比拼夜（周日~周四），把第一张「屏幕使用时间」凭证交上；两张存档都写好，这夜才算记齐。周五晚、周六晚不收凭证。'
-                    : '周五晚、周六晚不纳入比拼。现在可以逐夜核对本周已交的截图，周日 18:00 自动开启下一周。'}
-                </p>
-                {vm.canSubmit && (
-                  <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
-                    去交第一张 ▶
-                  </button>
-                )}
-              </div>
+              isNotStarted ? (
+                <div className={styles.emptyNote} data-testid="ledger-week-preview">
+                  <span className={styles.emptyMark} aria-hidden="true">待</span>
+                  <p>
+                    <b>
+                      第 {formatRoundNumber(vm.activeRound.number)} 周 · {formatNumericDate(vm.week.startNight)} 周日 18:00 开账
+                    </b>
+                    本周只比拼周日~周四这 5 夜，周五晚、周六晚不纳入。开账后第二天白天，就能来交第一张「屏幕使用时间」凭证。
+                  </p>
+                  <ul className={styles.openingSchedule} aria-label="本周比拼夜预告">
+                    {vm.weekNights.map((day) => (
+                      <li key={day}>
+                        <span>{weekdayLabel(day)}</span>
+                        <b>{formatNumericDate(day)}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className={styles.emptyNote}>
+                  <span className={styles.emptyMark} aria-hidden="true">空</span>
+                  <p>
+                    {isWeekendClosed ? (
+                      <>
+                        <b>第 {formatRoundNumber(vm.activeRound.number)} 周已封账 · 这一周没人交凭证</b>
+                        周五晚、周六晚不纳入比拼；{nextSunday} 周日 18:00 自动开启第 {nextWeekNumber} 周，新一周再来交第一张凭证。
+                      </>
+                    ) : (
+                      <>
+                        <b>本周还没开单。</b>
+                        点本周任意一个比拼夜（周日~周四），把第一张「屏幕使用时间」凭证交上；两张存档都写好，这夜才算记齐。周五晚、周六晚不收凭证。
+                      </>
+                    )}
+                  </p>
+                  {vm.canSubmit && (
+                    <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
+                      去交第一张 ▶
+                    </button>
+                  )}
+                </div>
+              )
             )}
             <ul className={styles.ticketGrid} aria-label="近七夜小票">
               {vm.recentNights.map((night) => (
@@ -303,42 +350,42 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight }: LedgerSection
               ))}
             </ul>
             <p className={styles.gridFoot}>
-              第 {formatRoundNumber(vm.activeRound.number)} 局 · 本周已入账 {activeTally.recordedNights} / 5 夜 · 过点共 {activeTally.totalLate} 次（只计周日~周四）
+              第 {formatRoundNumber(vm.activeRound.number)} 周 · 本周已入账 {activeTally.recordedNights} / 5 夜 · 过点共 {activeTally.totalLate} 次（只计周日~周四）
             </p>
           </div>
         ) : (
           <div className={styles.allPanel}>
             <div className={styles.allToolbar}>
               <label className={styles.roundSelectWrap}>
-                <span>查看哪一周（局）</span>
+                <span>查看哪一周</span>
                 <select
                   className={styles.roundSelect}
                   value={selectedRound.id}
                   onChange={(event) => setSelectedRoundId(event.target.value)}
-                  aria-label="选择对局"
+                  aria-label="选择周次"
                 >
                   {vm.roundOptions.map((option) => (
                     <option key={option.id} value={option.id}>
-                      第 {formatRoundNumber(option.number)} 局{option.active ? ' · 当前' : ' · 已封账'}（{option.nightCount} 夜）
+                      第 {formatRoundNumber(option.number)} 周{option.active ? ' · 当前' : ' · 已封账'}（{option.nightCount} 夜）
                     </option>
                   ))}
                 </select>
               </label>
               <p className={styles.allMeta}>
-                第 {formatRoundNumber(selectedRound.number)} 局 · 过点 {selectedTally.late.moyu} : {selectedTally.late.owen}
+                第 {formatRoundNumber(selectedRound.number)} 周 · 过点 {selectedTally.late.moyu} : {selectedTally.late.owen}
                 {!selectedIsActive && <span className={styles.archivedTag}>封账留档 · 只读</span>}
               </p>
             </div>
 
             {!selectedIsActive && (
               <p className={styles.archivedNote}>
-                这一局已经封账，记录与截图只读；想交本周凭证请切回当前周（每周日 18:00 自动开启新一周，无需手动开新局）。
+                这一周已经封账，记录与截图只读；想交本周凭证请切回当前周（每周日 18:00 自动开启新一周，无需手动开新周）。
               </p>
             )}
 
             {selectedTally.nights.length === 0 ? (
               <div className={styles.emptyList}>
-                <p>{selectedIsActive ? '这一周还没有入账的比拼夜。' : '这一局没有入账记录。'}</p>
+                <p>{selectedIsActive ? '这一周还没有入账的比拼夜。' : '这一周没有入账记录。'}</p>
                 {selectedIsActive && vm.canSubmit && (
                   <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
                     去交第一张凭证 ▶

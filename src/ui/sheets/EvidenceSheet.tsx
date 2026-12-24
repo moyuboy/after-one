@@ -7,6 +7,7 @@ import {
 } from 'react';
 import {
   PLAYER_META,
+  formatRoundNumber,
   type LedgerData,
   type PlayerId,
 } from '../../domain/model';
@@ -388,11 +389,25 @@ function EvidenceSheetForm({
       <div className={styles.sheetHeader}>
         <div>
           <h2 id="evidence-sheet-title" className={styles.sheetTitle}>
-            {lockNight ? '重交这张小票' : '交凭证'}
+            {!vm.canSubmit
+              ? vm.week.status === 'weekend_closed'
+                ? '本周已封账'
+                : '新一周还没开账'
+              : lockNight
+                ? '重交这张小票'
+                : '交凭证'}
           </h2>
           <p className={styles.sheetSub} data-testid="evidence-night-summary">
             <b>{dateLabel}</b> · {meta.name} ·{' '}
-            {!canEditNight ? '只读查看 · 封账期不改凭证' : existing ? '已入账，可只改时间' : '有图有时间才入账'}
+            {canEditNight
+              ? existing
+                ? '已入账，可只改时间'
+                : '有图有时间才入账'
+              : !vm.canSubmit
+                ? vm.week.status === 'weekend_closed'
+                  ? '只读查看 · 封账期不改凭证'
+                  : '尚未开账 · 只读预览'
+                : '只读查看 · 非比拼夜不计过点'}
           </p>
         </div>
         <button type="button" className="iconBtn" aria-label="关闭交凭证弹层" onClick={closeSheet}>
@@ -417,18 +432,39 @@ function EvidenceSheetForm({
             </>
           ) : (
             <>
-              <p className={styles.weekNoticeTitle}>新一周还没开始</p>
+              <p className={styles.weekNoticeTitle}>新一周还没开账</p>
               <p className={styles.weekNoticeText}>
-                第 {round.number} 周尚未开账：周日晚 18:00 正式开始，周日夜过后白天就能交第一张凭证啦。
+                第 {formatRoundNumber(round.number)} 周尚未开账：周日晚 18:00 正式开账，周日夜过后白天就能交第一张凭证啦。
               </p>
               <p className={styles.weekNoticeMeta}>
                 开账时间：{formatMonthDay(vm.week.startNight)}（{formatNumericDate(vm.week.startNight)} 周日）18:00
               </p>
+              <ul className={styles.noticeSchedule} aria-label="开账后比拼夜">
+                {vm.weekNights.map((day) => (
+                  <li key={day}>
+                    <span>{WEEKDAY_NAMES[weekdayOfDate(day)]}</span>
+                    <b>{formatNumericDate(day)}</b>
+                  </li>
+                ))}
+              </ul>
             </>
           )}
         </section>
       )}
 
+      {!vm.canSubmit ? (
+        <div className={styles.closedWeekFoot}>
+          <p>
+            {vm.week.status === 'weekend_closed'
+              ? '本周凭证已经定格，不能再交、改或撤回；夜账里仍可回看每一夜的截图。'
+              : '开账前没有可填的内容，也还不讨债。到点后再来交第一张凭证，先睡个好觉。'}
+          </p>
+          <button type="button" className="btn btn--primary" onClick={closeSheet}>
+            {vm.week.status === 'weekend_closed' ? '回去看本周结果' : '知道了，等周日开账'}
+          </button>
+        </div>
+      ) : (
+      <>
       <form className={styles.form} id="evidence-form" onSubmit={handleSubmit} noValidate>
         <fieldset className={styles.formFields} disabled={!vm.canSubmit} aria-disabled={!vm.canSubmit}>
         <section className={styles.dateBlock} aria-label="选择夜晚">
@@ -720,6 +756,8 @@ function EvidenceSheetForm({
           )}
         </div>
       </div>
+      </>
+      )}
     </>
   );
 }

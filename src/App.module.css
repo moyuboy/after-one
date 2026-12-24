@@ -986,15 +986,68 @@
 
 .weekClosedInner {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-height: 40px;
-  padding-top: 6px;
-  padding-bottom: 6px;
+  padding-top: 8px;
+  padding-bottom: 8px;
   font-size: 12px;
   line-height: 1.5;
 }
 
-.weekClosedInner span {
+.weekClosedMark {
+  flex: 0 0 auto;
+  margin-top: 5px;
   color: #b32b1a;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.weekClosedCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+}
+
+.weekClosedCopy strong {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+
+.weekClosedRule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 5px;
+  row-gap: 0;
+}
+
+.weekClosedSeg {
+  white-space: nowrap;
+}
+
+.weekClosedDot {
+  opacity: 0.6;
+}
+
+@media (max-width: 760px) {
+  .dockBtn.dockBtnCalm {
+    border-color: #090812;
+    background-color: #ffd964;
+    color: #261c18;
+    box-shadow: 0 5px 0 #090812, 2px 6px 0 rgba(0, 0, 0, 0.3);
+  }
+
+  .dockBtn.dockBtnCalm:active:not(:disabled) {
+    box-shadow: 0 2px 0 #090812;
+  }
+
+  .dockBtn.dockBtnCalm .dockBtnArrow {
+    color: #261c18;
+  }
 }

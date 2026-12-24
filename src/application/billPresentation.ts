@@ -1,5 +1,6 @@
 import { PLAYER_META, type PlayerId } from '../domain/model';
 import type { Settlement } from '../domain/settlement';
+import type { WeekPhase } from '../domain/week';
 
 export interface BillCopy {
   payerName: string;
@@ -11,9 +12,26 @@ export interface BillCopy {
 /**
  * 对账单的展示文案。只消费 Settlement，不重新判断次数大小或平局，
  * 这样“谁买单”的规则永远由 domain/settlement.ts 单独决定。
+ * weekStatus 只影响「空账」时的措辞：未开账 / 周末封账 / 比拼进行中。
  */
-export function getBillCopy(settlement: Settlement): BillCopy {
+export function getBillCopy(settlement: Settlement, weekStatus: WeekPhase = 'open'): BillCopy {
   if (!settlement.hasRecords || !settlement.payer) {
+    if (weekStatus === 'not_started') {
+      return {
+        payerName: '还没开账',
+        payerId: null,
+        verdict: '新一周还没开账，先不讨债。周日 18:00 正式开账后，交了第一张凭证再来算这顿归谁。',
+        title: '等开账',
+      };
+    }
+    if (weekStatus === 'weekend_closed') {
+      return {
+        payerName: '还没开张',
+        payerId: null,
+        verdict: '这一周还没人交凭证，先不讨债。周末休息，下周日 18:00 开新一周再来。',
+        title: '周末休息',
+      };
+    }
     return {
       payerName: '还没开张',
       payerId: null,
@@ -53,8 +71,8 @@ export function getBillCopy(settlement: Settlement): BillCopy {
 }
 
 /** 对账进度条右侧的短标签；注意开账 0:0 是“平手”，不是“还没开单”。 */
-export function getGapLabel(settlement: Settlement): string {
-  if (!settlement.hasRecords) return '还没开单';
+export function getGapLabel(settlement: Settlement, weekStatus: WeekPhase = 'open'): string {
+  if (!settlement.hasRecords) return weekStatus === 'not_started' ? '还没开账' : '还没开单';
   if (settlement.tie) return `平手 · ${settlement.late.moyu} : ${settlement.late.owen}`;
   return `相差 ${settlement.gap} 次`;
 }

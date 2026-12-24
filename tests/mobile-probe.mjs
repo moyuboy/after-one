@@ -33,7 +33,7 @@ export function makeJpegBytes(size = 36_000, seed = 7) {
   return b;
 }
 
-export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z', seedRecords = [] } = {}) {
+export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z', seedRecords = [], startNight } = {}) {
   const cloud = new MockCloud();
   const serverNow = new Date(clockIso);
   cloud.db.docs.set('after_one_ledgers/main', {
@@ -41,7 +41,7 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
     kind: 'after-one-ledger',
     rev: 1,
     tokenHash: sha256(TOKEN),
-    data: createInitialData(serverNow, 'round_audit_initial'),
+    data: createInitialData(serverNow, 'round_audit_initial', startNight),
     evidenceFiles: {},
     pendingDeletes: [],
     createdAt: serverNow.toISOString(),

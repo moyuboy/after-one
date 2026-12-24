@@ -536,6 +536,135 @@ async function main() {
     }
   });
 
+  await step('未开账与周末封账：判词不催交、黄条不断词，主按钮带路去看开账安排 / 本周结果而非禁用表单', async () => {
+    // 与线上当前状态一致：第 01 周 startNight=2026-12-27，12-25 凌晨尚未开账。
+    const env = await launchMobileAudit({ clockIso: '2026-12-24T19:00:00.000Z', startNight: '2026-12-27' });
+    try {
+      const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
+      await page.goto(baseUrl);
+      await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
+      await page.waitForTimeout(500);
+      const body = await page.locator('body').innerText();
+      assert.equal(/第\s*\d+\s*局/.test(body), false, '页面不应再出现「第 01 局」等旧术语');
+      assert.ok(body.includes('第 01 周尚未开账'), '顶部黄条应显示第 01 周尚未开账');
+      const banner = page.locator('[data-testid="week-status-banner"]');
+      const bannerText = await banner.innerText();
+      assert.ok(bannerText.includes('12.27 周日 18:00 开账') && bannerText.includes('只比周日~周四 5 夜'), `未开账黄条文案：${bannerText}`);
+      const bannerHeight = (await banner.boundingBox())?.height ?? 0;
+      assert.ok(bannerHeight <= 76, `未开账黄条不应被拆成多行碎段，h=${bannerHeight}`);
+      const segLines = await banner.locator('span').evaluateAll((els) =>
+        els
+          .filter((el) => el.children.length === 0 && el.textContent && el.textContent.trim().length > 2)
+          .map((el) => ({ text: el.textContent.trim(), rects: el.getClientRects().length })),
+      );
+      assert.ok(segLines.length >= 2 && segLines.every((s) => s.rects === 1), `黄条片段不应折行：${JSON.stringify(segLines)}`);
+
+      const verdict = page.locator('[data-testid="hero-verdict"]');
+      const verdictText = await verdict.innerText();
+      assert.ok(verdictText.includes('本周买单') && verdictText.includes('还没开账'), `未开账首屏应为「还没开账」：${verdictText}`);
+      assert.ok(verdictText.includes('周日~周四 5 夜比分'));
+      assert.ok(!body.includes('还没交凭证'), '未开账不应显示「还没交凭证」催交');
+      assert.ok(!body.includes('还没落座'), '未开账不应显示「还没落座」');
+      assert.equal(await page.getByText('待开账', { exact: true }).count() >= 2, true, '两位常客都应显示「待开账」');
+      const heroMeta = await page.locator('[class*="metaRow"]').innerText();
+      assert.ok(heroMeta.includes('开账夜') && heroMeta.includes('12月27日 · 周日'), `未开账首屏日期应为开账夜：${heroMeta}`);
+      const heroNote = await page.locator('[class*="currentNightNote"]').innerText();
+      assert.ok(heroNote.includes('距开账还有') && heroNote.includes('12.27 周日 18:00 开账'), `首屏应显示开账倒计时：${heroNote}`);
+      assert.equal(await page.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '未开账夜账头部不渲染交凭证按钮');
+      await waitForText(page.locator('[data-testid="ledger-week-tag"]'), '12.27 开账');
+      const preview = page.locator('[data-testid="ledger-week-preview"]');
+      await preview.scrollIntoViewIfNeeded();
+      await waitForText(preview, '第 01 周 · 12.27 周日 18:00 开账');
+      const schedule = await preview.locator('li').allInnerTexts();
+      assert.deepEqual(
+        schedule.map((item) => item.replace(/\s+/g, ' ').trim()),
+        ['周日 12.27', '周一 12.28', '周二 12.29', '周三 12.30', '周四 12.31'],
+        '未开账夜账应预告本周 5 个比拼夜（周日~周四）',
+      );
+      await assertNoOverflow(page, '未开账 390 首页');
+      await assertContrast(page, '[data-testid="week-status-banner"]', 4.5, '未开账黄条');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(250);
+      await shot(page, '16-not-started-390.png');
+
+      // 点手机首屏主按钮：带路到「开账安排」，不打开禁用的交凭证抽屉
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
+      await page.waitForTimeout(900);
+      assert.equal(await page.locator('dialog[open]').count(), 0, '未开账点主按钮不应打开禁用表单');
+      let pos = await page.evaluate(() => ({
+        y: Math.round(window.scrollY),
+        top: Math.round(document.getElementById('ledger')?.getBoundingClientRect().top ?? -999),
+      }));
+      assert.ok(pos.y > 300 && pos.top >= 0 && pos.top <= 160, `未开账主按钮应落到开账预告（夜账），实际 ${JSON.stringify(pos)}`);
+      await shot(page, '17-not-started-schedule-390.png');
+
+      // 底栏按钮同样带路；未开账文案为「看开账安排」，不再是催促式的「周日开账」
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(250);
+      const dock = page.locator('[data-testid="dock-evidence-cta"]');
+      await waitForText(dock, '看开账安排');
+      await dock.click();
+      await page.waitForTimeout(900);
+      assert.equal(await page.locator('dialog[open]').count(), 0, '未开账底栏不应打开交凭证抽屉');
+      pos = await page.evaluate(() => ({
+        y: Math.round(window.scrollY),
+        top: Math.round(document.getElementById('ledger')?.getBoundingClientRect().top ?? -999),
+      }));
+      assert.ok(pos.y > 300 && pos.top >= 0 && pos.top <= 160, `未开账底栏应落到开账预告，实际 ${JSON.stringify(pos)}`);
+      assert.deepEqual(errors, []);
+    } finally {
+      await env.close();
+    }
+
+    // 周末封账（北京 2027-01-02 周六 12:00，第 01 周 = 12.27~12.31）：首屏不再显示周五/周六「当前夜 还没交凭证」
+    const closedEnv = await launchMobileAudit({ clockIso: '2027-01-02T04:00:00.000Z' });
+    try {
+      const { page, baseUrl, errors } = await closedEnv.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
+      await page.goto(baseUrl);
+      await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
+      await page.waitForTimeout(500);
+      const body = await page.locator('body').innerText();
+      assert.equal(/第\s*\d+\s*局/.test(body), false, '封账页不应出现「局」旧术语');
+      const bannerText = await page.locator('[data-testid="week-status-banner"]').innerText();
+      assert.ok(
+        bannerText.includes('第 01 周已封账 · 周末休息') &&
+          bannerText.includes('周五晚、周六晚不比拼') &&
+          bannerText.includes('01.03 周日 18:00 自动开新周'),
+        `封账黄条文案：${bannerText}`,
+      );
+      const heroMeta = await page.locator('[class*="metaRow"]').innerText();
+      assert.ok(heroMeta.includes('收官夜') && heroMeta.includes('12月31日 · 周四'), `周末封账首屏应展示收官夜（周四）：${heroMeta}`);
+      const verdictText = await page.locator('[data-testid="hero-verdict"]').innerText();
+      assert.ok(verdictText.includes('还没开张'), `封账空账首屏应显示还没开张：${verdictText}`);
+      const slipText = await page.locator('[data-testid="bill-slip"]').innerText();
+      assert.ok(slipText.includes('还没开张') && slipText.includes('周末休息'), `封账空账对账单应说明周末休息：${slipText}`);
+      assert.ok(!body.includes('还没落座'));
+      assert.ok(!slipText.includes('先交第一张凭证'), '封账空账不应再说先交第一张凭证');
+      const heroNote = await page.locator('[class*="currentNightNote"]').innerText();
+      assert.ok(heroNote.includes('本周已封账') && heroNote.includes('01.03 周日 18:00 自动开启下一周'), `封账说明：${heroNote}`);
+      await waitForText(page.locator('[data-testid="ledger-week-tag"]'), '本周已封账');
+      assert.equal(await page.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '封账夜账头部不渲染交凭证按钮');
+
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(250);
+      const heroBtn = page.locator('[data-testid="hero-evidence-mobile"]');
+      await waitForText(heroBtn, '查看本周结果');
+      await heroBtn.click();
+      await page.waitForTimeout(900);
+      assert.equal(await page.locator('dialog[open]').count(), 0, '周末封账点「查看本周结果」不应打开交凭证抽屉');
+      const pos = await page.evaluate(() => ({
+        y: Math.round(window.scrollY),
+        top: Math.round(document.getElementById('bill')?.getBoundingClientRect().top ?? -999),
+      }));
+      assert.ok(pos.y > 300 && pos.top >= 0 && pos.top <= 160, `封账主按钮应落到对账单，实际 ${JSON.stringify(pos)}`);
+      await shot(page, '18-weekend-closed-bill-390.png');
+      await assertNoOverflow(page, '周末封账 390');
+      assert.deepEqual(errors, []);
+    } finally {
+      await closedEnv.close();
+    }
+  });
+
   await step('桌面回归：海报式大数字与小票按钮保留，抽屉内嵌确认正常工作', async () => {
     const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
     try {

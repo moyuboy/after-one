@@ -121,7 +121,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
       kicker: 'LEAVE THIS DEVICE / 退出本机',
       title: '让这台设备离席？',
       description:
-        '只会清掉这台设备记住的邀请函、身份和本地缓存；云端的账本、截图与当前局完全不动。下次入座需要重新粘贴邀请链接。',
+        '只会清掉这台设备记住的邀请函、身份和本地缓存；云端的账本、截图与当前周完全不动。下次入座需要重新粘贴邀请链接。',
       confirmLabel: '退出这台设备',
       cancelLabel: '继续坐着',
       tone: 'danger',
@@ -300,7 +300,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
         <section className={`${styles.settingRow} ${styles.settingRowLast}`}>
           <div className={styles.settingText}>
             <h3>离开这张桌子</h3>
-            <p>只是让这台设备退出登录态：清掉本机的邀请函、身份与缓存。云端账本、截图与当前局完全不动，下次拿邀请函重新入座。</p>
+            <p>只是让这台设备退出登录态：清掉本机的邀请函、身份与缓存。云端账本、截图与当前周完全不动，下次拿邀请函重新入座。</p>
           </div>
           <div className={styles.settingActions}>
             <button

@@ -145,8 +145,11 @@
 }
 
 .emptyNote b {
+  display: block;
+  margin-bottom: 4px;
   color: var(--ink);
   font-size: 14px;
+  line-height: 1.5;
 }
 
 /* —— 本周夜账：每张都是可按的实色菜单键卡（最多 5 个比拼夜） —— */
@@ -1082,4 +1085,78 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* —— 未开账 / 封账期：只读状态牌 + 开账前 5 夜预告 —— */
+.ledgerClosedTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 2px solid #8f7658;
+  background: #efe5d2;
+  color: #3d2b23;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ledgerClosedTag::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  background: #b32b1a;
+}
+
+.openingSchedule {
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.openingSchedule li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 2px;
+  border: 2px solid var(--ink-line-strong);
+  background: var(--paper-3);
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.openingSchedule li:first-child {
+  border-color: #261c18;
+  background: #ffd964;
+  color: #261c18;
+}
+
+.openingSchedule li span {
+  font-family: var(--font-display);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.openingSchedule li b {
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.openingSchedule li:first-child span,
+.openingSchedule li:first-child b {
+  color: #261c18;
 }

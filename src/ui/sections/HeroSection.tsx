@@ -8,7 +8,9 @@ import {
   type SleepRecord,
 } from '../../domain/model';
 import {
+  addDays,
   formatDateWithWeekday,
+  formatNumericDate,
   isSubmissionTimely,
   sleepClockParts,
   weekdayLabel,
@@ -42,10 +44,12 @@ function ReceiptRow({
   playerId,
   record,
   isOwn,
+  missingLabel = '还没交凭证',
 }: {
   playerId: PlayerId;
   record: SleepRecord | undefined;
   isOwn: boolean;
+  missingLabel?: string;
 }) {
   const meta = PLAYER_META[playerId];
 
@@ -59,7 +63,7 @@ function ReceiptRow({
           <span className={styles.nameText}>{meta.name}</span>
           {isOwn && <small className={styles.youTag}>你</small>}
         </span>
-        <span className={styles.emptyBadge}>还没交凭证</span>
+        <span className={styles.emptyBadge}>{missingLabel}</span>
       </div>
     );
   }
@@ -88,24 +92,42 @@ function ReceiptRow({
   );
 }
 
+function formatCountdown(now: Date, target: Date): string {
+  const totalMinutes = Math.max(1, Math.ceil((target.getTime() - now.getTime()) / 60_000));
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days >= 1) return hours > 0 ? `${days} 天 ${hours} 小时` : `${days} 天`;
+  if (hours >= 1) return minutes > 0 ? `${hours} 小时 ${minutes} 分钟` : `${hours} 小时`;
+  return `${minutes} 分钟`;
+}
+
 export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight }: HeroSectionProps) {
-  const records = selectNightRecords(data, vm.activeRound.id, vm.currentNight);
+  const weekStatus = vm.week.status;
+  const isWeekOpen = weekStatus === 'open';
+  // 首屏小票展示的「这一夜」随周状态切换：
+  // 进行中=当前夜；未开账=开账夜（周日）；周末封账=本周收官夜（周四），不再拿不属于本周的周五/周六硬凑。
+  const receiptNight =
+    weekStatus === 'not_started' ? vm.week.startNight : weekStatus === 'weekend_closed' ? vm.week.endNight : vm.currentNight;
+  const receiptTag = weekStatus === 'not_started' ? '开账夜' : weekStatus === 'weekend_closed' ? '收官夜' : '当前夜';
+  const missingLabel = weekStatus === 'not_started' ? '待开账' : weekStatus === 'weekend_closed' ? '这晚没交' : '还没交凭证';
+  const records = selectNightRecords(data, vm.activeRound.id, receiptNight);
   const ownRecord = records[playerId];
   const partnerRecord = records[otherPlayer(playerId)];
   const anyRecord = PLAYERS.some((id) => records[id] !== undefined);
-  const roundLabel = `第 ${formatRoundNumber(vm.activeRound.number)} 局`;
-  const bill = getBillCopy(vm.settlement);
+  const roundLabel = `第 ${formatRoundNumber(vm.activeRound.number)} 周`;
+  const bill = getBillCopy(vm.settlement, weekStatus);
   const { moyu, owen } = vm.tally.late;
-  const payerPayerText = vm.settlement.hasRecords ? `${bill.payerName}请` : '还没开张';
+  const payerPayerText = vm.settlement.hasRecords ? `${bill.payerName}请` : bill.payerName;
   const currentWeekday = weekdayLabel(vm.currentNight);
   const currentNightCompetes = isCompetingWeekday(vm.currentNight);
   const weekDayIndex = weekdayOfDate(vm.currentNight) + 1;
 
   let currentNightNote: string;
-  if (vm.week.status === 'weekend_closed') {
-    currentNightNote = '本周已封账：周五晚、周六晚不纳入比拼，周日 18:00 自动开启下一周。';
-  } else if (vm.week.status === 'not_started') {
-    currentNightNote = `第 ${vm.activeRound.number} 周将于 ${vm.week.startNight} 周日 18:00 开账，本周比拼周日~周四共 5 个夜。`;
+  if (weekStatus === 'weekend_closed') {
+    currentNightNote = `本周已封账：周五晚、周六晚不纳入比拼；${formatNumericDate(addDays(vm.week.startNight, 7))} 周日 18:00 自动开启下一周。`;
+  } else if (weekStatus === 'not_started') {
+    currentNightNote = `距开账还有 ${formatCountdown(vm.now, vm.week.startInstant)} · ${formatNumericDate(vm.week.startNight)} 周日 18:00 开账，本周只比拼周日~周四 5 夜。`;
   } else {
     const ownNote = ownRecord
       ? `你已交：${sleepClockParts(ownRecord.sleptAt).clock}，${isLateNight(ownRecord.sleptAt) ? '过点 +1' : '准点'}。`
@@ -170,7 +192,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
         <div className={styles.saveCol}>
           <div className={styles.saveStage}>
-            <aside className={styles.saveCard} aria-label={`${roundLabel} · 这一夜的存档面板`}>
+            <aside className={styles.saveCard} aria-label={`${roundLabel} · 本周夜账存档面板`}>
               <header className={styles.winBar}>
                 <span className={styles.winTitle}>SAVE DATA · {roundLabel}</span>
                 <span className={styles.winLights} aria-hidden="true">
@@ -184,8 +206,8 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                 <div className={styles.metaRow}>
                   <span className={styles.shopLine}>夜宵铺 · 2号桌</span>
                   <span className={styles.dateGroup}>
-                    <span className={styles.currentTag}>当前夜</span>
-                    <span className={styles.dateText}>{formatDateWithWeekday(vm.currentNight)}</span>
+                    <span className={styles.currentTag}>{receiptTag}</span>
+                    <span className={styles.dateText}>{formatDateWithWeekday(receiptNight)}</span>
                   </span>
                 </div>
 
@@ -194,9 +216,9 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                   <div className={styles.verdictTop}>
                     <span className={styles.verdictLabel}>
                       <i className={styles.verdictMark} aria-hidden="true" />
-                      本轮买单
+                      本周买单
                     </span>
-                    <span className={styles.verdictScopeTag}>本周周日至周四比分</span>
+                    <span className={styles.verdictScopeTag}>周日~周四 5 夜比分</span>
                     {vm.settlement.tie && <span className={styles.verdictTieTag}>平局 · 老规矩</span>}
                     <span className={styles.verdictIcon} aria-hidden="true">
                       <IconHeart size={16} />
@@ -215,7 +237,13 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
                 <div className={styles.rows}>
                   {PLAYERS.map((id) => (
-                    <ReceiptRow key={id} playerId={id} record={records[id]} isOwn={id === playerId} />
+                    <ReceiptRow
+                      key={id}
+                      playerId={id}
+                      record={records[id]}
+                      isOwn={id === playerId}
+                      missingLabel={missingLabel}
+                    />
                   ))}
                 </div>
 
@@ -238,7 +266,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                           : '交这一夜的凭证'}
                   </button>
                   {anyRecord && (
-                    <button type="button" className={styles.peekBtn} onClick={() => onOpenNight(vm.currentNight)}>
+                    <button type="button" className={styles.peekBtn} onClick={() => onOpenNight(receiptNight)}>
                       <IconImage size={16} aria-hidden="true" />
                       <span>{partnerRecord ? '查看双方截图' : '查看已交截图'} ▶</span>
                     </button>
@@ -254,12 +282,16 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       onClick={onRecord}
                       data-testid="hero-evidence-mobile"
                     >
-                      <IconCamera size={16} aria-hidden="true" />
+                      {!isWeekOpen ? (
+                        <IconArrowDown size={16} aria-hidden="true" />
+                      ) : (
+                        <IconCamera size={16} aria-hidden="true" />
+                      )}
                       <span>
-                        {!vm.canSubmit
+                        {!isWeekOpen
                           ? vm.week.status === 'weekend_closed'
-                            ? '查看本周结果 ▶'
-                            : '周日 18:00 开账 · 查看本周'
+                            ? '查看本周结果'
+                            : '看开账安排'
                           : `${ownRecord ? '改我的时间' : '交凭证'} ▶`}
                       </span>
                     </button>
@@ -268,11 +300,11 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                     <button
                       type="button"
                       className={styles.mobileGhostBtn}
-                      onClick={() => onOpenNight(vm.currentNight)}
+                      onClick={() => onOpenNight(receiptNight)}
                       data-testid="hero-view-screenshots-mobile"
                     >
                       <IconImage size={16} aria-hidden="true" />
-                      <span>看截图 ▶</span>
+                      <span>{isWeekOpen ? '看截图 ▶' : '看这晚截图 ▶'}</span>
                     </button>
                   )}
                   {offline && (
@@ -316,7 +348,9 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
               <p>
                 过点次数更多的一方请吃饭；平局（含开账后的 0:0）按老规矩算摸鱼请。不晚于次日 18:00 交算按时，晚交能补，记「迟交」。
               </p>
-              <a href="#ledger" className={styles.mobileJumpLink}>去夜账明细补昨夜 ▶</a>
+              <a href="#ledger" className={styles.mobileJumpLink}>
+                {weekStatus === 'open' ? '去夜账明细补昨夜 ▶' : weekStatus === 'not_started' ? '看开账安排 ▶' : '翻本周夜账 ▶'}
+              </a>
             </div>
           </details>
         </div>

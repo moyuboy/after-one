@@ -538,8 +538,8 @@ async function main() {
       await waitPayer(pageA, '还没开张');
       await waitText(pageA.locator('[data-testid="bill-slip"]'), '先交第一张凭证');
       await assertNoHorizontalOverflow(pageA, '手机首页');
-      // 周规则文案：本轮买单黄框标注「本周周日至周四比分」，夜账标签为「本周 5 夜」且横滑容器可滚。
-      await waitText(pageA.locator('[data-testid="hero-verdict"]'), '本周周日至周四比分');
+      // 周规则文案：本周买单黄框标注「周日~周四 5 夜比分」，夜账标签为「本周 5 夜」且横滑容器可滚。
+      await waitText(pageA.locator('[data-testid="hero-verdict"]'), '周日~周四 5 夜比分');
       const mobileRack = pageA.locator('ul[aria-label="近七夜小票"]');
       assert.ok((await mobileRack.count()) === 1, '夜账小票横滑容器必须保留 aria-label="近七夜小票"');
       await assertNoHorizontalOverflow(pageA, '空账首页');
@@ -945,12 +945,13 @@ async function main() {
       const heroCtaB = pageB.locator('[data-testid="hero-evidence-cta"]');
       await waitUntil(async () => await heroCtaB.isDisabled(), '封账后桌面 hero-evidence-cta 禁用');
       await waitText(heroCtaB, '周末封账');
-      assert.equal(await pageB.locator('[data-testid="ledger-evidence-cta"]').isDisabled(), true, '封账后夜账区交凭证按钮禁用');
+      assert.equal(await pageB.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '封账后夜账区交凭证按钮不再出现');
+      await waitText(pageB.locator('[data-testid="ledger-week-tag"]'), '本周已封账');
       await waitScore(pageB, 'moyu', '2');
       await waitScore(pageB, 'owen', '1');
       await waitPayer(pageB, '摸鱼');
 
-      // 手机首屏：主按钮显示「查看本周结果 ▶」可点，点开只读抽屉（提交按钮与日期框均禁用、显示周末封账说明）。
+      // 手机首屏：主按钮显示「查看本周结果」，点它直接带到本周对账单，不再打开一整张禁用的交凭证表单。
       const mobileHeroBtn = pageA.locator('[data-testid="hero-evidence-mobile"]');
       await waitUntil(
         async () => (await mobileHeroBtn.innerText()).includes('查看本周结果'),
@@ -960,17 +961,18 @@ async function main() {
       await pageB.evaluate(() => window.scrollTo(0, 0));
       const mobileHeroBtnB = pageB.locator('[data-testid="hero-evidence-mobile"]');
       await mobileHeroBtnB.waitFor({ state: 'visible' });
+      await waitText(mobileHeroBtnB, '查看本周结果');
       await mobileHeroBtnB.click();
-      const closedDialog = pageB.locator('dialog[open]').filter({ has: pageB.locator('#evidence-form') });
-      await closedDialog.waitFor({ state: 'visible' });
-      const notice = closedDialog.locator('[data-testid="evidence-week-notice"]');
-      await notice.waitFor({ state: 'visible' });
-      await waitText(notice, '周末封账');
-      await waitText(notice, '下周日 18:00');
-      assert.equal(await closedDialog.locator('[data-testid="evidence-submit"]').isDisabled(), true, '周末抽屉提交按钮禁用');
-      assert.equal(await closedDialog.locator('#evidence-night').isDisabled(), true, '周末抽屉日期框禁用');
-      await closedDialog.getByRole('button', { name: '关闭交凭证弹层' }).click();
-      await closedDialog.waitFor({ state: 'hidden' });
+      await pageB.waitForTimeout(900);
+      assert.equal(await pageB.locator('dialog[open]').count(), 0, '封账后「查看本周结果」不应打开交凭证抽屉');
+      const closedScroll = await pageB.evaluate(() => ({
+        y: Math.round(window.scrollY),
+        billTop: Math.round(document.getElementById('bill')?.getBoundingClientRect().top ?? -999),
+      }));
+      assert.ok(closedScroll.y > 300, `封账后点「查看本周结果」应滚到对账单，实际 scrollY=${closedScroll.y}`);
+      assert.ok(closedScroll.billTop >= 0 && closedScroll.billTop <= 160, `封账后应落在对账单顶部，实际 billTop=${closedScroll.billTop}`);
+      assert.equal(await pageB.locator('[data-testid="dock-evidence-cta"]').innerText().then((t) => t.includes('看本周结果')), true, '封账期底栏文案改为「看本周结果」');
+      assert.equal(await pageB.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '封账期夜账头部不渲染可点的交凭证按钮');
 
       // 手机夜卡点开的详情在封账期也不提供改时间按钮，且标注本周已封账只读。
       await pageB.locator('[data-testid="night-ticket-2026-12-23"]').click();
@@ -1014,7 +1016,7 @@ async function main() {
       );
       assert.equal(afterRollover.data.activeRoundId !== INITIAL_ROUND_ID, true, '服务端已切换到新周 activeRoundId');
       const newRound = afterRollover.data.rounds.find((r) => r.id === afterRollover.data.activeRoundId);
-      assert.equal(newRound.number, 2, '新一周 number 为 2（第 02 局 / 第 02 周）');
+      assert.equal(newRound.number, 2, '新一周 number 为 2（第 02 周）');
       assert.equal(newRound.startNight, '2026-12-27', '新周起始夜为 2026-12-27 周日');
       assert.equal(newRound.closedAt, null);
       const closedRound = afterRollover.data.rounds.find((r) => r.id === INITIAL_ROUND_ID);
@@ -1029,7 +1031,7 @@ async function main() {
         await waitScore(page, 'moyu', '0');
         await waitScore(page, 'owen', '0');
         await waitPayer(page, '还没开张');
-        await waitText(page.locator('#bill'), '第 02 局 · 已交 0 夜');
+        await waitText(page.locator('#bill'), '第 02 周 · 已交 0 夜');
         await waitText(page.locator('[data-testid="bill-slip"]'), '先交第一张凭证');
       }
       await pageB.evaluate(() => window.scrollTo(0, 0));
@@ -1050,7 +1052,7 @@ async function main() {
       await waitScore(pageB, 'moyu', '0'); // 18:03 是当晚准点，不过点，但账本已开张（0:0 平局归摸鱼请）
       await waitScore(pageB, 'owen', '0');
       await waitPayer(pageB, '摸鱼');
-      await waitText(pageB.locator('#bill'), '第 02 局 · 已交 1 夜');
+      await waitText(pageB.locator('#bill'), '第 02 周 · 已交 1 夜');
       await waitText(pageB.locator('#bill'), '过点共 0 次');
       await settleUi(pageB);
       await scrollSection(pageB, '#top');
@@ -1059,20 +1061,20 @@ async function main() {
       // 「全部记录」中查看已封账的第 01 周：选项含「已封账」，比分仍 2:1，含只读提示与 12.23 记录，详情不可重交。
       await scrollSection(pageB, '#ledger');
       await pageB.getByRole('button', { name: '全部记录', exact: true }).click();
-      const roundSelect = pageB.locator('select[aria-label="选择对局"]');
+      const roundSelect = pageB.locator('select[aria-label="选择周次"]');
       await waitUntil(async () => {
         const labels = await roundSelect.locator('option').allInnerTexts();
-        return labels.some((text) => text.includes('第 01 局') && text.includes('已封账'));
-      }, '下拉框出现第 01 局（已封账）选项');
+        return labels.some((text) => text.includes('第 01 周') && text.includes('已封账'));
+      }, '下拉框出现第 01 周（已封账）选项');
       const archivedValue = await roundSelect.evaluate((select) => {
         const option = Array.from(select.options).find(
-          (item) => item.textContent.includes('第 01 局') && item.textContent.includes('已封账'),
+          (item) => item.textContent.includes('第 01 周') && item.textContent.includes('已封账'),
         );
         return option ? option.value : '';
       });
       assert.equal(archivedValue, INITIAL_ROUND_ID, '已封账选项指向第 01 周 roundId');
       await roundSelect.selectOption(archivedValue);
-      await waitText(pageB.locator('#ledger'), '这一局已经封账');
+      await waitText(pageB.locator('#ledger'), '这一周已经封账');
       await waitText(pageB.locator('#ledger'), '过点 2 : 1');
       await waitText(pageB.locator('#ledger'), '12.23');
       await waitText(pageB.locator('#ledger'), '12.20');
@@ -1081,7 +1083,7 @@ async function main() {
       await scrollSection(pageB, '#ledger');
       await shot(pageB, '19-desktop-archive-ledger.png');
       await pageB.locator('#ledger').getByRole('button', { name: '看凭证', exact: true }).first().click();
-      const archiveDetail = pageB.locator('dialog[open]').filter({ hasText: '这一局已经封账' });
+      const archiveDetail = pageB.locator('dialog[open]').filter({ hasText: '这一周已经封账' });
       await archiveDetail.waitFor({ state: 'visible' });
       assert.equal(await archiveDetail.getByRole('button', { name: '重交 / 改时间' }).count(), 0, '封账周不能重交');
       assert.equal(await archiveDetail.getByRole('button', { name: '撤回这张' }).count(), 0, '封账周不能撤回');
@@ -1117,7 +1119,7 @@ async function main() {
       // 身份是这台设备自己的座位，换邀请函不会丢；上一步 Owen 在新周交了 12-27 18:03 准点记录 → 已开账 0:0 平局归摸鱼请。
       await waitScore(pageA, 'moyu', '0');
       await waitPayer(pageA, '摸鱼');
-      await waitText(pageA.locator('#bill'), '第 02 局');
+      await waitText(pageA.locator('#bill'), '第 02 周');
       await settleUi(pageA);
       await scrollSection(pageA, '#top');
       await shot(pageA, '21-mobile-week-02-after-invite-rotate.png');

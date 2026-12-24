@@ -169,11 +169,11 @@ function NightDetailContent({
     <>
       <div className={styles.sheetHeader}>
         <div>
-          <p className={`kicker ${styles.kicker}`}>第 {formatRoundNumber(round.number)} 局 · {formatNumericDate(nightDate)}</p>
+          <p className={`kicker ${styles.kicker}`}>第 {formatRoundNumber(round.number)} 周 · {formatNumericDate(nightDate)}</p>
           <h2 id="night-detail-title" className={styles.sheetTitle}>
             {formatDateWithWeekday(nightDate)}这一夜
           </h2>
-          {readOnly && <p className={styles.sheetSub}>这一局已经封账，留档只读</p>}
+          {readOnly && <p className={styles.sheetSub}>这一周已经封账，留档只读</p>}
           {!readOnly && weekClosed && (
             <p className={styles.sheetSub}>
               {vm.week.status === 'weekend_closed' ? '本周已封账，留档只读' : '本周尚未开账，暂只读展示'}
@@ -237,7 +237,7 @@ function NightDetailContent({
       ) : (
         <p className={styles.detailFootNote}>
           {readOnly
-            ? '往期封账局仅留档；点缩略图可查看原图。截图临时地址约 10 分钟失效，重开即可刷新。'
+            ? '往期封账周仅留档；点缩略图可查看原图。截图临时地址约 10 分钟失效，重开即可刷新。'
             : weekClosed
               ? '本周已封账，只展示结果；每周日 18:00 自动开启新一周。'
               : '这一夜不在本周比拼夜（周日到周四）内，只读留档；点缩略图可查看原图。'}
