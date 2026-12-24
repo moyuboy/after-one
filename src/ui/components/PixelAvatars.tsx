@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import {
-  DUO_FULL_SRC,
+  MOYU_PORT_SRC,
+  OWEN_PORT_SRC,
   MOYU_BUST_SRC,
   MOYU_FULL_SRC,
   OWEN_BUST_SRC,
@@ -179,35 +180,18 @@ export function PixelFullBody({
   );
 }
 
-/** 像素拉面碗（利落的整数 <rect> 像素块） */
-function RamenBowl({ x, y, accent }: { x: number; y: number; accent: string }) {
-  return (
-    <g>
-      {/* 热气 */}
-      <rect x={x + 12} y={y - 14} width={4} height={4} fill="#fff4d4" opacity={0.55} />
-      <rect x={x + 10} y={y - 18} width={4} height={4} fill="#fff4d4" opacity={0.45} />
-      <rect x={x + 22} y={y - 12} width={4} height={4} fill="#fff4d4" opacity={0.5} />
-      <rect x={x + 24} y={y - 16} width={4} height={4} fill="#fff4d4" opacity={0.4} />
-      {/* 碗底描边与碗身 */}
-      <rect x={x + 8} y={y + 26} width={28} height={4} fill="#261c18" />
-      <rect x={x + 6} y={y + 22} width={32} height={4} fill="#261c18" />
-      <rect x={x + 4} y={y + 16} width={36} height={6} fill="#261c18" />
-      <rect x={x} y={y + 4} width={44} height={12} fill="#261c18" />
-      <rect x={x + 2} y={y + 6} width={40} height={8} fill={accent} />
-      <rect x={x + 6} y={y + 14} width={32} height={6} fill={accent} />
-      <rect x={x + 8} y={y + 20} width={28} height={4} fill={accent} />
-      <rect x={x + 11} y={y + 24} width={22} height={2} fill={accent} />
-      {/* 碗沿高光与面条 */}
-      <rect x={x + 4} y={y + 6} width={36} height={2} fill="#fff9eb" />
-      <rect x={x + 8} y={y + 8} width={12} height={3} fill="#ffd964" />
-      <rect x={x + 22} y={y + 8} width={10} height={3} fill="#ffe599" />
-      <rect x={x + 12} y={y + 11} width={14} height={2} fill="#f5b942" />
-      {/* 碗身小横纹 */}
-      <rect x={x + 10} y={y + 15} width={24} height={2} fill="#fff4d4" opacity={0.85} />
-    </g>
-  );
-}
 
+
+/**
+ * 双人合照框（以露出完整头部为准）：
+ * 两个并排相框各放一张头肩胸像（MOYU_PORT_SRC / OWEN_PORT_SRC），完整露出鹿角/头发、脸和肩膀领口，
+ * 下方配各自名字条；背景为简洁深靛蓝像素夜空 + 灯带与月亮点缀，干净整齐不再出现「截半个身子/切脚」的尴尬。
+ */
+/**
+ * 双人合照框（以露出完整头部与肩膀为准）：
+ * - 两个并排相框各放一张头肩胸像（MOYU_PORT_SRC / OWEN_PORT_SRC），完整露出鹿角/头发、脸和肩膀领口；
+ * - 下方配各自名字条，中间留一枚 02 像素桌号徽章，干净整齐不再截半个身子或切脚。
+ */
 export function PixelDuoScene({ className, compact = false }: { className?: string; compact?: boolean }) {
   const svgStyle: CSSProperties = {
     display: 'block',
@@ -218,147 +202,55 @@ export function PixelDuoScene({ className, compact = false }: { className?: stri
     boxSizing: 'border-box',
   };
 
-  // viewBox 统一 320×200：DUO 立绘 88×88 按 1.8 倍整数像素缩放为 158.4×158.4，
-  // 占画面高度约 79%（78%~85% 区间），鹿角顶 y=20、脚底 y≈178，完整不裁切，保留左白毛摸鱼、右鹿角 Owen。
-  const duoScale = 1.8;
-  const duoSize = 88 * duoScale;
-  const duoX = (320 - duoSize) / 2;
-  const duoY = 20;
-
-  const stars = [
-    { x: 18, y: 22, s: 4 },
-    { x: 44, y: 44, s: 3 },
-    { x: 64, y: 18, s: 4 },
-    { x: 82, y: 58, s: 3 },
-    { x: 236, y: 24, s: 4 },
-    { x: 258, y: 52, s: 3 },
-    { x: 286, y: 30, s: 4 },
-    { x: 298, y: 66, s: 3 },
-  ];
+  // 取景框：320 × 156（清爽横幅比例），两人胸像网格为 64×75，按 1.6 倍整数感放大到 102.4×120（y=8..128）
+  const portW = 102.4;
+  const portH = 120;
+  const leftX = 34;
+  const rightX = 320 - 34 - portW;
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 320 200"
+      viewBox={compact ? '24 4 272 138' : '0 0 320 156'}
+      preserveAspectRatio="xMidYMid meet"
       width="100%"
       shapeRendering="crispEdges"
       className={className}
       style={svgStyle}
       role="img"
-      aria-label="摸鱼和 Owen 围坐在 2 号桌"
+      aria-label="摸鱼和 Owen 的合照"
       data-compact={compact ? 'true' : undefined}
     >
-      {/* 夜空渐变底 */}
-      <defs>
-        <linearGradient id="after-one-duo-night" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#17162a" />
-          <stop offset="100%" stopColor="#252344" />
-        </linearGradient>
-      </defs>
-      <rect x={0} y={0} width={320} height={200} fill="url(#after-one-duo-night)" />
-      <rect x={2} y={2} width={316} height={156} fill="#1d1b2e" />
+      <rect x={0} y={0} width={320} height={156} fill="#1d1b2e" />
+      {/* 顶部暖黄灯带 */}
+      <rect x={0} y={0} width={320} height={3} fill="#ffd964" />
+      <rect x={0} y={3} width={320} height={2} fill="#3b344f" />
+      {/* 简约夜空小星点装饰 */}
+      <rect x={10} y={12} width={3} height={3} fill="#ffd964" opacity={0.7} />
+      <rect x={307} y={16} width={3} height={3} fill="#ffd964" opacity={0.7} />
+      <rect x={18} y={40} width={2} height={2} fill="#fff4d4" opacity={0.55} />
+      <rect x={300} y={44} width={2} height={2} fill="#fff4d4" opacity={0.55} />
 
-      {/* 像素窗框与窗内夜色（左右两扇，中间留给灯带与人物） */}
-      <g>
-        {/* 左窗 */}
-        <rect x={12} y={22} width={74} height={110} fill="#0f0e1e" />
-        <rect x={16} y={26} width={66} height={102} fill="#191830" />
-        <rect x={47} y={26} width={4} height={102} fill="#3d3352" />
-        <rect x={16} y={70} width={66} height={4} fill="#3d3352" />
-        <rect x={12} y={128} width={74} height={4} fill="#5a3d2e" />
-        {/* 左窗远景楼影 */}
-        <rect x={18} y={102} width={14} height={26} fill="#242242" />
-        <rect x={34} y={94} width={12} height={34} fill="#2b284f" />
-        <rect x={52} y={106} width={12} height={22} fill="#242242" />
-        <rect x={66} y={98} width={14} height={30} fill="#2b284f" />
-        <rect x={36} y={98} width={3} height={3} fill="#ffd964" opacity={0.7} />
-        <rect x={69} y={103} width={3} height={3} fill="#ffd964" opacity={0.65} />
+      {/* 摸鱼相框（浅薄荷米底色衬白毛） */}
+      <rect x={leftX - 6} y={8} width={portW + 12} height={portH + 12} fill="#261c18" />
+      <rect x={leftX - 4} y={10} width={portW + 8} height={portH + 8} fill="#e6f3e4" />
+      <image href={MOYU_PORT_SRC} x={leftX} y={12} width={portW} height={portH} preserveAspectRatio="xMidYMax meet" style={{ imageRendering: 'pixelated' }} />
 
-        {/* 右窗 */}
-        <rect x={234} y={22} width={74} height={110} fill="#0f0e1e" />
-        <rect x={238} y={26} width={66} height={102} fill="#191830" />
-        <rect x={269} y={26} width={4} height={102} fill="#3d3352" />
-        <rect x={238} y={70} width={66} height={4} fill="#3d3352" />
-        <rect x={234} y={128} width={74} height={4} fill="#5a3d2e" />
-        {/* 右窗像素弯月与远楼 */}
-        <rect x={280} y={36} width={8} height={4} fill="#ffe599" />
-        <rect x={276} y={40} width={10} height={12} fill="#ffe599" />
-        <rect x={280} y={52} width={8} height={4} fill="#ffe599" />
-        <rect x={280} y={38} width={8} height={12} fill="#191830" />
-        <rect x={240} y={100} width={16} height={28} fill="#242242" />
-        <rect x={260} y={108} width={14} height={20} fill="#2b284f" />
-        <rect x={278} y={96} width={22} height={32} fill="#242242" />
-        <rect x={244} y={105} width={3} height={3} fill="#ffd964" opacity={0.65} />
-        <rect x={284} y={102} width={3} height={3} fill="#ffd964" opacity={0.7} />
-      </g>
+      {/* Owen 相框（浅暖米底色衬黑发与鹿角） */}
+      <rect x={rightX - 6} y={8} width={portW + 12} height={portH + 12} fill="#261c18" />
+      <rect x={rightX - 4} y={10} width={portW + 8} height={portH + 8} fill="#ffeed6" />
+      <image href={OWEN_PORT_SRC} x={rightX} y={12} width={portW} height={portH} preserveAspectRatio="xMidYMax meet" style={{ imageRendering: 'pixelated' }} />
 
-      {/* 简单像素星星点 */}
-      {stars.map((s, i) => (
-        <rect key={`star-${i}`} x={s.x} y={s.y} width={s.s} height={s.s} fill={i % 2 === 0 ? '#ffe599' : '#fff4d4'} opacity={0.85} />
-      ))}
+      {/* 中间 2 号桌像素爱心小徽章 */}
+      <rect x={149} y={58} width={6} height={5} fill="#d9412b" />
+      <rect x={157} y={58} width={6} height={5} fill="#d9412b" />
+      <rect x={147} y={61} width={18} height={5} fill="#d9412b" />
+      <rect x={151} y={66} width={10} height={4} fill="#d9412b" />
+      <rect x={154} y={70} width={4} height={3} fill="#d9412b" />
 
-      {/* 顶部暖黄灯带与吊灯 */}
-      <rect x={88} y={0} width={4} height={12} fill="#4a3b32" />
-      <rect x={228} y={0} width={4} height={12} fill="#4a3b32" />
-      <rect x={84} y={10} width={152} height={6} fill="#261c18" />
-      <rect x={88} y={11} width={144} height={3} fill="#ffd964" />
-      <rect x={92} y={16} width={136} height={2} fill="#ffe599" opacity={0.35} />
-      {/* 灯带柔光柱（硬边像素块，不模糊） */}
-      <rect x={92} y={18} width={136} height={120} fill="#ffd964" opacity={0.04} />
-
-      {/* 人物身后的矮护墙板/卡座靠背，强化围坐感 */}
-      <rect x={2} y={132} width={316} height={26} fill="#2b2233" />
-      <rect x={2} y={132} width={316} height={3} fill="#4a3440" />
-
-      {/* 主角：用户双人立绘（左白毛摸鱼、右鹿角 Owen，1.8 倍等比放大） */}
-      <image
-        href={DUO_FULL_SRC}
-        x={duoX}
-        y={duoY}
-        width={duoSize}
-        height={duoSize}
-        style={{ imageRendering: 'pixelated' }}
-      />
-
-      {/* 木质桌面（压在人物脚前，两碗面刚好摆上桌面） */}
-      <rect x={0} y={156} width={320} height={44} fill="#7a4a2b" />
-      <rect x={0} y={156} width={320} height={4} fill="#3b2318" />
-      <rect x={0} y={160} width={320} height={6} fill="#b87e50" />
-      <rect x={0} y={166} width={320} height={2} fill="#9c663d" />
-      <rect x={0} y={178} width={320} height={2} fill="#94582e" />
-      <rect x={0} y={192} width={320} height={8} fill="#5e3620" />
-      <rect x={0} y={190} width={320} height={2} fill="#3b2318" />
-
-      {/* 两碗像素拉面（放在左右人物身前桌面上） */}
-      <RamenBowl x={76} y={146} accent="#d9412b" />
-      <RamenBowl x={200} y={146} accent="#2f80ed" />
-
-      {/* 两杯热饮 */}
-      <g>
-        <rect x={40} y={160} width={14} height={18} fill="#261c18" />
-        <rect x={42} y={162} width={10} height={14} fill="#f4eadc" />
-        <rect x={42} y={166} width={10} height={3} fill="#7a4a2b" />
-        <rect x={266} y={160} width={14} height={18} fill="#261c18" />
-        <rect x={268} y={162} width={10} height={14} fill="#f4eadc" />
-        <rect x={268} y={166} width={10} height={3} fill="#7a4a2b" />
-      </g>
-
-      {/* 中间「02」小桌牌（置于两人中间偏下空隙前的桌面中央，不遮挡鹿角与脸） */}
-      <g>
-        <rect x={147} y={152} width={26} height={28} fill="#261c18" />
-        <rect x={149} y={154} width={22} height={24} fill="#fff4d4" />
-        <rect x={149} y={154} width={22} height={3} fill="#d9412b" />
-        <rect x={152} y={180} width={16} height={3} fill="#261c18" />
-        {/* 数字 0（空心像素环） */}
-        <rect x={152} y={160} width={6} height={14} fill="#261c18" />
-        <rect x={154} y={162} width={2} height={10} fill="#fff4d4" />
-        {/* 数字 2 */}
-        <rect x={160} y={160} width={7} height={2} fill="#261c18" />
-        <rect x={165} y={162} width={2} height={3} fill="#261c18" />
-        <rect x={160} y={165} width={7} height={2} fill="#261c18" />
-        <rect x={160} y={167} width={2} height={3} fill="#261c18" />
-        <rect x={160} y={170} width={7} height={2} fill="#261c18" />
-      </g>
+      {/* 底部像素小色条点缀（名字由外层 HTML 标签显示，更清晰、不受 SVG 字体缩放影响） */}
+      <rect x={leftX - 6} y={144} width={portW + 12} height={4} fill="#2e8b57" />
+      <rect x={rightX - 6} y={144} width={portW + 12} height={4} fill="#d97724" />
     </svg>
   );
 }

@@ -853,18 +853,16 @@
 
   .mobileSceneBanner {
     position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: block;
     width: 100%;
     max-width: 560px;
-    height: 104px;
     margin: 10px auto 0;
     border: 2px solid var(--ink);
-    background: var(--paper-2);
+    background: #1d1b2e;
     box-shadow: none;
     border-radius: 0;
     overflow: hidden;
+    line-height: 0;
   }
 
   .mobileSceneTag {
@@ -882,9 +880,9 @@
 
   .duoCompact {
     display: block;
-    height: 100px;
-    width: auto;
-    max-width: 100%;
+    width: 100%;
+    height: auto;
+    max-height: 136px;
     image-rendering: pixelated;
   }
 

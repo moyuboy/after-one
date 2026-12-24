@@ -260,9 +260,9 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
             </aside>
           </div>
 
-          {/* 手机端首屏下方的小横幅像素彩蛋位 */}
+          {/* 手机端首屏下方：双人合照卡（以露出完整头部为准） */}
           <div className={styles.mobileSceneBanner}>
-            <span className={styles.mobileSceneTag} aria-hidden="true">2P READY</span>
+            <span className={styles.mobileSceneTag} aria-hidden="true">2号桌 · 合照</span>
             <PixelDuoScene compact className={styles.duoCompact} />
           </div>
 
