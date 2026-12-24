@@ -305,9 +305,10 @@
 }
 
 .ticket .miniAvatar {
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--ink-line);
+  width: 26px;
+  height: 26px;
+  border: 1px solid #261c18;
+  background: #fff9eb;
 }
 
 .ticket .miniAvatar svg {
@@ -839,8 +840,8 @@
   }
 
   .ticket .miniAvatar {
-    width: 20px;
-    height: 20px;
+    width: 25px;
+    height: 25px;
   }
 
   .ticket .miniAvatar svg {

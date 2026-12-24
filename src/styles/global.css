@@ -48,7 +48,12 @@ body::before {
     linear-gradient(var(--stroke-decor) 1px, transparent 1px),
     linear-gradient(90deg, var(--stroke-decor) 1px, transparent 1px);
   background-size: 16px 16px;
-  opacity: 0.5;
+  opacity: 0.35;
+}
+
+/* 关灯（深色）模式下把背景网格透明度压低，避免竖线在夜账/规则区像一条条棕色竖纹 */
+:root[data-theme='dark'] body::before {
+  opacity: 0.1;
 }
 
 body,

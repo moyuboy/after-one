@@ -89,7 +89,7 @@ function BustAvatar({
   return (
     <span className={className} style={wrapStyle}>
       <svg
-        viewBox="0 0 40 40"
+        viewBox="0 0 48 48"
         width={size}
         height={size}
         aria-hidden="true"
@@ -103,7 +103,7 @@ function BustAvatar({
           ...moodMotion(mood),
         }}
       >
-        <image href={src} x={0} y={0} width={40} height={40} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />
+        <image href={src} x={0} y={0} width={48} height={48} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />
       </svg>
     </span>
   );

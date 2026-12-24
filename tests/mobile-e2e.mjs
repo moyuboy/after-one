@@ -501,7 +501,7 @@ async function main() {
     });
     async function assertAvatarsFit(page, label) {
       const clipped = await page.evaluate(() => {
-        const svgs = Array.from(document.querySelectorAll('svg[aria-hidden="true"]')).filter((svg) => svg.querySelector('image') && svg.getAttribute('viewBox') === '0 0 40 40');
+        const svgs = Array.from(document.querySelectorAll('svg[aria-hidden="true"]')).filter((svg) => svg.querySelector('image') && svg.getAttribute('viewBox') === '0 0 48 48');
         const out = [];
         for (const svg of svgs) {
           const span = svg.parentElement;
