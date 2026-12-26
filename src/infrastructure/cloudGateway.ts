@@ -136,11 +136,26 @@ function parseSnapshot(body: Record<string, unknown>): Result<RemoteSnapshot, Ap
   if (typeof body.updatedAt !== 'string') {
     return fail('SERVER', '账本返回的时间异常，请稍后再试。');
   }
+  if (body.serverNow !== undefined) {
+    if (
+      typeof body.serverNow !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.serverNow) ||
+      Number.isNaN(Date.parse(body.serverNow)) ||
+      new Date(body.serverNow).toISOString() !== body.serverNow
+    ) {
+      return fail('SERVER', '账本返回的时间异常，请稍后再试。');
+    }
+  }
   const parsed = parseLedgerDocument(body.data);
   if (!parsed.ok) {
     return fail('SERVER', `账本内容没有通过校验：${parsed.error.message}`);
   }
-  return ok({ rev: body.rev, updatedAt: body.updatedAt, data: parsed.value });
+  return ok({
+    rev: body.rev,
+    updatedAt: body.updatedAt,
+    ...(typeof body.serverNow === 'string' ? { serverNow: body.serverNow } : {}),
+    data: parsed.value,
+  });
 }
 
 export function createCloudGateway(apiBase = API_BASE): LedgerGateway {

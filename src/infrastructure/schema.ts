@@ -34,6 +34,7 @@ export const MAX_EVIDENCE_BYTES = 2_800_000;
 export const MAX_EVIDENCE_EDGE = 6_000;
 const PLAYER_ORDER: Record<PlayerId, number> = { moyu: 0, owen: 1 };
 const SHA256_RE = /^[a-f0-9]{64}$/;
+const PLAY_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -41,6 +42,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isTimestamp(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value));
+}
+
+/** 支线时间只接受服务端生成的规范 UTC 时间（如 2026-12-25T10:01:00.000Z），不接受模糊日期。 */
+function isPlayTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string' || !PLAY_UTC_RE.test(value)) return false;
+  const parsed = Date.parse(value);
+  return !Number.isNaN(parsed) && new Date(parsed).toISOString() === value;
 }
 
 function isBoundedId(value: unknown): value is string {
@@ -254,6 +262,8 @@ function parseEvidence(value: unknown): EvidenceMeta | null {
 function parseRoundPlay(value: unknown): RoundPlay | null {
   if (!isRecord(value)) return null;
   const allowedKeys = new Set(['predictions', 'stickers', 'goals', 'menu', 'meal']);
+  const menuKeys = new Set(['dish', 'pickedBy', 'pickedAt']);
+  const mealKeys = new Set(['redeemedAt', 'redeemedBy']);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return null;
 
   let predictions: Partial<Record<PlayerId, PlayerId>> | undefined;
@@ -294,7 +304,13 @@ function parseRoundPlay(value: unknown): RoundPlay | null {
   if (value.menu !== undefined) {
     if (value.menu === null) {
       menu = null;
-    } else if (isRecord(value.menu) && isDishId(value.menu.dish) && isPlayerId(value.menu.pickedBy) && isTimestamp(value.menu.pickedAt)) {
+    } else if (
+      isRecord(value.menu) &&
+      Object.keys(value.menu).every((key) => menuKeys.has(key)) &&
+      isDishId(value.menu.dish) &&
+      isPlayerId(value.menu.pickedBy) &&
+      isPlayTimestamp(value.menu.pickedAt)
+    ) {
       menu = { dish: value.menu.dish as DishId, pickedBy: value.menu.pickedBy, pickedAt: value.menu.pickedAt };
     } else {
       return null;
@@ -307,7 +323,8 @@ function parseRoundPlay(value: unknown): RoundPlay | null {
       meal = null;
     } else if (
       isRecord(value.meal) &&
-      isTimestamp(value.meal.redeemedAt) &&
+      Object.keys(value.meal).every((key) => mealKeys.has(key)) &&
+      isPlayTimestamp(value.meal.redeemedAt) &&
       isPlayerId(value.meal.redeemedBy)
     ) {
       meal = { redeemedAt: value.meal.redeemedAt, redeemedBy: value.meal.redeemedBy };

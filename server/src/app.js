@@ -25,6 +25,11 @@ const IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
   const store = createStore({ db: cloud.database(), cloud, config });
 
+  /** 带账本快照的响应统一附上服务端时间，客户端只用来校准周状态显示；计分与写入仍以服务端校验为准。 */
+  function publicStateWithTime(doc) {
+    return { ...store.publicState(doc), serverNow: now().toISOString() };
+  }
+
   function requireAuth(event, doc) {
     const token = getBearerToken(event);
     if (!isPlausibleToken(token) || !tokenMatches(token, doc.tokenHash)) {
@@ -166,7 +171,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
 
     if (method === 'GET' && path === '/api/state') {
       doc = await settleWeeklyRoundsIfNeeded(doc);
-      return res(200, { ok: true, ...store.publicState(doc) });
+      return res(200, { ok: true, ...publicStateWithTime(doc) });
     }
 
     if (method === 'GET' && path === '/api/evidence-url') {
@@ -346,7 +351,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
 
       let latest = updated;
       try { latest = await store.flushPendingDeletes(updated); } catch (_) { latest = updated; }
-      return respond(200, { ok: true, ...store.publicState(latest) });
+      return respond(200, { ok: true, ...publicStateWithTime(latest) });
     }
 
     async function handleDelete(payload, respond, currentDoc) {
@@ -385,7 +390,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       });
       let latest = updated;
       try { latest = await store.flushPendingDeletes(updated); } catch (_) { latest = updated; }
-      return respond(200, { ok: true, ...store.publicState(latest) });
+      return respond(200, { ok: true, ...publicStateWithTime(latest) });
     }
 
     async function handleUpdateTime(payload, respond) {
@@ -437,7 +442,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           };
         },
       });
-      return respond(200, { ok: true, ...store.publicState(updated) });
+      return respond(200, { ok: true, ...publicStateWithTime(updated) });
     }
 
     async function handleNewRound() {
@@ -568,7 +573,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           };
         },
       });
-      return respond(200, { ok: true, ...store.publicState(updated) });
+      return respond(200, { ok: true, ...publicStateWithTime(updated) });
     }
 
     async function handleRotate(payload, respond) {
@@ -594,7 +599,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           tokenHash: newHash,
         }),
       });
-      return respond(200, { ok: true, token: newToken, ...store.publicState(updated) });
+      return respond(200, { ok: true, token: newToken, ...publicStateWithTime(updated) });
     }
   }
 

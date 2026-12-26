@@ -275,6 +275,26 @@ describe('云端账本结构校验（支线 play）', () => {
     ],
     ['menu.pickedAt 不是时间', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: 'yesterday' } }],
     ['menu 缺 pickedAt', { menu: { dish: 'hotpot', pickedBy: 'moyu' } }],
+    [
+      'menu 含未约定字段',
+      { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-12-24T12:00:00.000Z', extra: true } },
+    ],
+    [
+      'menu.pickedAt 为可解析但非规范的时间 0',
+      { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '0' } },
+    ],
+    [
+      'menu.pickedAt 缺少毫秒',
+      { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-12-24T12:00:00Z' } },
+    ],
+    [
+      'menu.pickedAt 是带偏移的非 UTC 写法',
+      { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-12-24T20:00:00.000+08:00' } },
+    ],
+    [
+      'menu.pickedAt 不存在的日期',
+      { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-02-30T12:00:00.000Z' } },
+    ],
     ['meal 为字符串', { meal: 'redeemed' }],
     [
       'meal.redeemedBy 非法',
@@ -282,6 +302,15 @@ describe('云端账本结构校验（支线 play）', () => {
     ],
     ['meal.redeemedAt 不是时间', { meal: { redeemedAt: 'yesterday', redeemedBy: 'moyu' } }],
     ['meal 缺 redeemedBy', { meal: { redeemedAt: '2026-12-25T12:00:00.000Z' } }],
+    [
+      'meal 含未约定字段',
+      { meal: { redeemedAt: '2026-12-25T12:00:00.000Z', redeemedBy: 'moyu', extra: true } },
+    ],
+    ['meal.redeemedAt 为可解析但非规范的时间 0', { meal: { redeemedAt: '0', redeemedBy: 'moyu' } }],
+    [
+      'meal.redeemedAt 缺少毫秒',
+      { meal: { redeemedAt: '2026-12-25T12:00:00Z', redeemedBy: 'moyu' } },
+    ],
   ])('play 不合法：%s → ok false 且 VALIDATION', (_label, play) => {
     const result = parseLedgerDocument(ledgerWithPlay(play));
     expect(result.ok).toBe(false);

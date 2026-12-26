@@ -225,7 +225,7 @@ async function main() {
       assert.deepEqual(first.errors, []);
     });
 
-    await step('本周预言家：开放期每人只能押一票，押完封票；对方看不到你押谁', async () => {
+    await step('本周预言家：开放期每人只能押一票，押完封票；封账前普通界面不展示对方押谁', async () => {
       const predCard = page.locator('[data-testid="prediction-card"]');
       // 摸鱼押「摸鱼请」→ 封票
       await page.locator('[data-testid="predict-moyu"]').click();
@@ -236,7 +236,7 @@ async function main() {
       assert.equal(roundPlay(env, 'round_audit_initial').predictions.moyu, 'moyu', '预言应落库');
       await shot(page, '06-prediction-sealed-390.png');
 
-      // Owen 用另一台设备（独立上下文）查看：只看到摸鱼「已押 · 封票中」，不能偷看押谁
+      // Owen 用另一台设备（独立上下文）查看：普通界面只看到摸鱼「已押 · 封票中」，不提前显示押注内容
       const second = await env.newMobilePage({ width: 390, height: 844, playerId: 'owen' });
       try {
         await second.page.goto(second.baseUrl);
@@ -310,6 +310,19 @@ async function main() {
       await page.waitForTimeout(450);
       await waitText(page.locator('[data-testid="hero-sticker-moyu"]'), '让让你');
       await waitText(page.locator('[data-testid="goal-card"]'), '进行中 · 2 / 3 夜准点');
+
+      // 回归：进行中的周报预览只能显示当前进度，不能把还未走完的契约提前判为「没达成」。
+      await page.locator('[data-testid="play-weekly-report"]').click();
+      const previewReport = page.locator('[data-testid="weekly-report"]');
+      await previewReport.waitFor({ state: 'visible' });
+      const previewA11yText = await previewReport.innerText();
+      assert.ok(previewA11yText.includes('→ 进行中') && previewA11yText.includes('2 / 3 夜准点'), `开放期周报应显示契约当前进度：${previewA11yText.slice(0, 1200)}`);
+      assert.ok(!previewA11yText.includes('→ 没达成'), '开放期周报不应提前结算契约');
+      const previewCopy = (await page.locator('[data-testid="weekly-report-text"]').textContent()) || '';
+      assert.ok(previewCopy.includes('摸鱼：至少 3 夜准点 → 进行中 · 2 / 3 夜准点'), '可复制的预览文字应与页面使用同一契约口径');
+      assert.ok(!previewCopy.includes('至少 3 夜准点 → 没达成'), '预览文字不应提前判负');
+      await page.locator('[data-testid="weekly-report-close"]').click();
+      await previewReport.waitFor({ state: 'hidden' });
       assert.deepEqual(first.errors, []);
     });
 

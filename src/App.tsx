@@ -62,7 +62,7 @@ interface NightDetailState {
 function AppView() {
   const state = useLedgerState(store);
   const { theme, toggleTheme } = useTheme();
-  const now = useNow(20_000);
+  const now = useNow(20_000, state.serverOffsetMs);
   const data = state.snapshot?.data ?? null;
   const vm = useMemo(() => (data ? selectViewModel(data, now) : null), [data, now]);
 

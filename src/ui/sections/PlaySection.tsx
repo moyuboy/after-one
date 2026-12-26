@@ -21,6 +21,7 @@ import {
 } from '../../domain/play';
 import {
   evaluatePredictions,
+  formatGoalStatus,
   selectGoalProgress,
   selectWeeklyAwards,
   type GoalProgress,
@@ -77,25 +78,6 @@ function closestNote(closest: { late: boolean; diffMinutes: number }): string {
   if (closest.diffMinutes === 0) return '刚好 01:00 压线';
   if (closest.late) return `过线 ${closest.diffMinutes} 分钟`;
   return `离过线只差 ${closest.diffMinutes} 分钟`;
-}
-
-function goalStatusText(progress: GoalProgress): string {
-  switch (progress.status) {
-    case 'done':
-      return progress.ended
-        ? `说到做到 · ${progress.progressLabel}`
-        : `已达线 · 保持到封账 · ${progress.progressLabel}`;
-    case 'broken':
-      return `已破功 · ${progress.progressLabel}`;
-    case 'missed':
-      return `没达成 · ${progress.progressLabel}`;
-    case 'on-track':
-      return `进行中 · ${progress.progressLabel}`;
-    case 'pending':
-      return progress.progressLabel === '还没落笔' ? '还没落笔' : `还没落笔 · ${progress.progressLabel}`;
-    default:
-      return progress.progressLabel;
-  }
 }
 
 function goalStatusClass(progress: GoalProgress): string {
@@ -344,6 +326,13 @@ export function PlaySection({
     if (!lock('menu')) return;
     clearSpinTimers();
     setSpinning(true);
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // 减少动效：不做连续换格，只定格最终菜名，仍交给服务端记下这一次结果。
+      const finalDish = randomDish();
+      setReels([finalDish, finalDish, finalDish]);
+      void finishSpin(finalDish);
+      return;
+    }
     setReels(rollThree());
     // 每 80ms 三格各自换一道菜；约 1.1s 后停轮，再以最后一摇的结果写入账单。
     spinIntervalRef.current = window.setInterval(() => {
@@ -779,7 +768,7 @@ export function PlaySection({
                       <span className={styles.goalName}>{goal.name}</span>
                     </div>
                     <p className={`${styles.goalStatus} ${goalStatusClass(progress)}`}>
-                      {goalStatusText(progress)}
+                      {formatGoalStatus(progress)}
                     </p>
                     <p className={styles.goalHint}>{goal.hint}</p>
                   </div>
@@ -911,7 +900,7 @@ export function PlaySection({
             >
               <h4 className={styles.subTitle}>这顿吃什么</h4>
               <p className={styles.slotDesc}>
-                账单定格后，被请的人转一转：这顿听天由命，还是再摇一次。
+                账单定格后，两个人谁想摇都可以：这顿听天由命，还是再摇一次。
               </p>
               {menuReady ? (
                 <>

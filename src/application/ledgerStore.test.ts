@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createLedgerStore } from './ledgerStore';
 import {
   fail,
@@ -12,7 +12,7 @@ import {
   type SnapshotCache,
 } from './ports';
 import type { LedgerData, PlayerId } from '../domain/model';
-import { clone, makeLedger, makeRecord } from '../test/fixtures';
+import { clone, makeLedger, makeRecord, makeRound } from '../test/fixtures';
 import { parseLedgerDocument } from '../infrastructure/schema';
 
 const TOKEN = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v';
@@ -588,6 +588,132 @@ describe('开局、轮换邀请函与本地退出', () => {
     expect(store.getState()).toMatchObject({ phase: 'invite', token: null, snapshot: null, playerId: null });
     expect(session.data).toEqual({ token: null, playerId: null, pendingToken: null });
     expect(cache.entries.size).toBe(0);
+  });
+});
+
+describe('支线互动：乱序响应、冲突语义与服务端对时', () => {
+  it('贴纸保存成功后，写入前发出的旧轮询回包不得覆盖状态、缓存或离线提示', async () => {
+    const cache = new MemoryCache();
+    const oldSnapshot = snapshotWith({ rev: 7 });
+    const savedData = makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, play: { stickers: { moyu: 'wait-you' } } })],
+    });
+    const savedSnapshot = snapshotWith({ rev: 8, data: savedData });
+    cache.write(TOKEN, oldSnapshot);
+    let releaseOld!: (value: Result<RemoteSnapshot>) => void;
+    const oldPending = new Promise<Result<RemoteSnapshot>>((resolve) => { releaseOld = resolve; });
+    let reads = 0;
+    const { gateway } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        return reads === 1 ? oldPending : ok(savedSnapshot);
+      },
+      play: async () => ok(savedSnapshot),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu', cache });
+
+    const oldRefresh = store.refresh({ silent: true });
+    const saved = await store.setSticker('wait-you');
+    expect(saved.ok).toBe(true);
+    expect(store.getState()).toMatchObject({
+      sync: 'synced',
+      snapshot: { rev: 8, data: { rounds: [{ play: { stickers: { moyu: 'wait-you' } } }] } },
+    });
+
+    // 写成功后新的刷新不能复用写入前发出的旧请求。
+    const newer = await store.refresh({ silent: true });
+    expect(newer.ok).toBe(true);
+    expect(reads).toBe(2);
+    releaseOld(ok(oldSnapshot));
+    const stale = await oldRefresh;
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.error.message).toContain('旧快照已忽略');
+    expect(store.getState().snapshot?.rev).toBe(8);
+    expect(store.getState().snapshot?.data.rounds[0].play?.stickers?.moyu).toBe('wait-you');
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 8 });
+  });
+
+  it('写入前发出的旧轮询晚到且断网，不得把已同步的新快照标成离线', async () => {
+    const cache = new MemoryCache();
+    cache.write(TOKEN, snapshotWith({ rev: 7 }));
+    let releaseOld!: (value: Result<RemoteSnapshot>) => void;
+    const oldPending = new Promise<Result<RemoteSnapshot>>((resolve) => { releaseOld = resolve; });
+    const savedSnapshot = snapshotWith({
+      rev: 8,
+      data: makeLedger({ rounds: [makeRound({ id: 'r1', number: 1, play: { goals: { moyu: 'full-week' } } })] }),
+    });
+    const { gateway } = makeGateway({
+      getState: async () => oldPending,
+      play: async () => ok(savedSnapshot),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu', cache });
+    const oldRefresh = store.refresh({ silent: true });
+    expect((await store.setGoal('full-week')).ok).toBe(true);
+    releaseOld(fail('NETWORK', '旧请求断网'));
+    expect((await oldRefresh).ok).toBe(false);
+    expect(store.getState()).toMatchObject({ sync: 'synced', snapshot: { rev: 8 } });
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 8 });
+  });
+
+  it('刷新后看到自己已封票：改押返回明确封票说明，不再让用户徒劳重试', async () => {
+    const original = snapshotWith({ rev: 3 });
+    const sealed = snapshotWith({
+      rev: 4,
+      data: makeLedger({ rounds: [makeRound({ id: 'r1', number: 1, play: { predictions: { moyu: 'moyu' } } })] }),
+    });
+    let initial = true;
+    const { gateway } = makeGateway({
+      getState: async () => ok(initial ? original : sealed),
+      play: async () => fail('CONFLICT', '本周预言已经封票，不能再改了；周末封账后揭晓。'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    initial = false;
+    const changed = await store.setPrediction('owen');
+    expect(changed.ok).toBe(false);
+    if (!changed.ok) {
+      expect(changed.error.message).toContain('已经封票');
+      expect(changed.error.message).not.toContain('请再点一次');
+    }
+    expect(store.getState().snapshot?.rev).toBe(4);
+    expect(store.getState().snapshot?.data.rounds[0].play?.predictions?.moyu).toBe('moyu');
+  });
+
+  it('普通版本冲突刷新后仍提示重试；服务端时间只用于校准，不写入离线缓存', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-25T09:59:50.000Z'));
+    try {
+      let initial = true;
+      const refreshed = snapshotWith({ rev: 5, serverNow: '2026-12-25T10:00:00.000Z' });
+      const { gateway } = makeGateway({
+        getState: async () => ok(initial ? snapshotWith({ rev: 3 }) : refreshed),
+        play: async () => fail('CONFLICT', '账本刚被对方更新过，请刷新后再试。'),
+      });
+      const cache = new MemoryCache();
+      const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu', cache });
+      await store.bootstrap();
+      initial = false;
+      const changed = await store.setPrediction('moyu');
+      expect(changed.ok).toBe(false);
+      if (!changed.ok) expect(changed.error.message).toContain('请再点一次');
+      expect(store.getState()).toMatchObject({ snapshot: { rev: 5 }, serverOffsetMs: 10_000 });
+      expect(cache.read(TOKEN)).toMatchObject({ rev: 5 });
+      expect(cache.read(TOKEN)).not.toHaveProperty('serverNow');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('畸形 serverNow 不污染已有快照、缓存或校准值', async () => {
+    const cache = new MemoryCache();
+    const cached = snapshotWith({ rev: 3 });
+    cache.write(TOKEN, cached);
+    const { gateway } = makeGateway({
+      getState: async () => ok(snapshotWith({ rev: 4, serverNow: '0' })),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, cache });
+    expect((await store.bootstrap()).ok).toBe(false);
+    expect(store.getState()).toMatchObject({ sync: 'offline', serverOffsetMs: 0, snapshot: { rev: 3 } });
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 3 });
   });
 });
 

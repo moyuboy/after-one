@@ -34,6 +34,8 @@ export function fail(code: AppErrorCode, message: string): Result<never, AppErro
 export interface RemoteSnapshot {
   readonly rev: number;
   readonly updatedAt: string;
+  /** 后端响应时间（ISO UTC）；仅用于校准界面周状态，不进本地缓存。 */
+  readonly serverNow?: string;
   readonly data: LedgerData;
 }
 

@@ -20,7 +20,9 @@ import { tallyRound } from '../../domain/tally';
 import { getBillCopy } from '../../application/billPresentation';
 import {
   evaluatePredictions,
+  formatGoalStatus,
   formatWeekRange,
+  goalOutcomeLabel,
   recordsForRound,
   selectGoalProgress,
   selectPayerStreak,
@@ -167,7 +169,7 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
     return [{
       playerId,
       goal,
-      progress: selectGoalProgress(data, round, playerId, goalId, true),
+      progress: selectGoalProgress(data, round, playerId, goalId, final),
     }];
   });
 
@@ -213,7 +215,7 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
 
   const goalsText = goalRows.length > 0
     ? goalRows.map(({ playerId, goal, progress }) =>
-        `${PLAYER_META[playerId].name}：${goal.name} → ${progress.met ? '说到做到' : '没达成'}（${progress.progressLabel}）`,
+        `${PLAYER_META[playerId].name}：${goal.name} → ${formatGoalStatus(progress)}`,
       ).join('；')
     : '这周没人定早睡契约';
 
@@ -559,11 +561,21 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
                     <div className={styles.goalHead}>
                       <span className={styles.playWho}>{PLAYER_META[playerId].name}：</span>
                       <span className={styles.goalName}>{goal.name}</span>{' '}
-                      <span className={progress.met ? styles.tagDone : styles.tagMissed}>
-                        → {progress.met ? '说到做到' : '没达成'}
+                      <span
+                        className={
+                          progress.met
+                            ? styles.tagDone
+                            : progress.status === 'broken' || progress.status === 'missed'
+                              ? styles.tagMissed
+                              : styles.tagPending
+                        }
+                      >
+                        → {goalOutcomeLabel(progress)}
                       </span>
                     </div>{' '}
-                    <span className={styles.goalProgress}>{progress.progressLabel}</span>
+                    {goalOutcomeLabel(progress) !== progress.progressLabel && (
+                      <span className={styles.goalProgress}>{progress.progressLabel}</span>
+                    )}
                   </li>
                 ))}
               </ul>

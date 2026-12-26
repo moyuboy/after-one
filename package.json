@@ -16,6 +16,7 @@
     "test:e2e": "node tests/e2e.mjs",
     "test:mobile": "node tests/mobile-e2e.mjs",
     "test:fun": "node tests/fun-e2e.mjs",
+    "test:fixes": "node tests/fix-e2e.mjs",
     "test:contrast": "node tests/contrast-audit.mjs"
   },
   "dependencies": {

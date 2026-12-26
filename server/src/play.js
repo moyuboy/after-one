@@ -32,6 +32,7 @@ const DISH_IDS = Object.freeze([
 const PLAY_KEYS = Object.freeze(['predictions', 'stickers', 'goals', 'menu', 'meal']);
 const MENU_KEYS = Object.freeze(['dish', 'pickedBy', 'pickedAt']);
 const MEAL_KEYS = Object.freeze(['redeemedAt', 'redeemedBy']);
+const PLAY_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function isPlainObject(value) {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -40,7 +41,9 @@ function isPlainObject(value) {
 }
 
 function isTimestamp(value) {
-  return typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value));
+  if (typeof value !== 'string' || !PLAY_UTC_RE.test(value)) return false;
+  const parsed = Date.parse(value);
+  return !Number.isNaN(parsed) && new Date(parsed).toISOString() === value;
 }
 
 /** 返回 null 表示合法；否则返回可读的中文原因。 */

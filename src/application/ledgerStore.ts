@@ -13,6 +13,8 @@ export interface LedgerStoreState {
   readonly snapshot: RemoteSnapshot | null;
   readonly phase: ClientPhase;
   readonly sync: ClientSync;
+  /** 服务端时间减本机时间的校准值；只影响界面时钟，不参与服务端授权。 */
+  readonly serverOffsetMs: number;
   /** 给邀请页/离线横幅/错误页展示的上下文消息。 */
   readonly message: string | null;
 }
@@ -56,6 +58,7 @@ interface CreateLedgerStoreOptions {
 const MSG_OFFLINE = '现在连不上账本，先看上次同步的内容；交凭证要等联网后再试。';
 const MSG_OFFLINE_NO_CACHE = '现在连不上账本。请检查网络后再试一次；第一次入座需要联网。';
 const MSG_EXPIRED = '这张邀请函失效了。找对方要一张新的邀请链接，再回到 2 号桌。';
+const SERVER_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function validCachedSnapshot(raw: unknown): RemoteSnapshot | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
@@ -86,7 +89,9 @@ export function createLedgerStore({
   generateToken = generateInviteToken,
 }: CreateLedgerStoreOptions): LedgerStore {
   const listeners = new Set<() => void>();
-  let inFlightRefresh: { token: string; promise: Promise<Result<void>> } | null = null;
+  let inFlightRefresh: { token: string; epoch: number; promise: Promise<Result<void>> } | null = null;
+  /** 每次接受新快照（包括写入成功）递增；在途读请求只能回写它出发时的版本。 */
+  let snapshotEpoch = 0;
 
   const initialSession = sessionStorage.read();
   const savedToken = isPlausibleInviteToken(initialSession.token) ? initialSession.token : null;
@@ -123,7 +128,7 @@ export function createLedgerStore({
     }
   }
 
-  let state: LedgerStoreState = { token, playerId, snapshot, phase, sync, message };
+  let state: LedgerStoreState = { token, playerId, snapshot, phase, sync, serverOffsetMs: 0, message };
 
   function emit(): void {
     for (const listener of [...listeners]) listener();
@@ -181,6 +186,7 @@ export function createLedgerStore({
       snapshot: null,
       phase: 'invite',
       sync: 'idle',
+      serverOffsetMs: 0,
       message: error?.message || MSG_EXPIRED,
     });
   }
@@ -189,25 +195,55 @@ export function createLedgerStore({
     if (typeof raw !== 'object' || raw === null) return null;
     if (typeof raw.rev !== 'number' || !Number.isInteger(raw.rev) || raw.rev < 1) return null;
     if (typeof raw.updatedAt !== 'string') return null;
+    if (raw.serverNow !== undefined) {
+      if (
+        typeof raw.serverNow !== 'string' ||
+        !SERVER_UTC_RE.test(raw.serverNow) ||
+        Number.isNaN(Date.parse(raw.serverNow)) ||
+        new Date(raw.serverNow).toISOString() !== raw.serverNow
+      ) {
+        return null;
+      }
+    }
+    const serverNow = raw.serverNow;
     const parsed = parseLedgerDocument(raw.data);
     if (!parsed.ok) return null;
-    return { rev: raw.rev, updatedAt: raw.updatedAt, data: parsed.value };
+    return {
+      rev: raw.rev,
+      updatedAt: raw.updatedAt,
+      ...(serverNow !== undefined ? { serverNow } : {}),
+      data: parsed.value,
+    };
   }
 
-  /** 所有网关返回值在写入状态/缓存前再过一次校验，坏数据绝不污染已有快照。 */
-  function acceptSnapshot(raw: RemoteSnapshot, forToken: string): Result<void> {
+  /**
+   * 所有网关返回值在写入状态/缓存前再过一次校验，坏数据绝不污染已有快照。
+   * expectedEpoch 只给读请求使用：若请求发出后已经接受过写入或更新的快照，旧回包直接作废。
+   */
+  function acceptSnapshot(raw: RemoteSnapshot, forToken: string, expectedEpoch?: number): Result<void> {
     if (state.token !== forToken) return fail('CONFLICT', '邀请函已经更换，旧请求的结果已忽略。');
+    if (expectedEpoch !== undefined && expectedEpoch !== snapshotEpoch) {
+      return fail('CONFLICT', '这次读取的结果晚于更新的账本内容，旧快照已忽略。');
+    }
     const next = normalizeIncoming(raw);
     if (!next) {
       if (state.snapshot) setState({ phase: 'ready', sync: 'offline', message: MSG_OFFLINE });
       else setState({ phase: 'error', sync: 'idle', message: '账本返回了看不懂的内容，请稍后再试。' });
       return fail('SERVER', '账本返回了看不懂的内容，请稍后再试。');
     }
-    cache.write(forToken, next);
+    snapshotEpoch += 1;
+    // 响应时间只用于当前页面校准时钟，不写进离线缓存，避免下次离线把旧时间当成现在。
+    cache.write(forToken, next.serverNow === undefined
+      ? next
+      : { rev: next.rev, updatedAt: next.updatedAt, data: next.data });
+    const serverOffsetMs = next.serverNow === undefined
+      ? state.serverOffsetMs
+      : Date.parse(next.serverNow) - Date.now();
     setState({
       snapshot: next,
       phase: 'ready',
       sync: 'synced',
+      serverOffsetMs,
       message: null,
     });
     return ok(undefined);
@@ -216,8 +252,12 @@ export function createLedgerStore({
   async function refresh({ silent = false }: { silent?: boolean } = {}): Promise<Result<void>> {
     const activeToken = state.token;
     if (!activeToken) return fail('UNAUTHORIZED', '还没有有效的邀请函。');
+    const startedEpoch = snapshotEpoch;
     // 同一 token 的轮询合并；不同 token（刚换新邀请）必须另起请求，不能复用旧 token 的结果。
-    if (inFlightRefresh && inFlightRefresh.token === activeToken) return inFlightRefresh.promise;
+    // 写成功会使版本递增，之后的新刷新不能搭上写入前发出的旧轮询。
+    if (inFlightRefresh && inFlightRefresh.token === activeToken && inFlightRefresh.epoch === startedEpoch) {
+      return inFlightRefresh.promise;
+    }
 
     const run = (async (): Promise<Result<void>> => {
       if (!silent) {
@@ -227,7 +267,10 @@ export function createLedgerStore({
       if (state.token !== activeToken) {
         return fail('CONFLICT', '邀请函已经更换，旧请求的结果已忽略。');
       }
-      if (result.ok) return acceptSnapshot(result.value, activeToken);
+      if (startedEpoch !== snapshotEpoch) {
+        return fail('CONFLICT', '这次读取的结果晚于更新的账本内容，旧快照已忽略。');
+      }
+      if (result.ok) return acceptSnapshot(result.value, activeToken, startedEpoch);
       if (result.error.code === 'UNAUTHORIZED') {
         expireSession(activeToken, result.error);
         return result;
@@ -244,7 +287,7 @@ export function createLedgerStore({
       return result;
     })();
 
-    inFlightRefresh = { token: activeToken, promise: run };
+    inFlightRefresh = { token: activeToken, epoch: startedEpoch, promise: run };
     try {
       return await run;
     } finally {
@@ -270,6 +313,7 @@ export function createLedgerStore({
 
     if (nextToken !== state.token) {
       cache.clear();
+      snapshotEpoch += 1;
       token = nextToken;
       pendingToken = null;
       snapshot = null;
@@ -418,6 +462,13 @@ export function createLedgerStore({
     else if (result.error.code === 'CONFLICT') {
       const refreshed = await refresh({ silent: true });
       if (!refreshed.ok) return refreshed;
+      if (action === 'predict' && extra.pick !== undefined) {
+        const target = state.snapshot?.data.rounds.find((round) => round.id === roundId);
+        const sealedPick = target?.play?.predictions?.[activePlayer];
+        if (sealedPick !== undefined && sealedPick !== extra.pick) {
+          return fail('CONFLICT', '本周预言已经封票，不能再改了；周末封账后揭晓。');
+        }
+      }
       return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再点一次。');
     } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
       if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
@@ -528,11 +579,12 @@ export function createLedgerStore({
 
   function signOutLocal(): void {
     cache.clear();
+    snapshotEpoch += 1;
     token = null;
     pendingToken = null;
     snapshot = null;
     sessionStorage.write({ token: null, playerId: null, pendingToken: null });
-    setState({ token: null, playerId: null, snapshot: null, phase: 'invite', sync: 'idle', message: null });
+    setState({ token: null, playerId: null, snapshot: null, phase: 'invite', sync: 'idle', serverOffsetMs: 0, message: null });
   }
 
   return {

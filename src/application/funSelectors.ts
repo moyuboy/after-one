@@ -222,6 +222,30 @@ export interface GoalProgress {
   readonly progressLabel: string;
 }
 
+/** 契约当前结论：开放期只报进度或“已达线”，不能提前宣布最终达成/没达成。 */
+export function goalOutcomeLabel(progress: GoalProgress): string {
+  switch (progress.status) {
+    case 'done':
+      return progress.ended ? '说到做到' : '已达线 · 保持到封账';
+    case 'broken':
+      return '已破功';
+    case 'missed':
+      return '没达成';
+    case 'on-track':
+      return '进行中';
+    case 'pending':
+      return '还没落笔';
+    default:
+      return progress.progressLabel;
+  }
+}
+
+/** 首页契约卡、周报正文与复制文字共用同一条状态文案。 */
+export function formatGoalStatus(progress: GoalProgress): string {
+  const outcome = goalOutcomeLabel(progress);
+  return outcome === progress.progressLabel ? outcome : `${outcome} · ${progress.progressLabel}`;
+}
+
 /**
  * 早睡契约进度：只看本人这一周（周日~周四）的凭证；不交凭证不算达成「0 过点」。
  * ended=false 表示这一周仍在开放中，此时 done 只是「已达线」，还要保持到封账。
@@ -387,7 +411,9 @@ export interface Yearbook {
 
 /** 同桌年鉴：全历史派生统计、徽章墙与饭票夹（饭票由各周结算结果产生，兑现记录取 round.play.meal）。 */
 export function selectYearbook(data: LedgerData): Yearbook {
-  const allRecords = data.records;
+  // 年鉴与周统计、请客次数、饭票必须使用同一批比拼夜凭证：
+  // 历史/异常数据里即使混入周五、周六或没有对应周次的记录，也不能单独把累计数字抬高。
+  const allRecords = data.rounds.flatMap((round) => recordsForRound(data, round));
   const totalRecords = allRecords.length;
   const totalNights = new Set(allRecords.map((record) => record.nightDate)).size;
   const totalRounds = data.rounds.length;

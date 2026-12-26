@@ -6,8 +6,10 @@ import { makeLedger, makeRecord, makeRound } from '../test/fixtures';
 import {
   EARLY_SLEEP_OFFSET_MINUTES,
   evaluatePredictions,
+  formatGoalStatus,
   formatWeekRange,
   getAvatarAccessories,
+  goalOutcomeLabel,
   recordsForRound,
   selectGoalProgress,
   selectPayerStreak,
@@ -1360,5 +1362,84 @@ describe('formatWeekRange 与 EARLY_SLEEP_OFFSET_MINUTES', () => {
     expect(formatWeekRange('2026-12-29')).toBe('12.29–01.02');
     expect(formatWeekRange('2027-01-03')).toBe('01.03–01.07');
     expect(formatWeekRange(null)).toBe('');
+  });
+});
+
+describe('契约状态文案：预览不提前结案，封账后才定稿', () => {
+  it('进行中、已达线、封账达成依次变化，进度与状态文案共用同一口径', () => {
+    const round = weekRound();
+    const first = roundData(round, [rec('r1', 'moyu', NIGHTS[0], '23:30')]);
+    const ongoing = selectGoalProgress(first, round, 'moyu', 'three-on-time', false);
+    expect(ongoing).toMatchObject({ status: 'on-track', met: false, ended: false });
+    expect(goalOutcomeLabel(ongoing)).toBe('进行中');
+    expect(formatGoalStatus(ongoing)).toBe('进行中 · 1 / 3 夜准点');
+    expect(formatGoalStatus(selectGoalProgress(first, round, 'moyu', 'three-on-time', true)))
+      .toBe('没达成 · 1 / 3 夜准点');
+
+    const three = roundData(round, NIGHTS.slice(0, 3).map((night, index) => rec('r1', 'moyu', night, '23:30', `ok-${index}`)));
+    const reached = selectGoalProgress(three, round, 'moyu', 'three-on-time', false);
+    expect(reached).toMatchObject({ status: 'done', met: true, ended: false });
+    expect(goalOutcomeLabel(reached)).toBe('已达线 · 保持到封账');
+    expect(formatGoalStatus(reached)).toBe('已达线 · 保持到封账 · 3 / 3 夜准点');
+    expect(formatGoalStatus(selectGoalProgress(three, round, 'moyu', 'three-on-time', true)))
+      .toBe('说到做到 · 3 / 3 夜准点');
+  });
+
+  it('零过点未落笔/提前破功/封账未达成不混淆；未封账的 pending 不重复进度词', () => {
+    const round = weekRound();
+    const empty = roundData(round, []);
+    const pending = selectGoalProgress(empty, round, 'owen', 'zero-late', false);
+    expect(pending).toMatchObject({ status: 'pending', met: false, ended: false });
+    expect(goalOutcomeLabel(pending)).toBe('还没落笔');
+    expect(formatGoalStatus(pending)).toBe('还没落笔');
+    expect(formatGoalStatus(selectGoalProgress(empty, round, 'owen', 'zero-late', true)))
+      .toBe('没达成 · 这周没交凭证，不算达成');
+
+    const late = roundData(round, [rec('r1', 'moyu', NIGHTS[0], '01:01')]);
+    const broken = selectGoalProgress(late, round, 'moyu', 'zero-late', false);
+    expect(broken).toMatchObject({ status: 'broken', met: false, ended: false });
+    expect(formatGoalStatus(broken)).toBe('已破功 · 已经过点 1 次，下周再来');
+    expect(formatGoalStatus(selectGoalProgress(late, round, 'moyu', 'zero-late', true)))
+      .toBe('已破功 · 已经过点 1 次，下周再来');
+  });
+});
+
+describe('年鉴历史统计与逐周比拼夜口径一致', () => {
+  it('周五、周六及没有对应周次的凭证不进入累计、纪录、徽章或饭票', () => {
+    const round = weekRound();
+    const valid = rec('r1', 'moyu', NIGHTS[0], '23:30', 'valid-sun');
+    const friday = makeRecord({
+      id: 'friday-late',
+      roundId: 'r1',
+      playerId: 'owen',
+      nightDate: '2026-12-25',
+      sleptAt: '2026-12-26T01:40',
+    });
+    const orphan = makeRecord({
+      id: 'orphan-late',
+      roundId: 'ghost-round',
+      playerId: 'moyu',
+      nightDate: '2026-12-21',
+      sleptAt: '2026-12-22T01:45',
+    });
+    const data = makeLedger({
+      rounds: [round],
+      activeRoundId: 'r1',
+      records: [orphan, valid, friday],
+    });
+    const baseline = selectYearbook({ ...data, records: [valid] });
+    const yearbook = selectYearbook(data);
+    expect(yearbook).toEqual(baseline);
+    expect(yearbook).toMatchObject({
+      totalRecords: 1,
+      totalNights: 1,
+      totalLate: 0,
+      decidedRounds: 1,
+      payerCounts: { moyu: 1, owen: 0 },
+      pendingMealCount: 1,
+      earliest: { playerId: 'moyu', clock: '23:30' },
+      latest: { playerId: 'moyu', clock: '23:30' },
+    });
+    expect(yearbook.badges.find((badge) => badge.id === 'ten-records')?.progressLabel).toBe('1 / 10 张');
   });
 });

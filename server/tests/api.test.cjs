@@ -1825,6 +1825,10 @@ test('validateLedgerData 直接校验 play：合法全字段通过且原样保�
     ['menu 非法 pickedBy', { menu: { dish: 'hotpot', pickedBy: 'stranger', pickedAt: iso } }],
     ['menu 缺 pickedAt', { menu: { dish: 'hotpot', pickedBy: 'moyu' } }],
     ['menu 非法 pickedAt', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: 'not-a-date' } }],
+    ['menu pickedAt 模糊可解析 0', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '0' } }],
+    ['menu pickedAt 缺少毫秒', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-12-25T10:01:00Z' } }],
+    ['menu pickedAt 带时区偏移', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-12-25T18:01:00.000+08:00' } }],
+    ['menu pickedAt 不存在的日期', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: '2026-02-30T10:01:00.000Z' } }],
     ['menu pickedAt 类型错', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: 123 } }],
     ['menu 多余字段', { menu: { dish: 'hotpot', pickedBy: 'moyu', pickedAt: iso, extra: true } }],
     ['meal 为字符串', { meal: 'yes' }],
@@ -1833,6 +1837,8 @@ test('validateLedgerData 直接校验 play：合法全字段通过且原样保�
     ['meal 缺 redeemedBy', { meal: { redeemedAt: iso } }],
     ['meal 非法 redeemedBy', { meal: { redeemedAt: iso, redeemedBy: 'stranger' } }],
     ['meal 非法 redeemedAt', { meal: { redeemedAt: 'yesterday', redeemedBy: 'moyu' } }],
+    ['meal redeemedAt 模糊可解析 0', { meal: { redeemedAt: '0', redeemedBy: 'moyu' } }],
+    ['meal redeemedAt 缺少毫秒', { meal: { redeemedAt: '2026-12-25T10:01:00Z', redeemedBy: 'moyu' } }],
     ['meal redeemedAt 类型错', { meal: { redeemedAt: 1700000000000, redeemedBy: 'moyu' } }],
     ['meal 多余字段', { meal: { redeemedAt: iso, redeemedBy: 'moyu', extra: true } }],
   ];
@@ -1847,4 +1853,29 @@ test('validateLedgerData 直接校验 play：合法全字段通过且原样保�
     assert.ok(error.length > 0, `${label} 应返回非空拒绝原因`);
     assert.match(error, /互动数据/, `${label} 的拒绝原因应指向互动数据：${error}`);
   }
+});
+
+test('账本读写响应携带服务端 serverNow；读取无写入时也取服务端当前时间而不是旧 updatedAt', async () => {
+  const s = setup({ now: BEIJING_1100 });
+  const read = await s.call('GET', '/api/state');
+  assert.equal(read.status, 200);
+  assert.equal(read.body.serverNow, BEIJING_1100.toISOString());
+
+  const written = await s.call('POST', '/api/play', {
+    body: {
+      action: 'sticker',
+      playerId: 'moyu',
+      roundId: read.body.data.activeRoundId,
+      baseRev: read.body.rev,
+      sticker: 'wait-you',
+    },
+  });
+  assert.equal(written.status, 200, JSON.stringify(written.body));
+  assert.equal(written.body.serverNow, BEIJING_1100.toISOString());
+  assert.deepEqual(written.body.data.rounds[0].play, { stickers: { moyu: 'wait-you' } });
+
+  s.setNow(FRIDAY_1801);
+  const later = await s.call('GET', '/api/state');
+  assert.equal(later.body.serverNow, FRIDAY_1801, 'GET 未写库，也要用注入的服务端时钟校准客户端');
+  assert.equal(later.body.rev, written.body.rev, '只读状态查询不改变版本');
 });
