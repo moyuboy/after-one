@@ -23,7 +23,7 @@ export interface LedgerStore {
   getState(): LedgerStoreState;
   subscribe(listener: () => void): () => void;
   bootstrap(): Promise<Result<void>>;
-  refresh(options?: { silent?: boolean }): Promise<Result<void>>;
+  refresh(options?: { silent?: boolean; force?: boolean }): Promise<Result<void>>;
   submitInvite(input: string): Promise<Result<void>>;
   setPlayerId(playerId: PlayerId): void;
   submitEvidence(
@@ -92,6 +92,11 @@ export function createLedgerStore({
   let inFlightRefresh: { token: string; epoch: number; promise: Promise<Result<void>> } | null = null;
   /** 每次接受新快照（包括写入成功）递增；在途读请求只能回写它出发时的版本。 */
   let snapshotEpoch = 0;
+  /** 每次真正发起新的读请求递增；强制刷新让更早的在途读回包失效，不能先污染状态。 */
+  let refreshGeneration = 0;
+  /** 当前快照属于哪张邀请函；rev 比较只在同一所有者内进行，换 token 后不拿旧账本版本比较。 */
+  let snapshotOwner: string | null = null;
+  let inFlightRotation: Promise<Result<string>> | null = null;
 
   const initialSession = sessionStorage.read();
   const savedToken = isPlausibleInviteToken(initialSession.token) ? initialSession.token : null;
@@ -120,6 +125,7 @@ export function createLedgerStore({
     const cached = validCachedSnapshot(cache.read(token));
     if (cached) {
       snapshot = cached;
+      snapshotOwner = token;
       phase = 'ready';
       sync = 'syncing';
     } else {
@@ -155,14 +161,20 @@ export function createLedgerStore({
     const stored = sessionStorage.read();
     const storedToken = isPlausibleInviteToken(stored.token) ? stored.token : null;
     const storedPending = isPlausibleInviteToken(stored.pendingToken) ? stored.pendingToken : null;
+    const storedTokenReplacement = storedToken && storedToken !== failedToken ? storedToken : null;
     const replacement =
-      (storedToken && storedToken !== failedToken ? storedToken : null) ??
+      storedTokenReplacement ??
       (storedPending && storedPending !== failedToken ? storedPending : null);
 
     if (replacement) {
       token = replacement;
-      pendingToken = null;
-      sessionStorage.write({ token: replacement, playerId: state.playerId, pendingToken: null });
+      // 采用已经落盘的新 token 时，保留它名下尚未确认的轮换；不能抹掉另一标签页留下的恢复凭据。
+      pendingToken =
+        storedTokenReplacement && storedPending && storedPending !== replacement && storedPending !== failedToken
+          ? storedPending
+          : null;
+      snapshotOwner = null;
+      sessionStorage.write({ token: replacement, playerId: state.playerId, pendingToken });
       setState({
         token: replacement,
         snapshot: null,
@@ -180,6 +192,7 @@ export function createLedgerStore({
     cache.clear();
     token = null;
     pendingToken = null;
+    snapshotOwner = null;
     sessionStorage.write({ token: null, playerId: state.playerId, pendingToken: null });
     setState({
       token: null,
@@ -231,7 +244,20 @@ export function createLedgerStore({
       else setState({ phase: 'error', sync: 'idle', message: '账本返回了看不懂的内容，请稍后再试。' });
       return fail('SERVER', '账本返回了看不懂的内容，请稍后再试。');
     }
+    // 版本单调保护只在同一邀请函/快照所有者内生效；轮换到新 token 时不能拿旧所有者的 rev 拦新快照。
+    if (state.snapshot && snapshotOwner === forToken) {
+      const isRead = expectedEpoch !== undefined;
+      if (isRead && next.rev < state.snapshot.rev) {
+        return fail('CONFLICT', '这次读取的账本版本旧于已接受的内容，旧快照已忽略。');
+      }
+      if (!isRead && next.rev <= state.snapshot.rev) {
+        // 写请求已被服务端确认，但更高的快照（或同 rev 的轮询）先到了：视为成功，不再回退状态/缓存，
+        // 也不递增 epoch，避免作废之后发出的合法读回包。
+        return ok(undefined);
+      }
+    }
     snapshotEpoch += 1;
+    snapshotOwner = forToken;
     // 响应时间只用于当前页面校准时钟，不写进离线缓存，避免下次离线把旧时间当成现在。
     cache.write(forToken, next.serverNow === undefined
       ? next
@@ -249,15 +275,17 @@ export function createLedgerStore({
     return ok(undefined);
   }
 
-  async function refresh({ silent = false }: { silent?: boolean } = {}): Promise<Result<void>> {
+  async function refresh({ silent = false, force = false }: { silent?: boolean; force?: boolean } = {}): Promise<Result<void>> {
     const activeToken = state.token;
     if (!activeToken) return fail('UNAUTHORIZED', '还没有有效的邀请函。');
     const startedEpoch = snapshotEpoch;
     // 同一 token 的轮询合并；不同 token（刚换新邀请）必须另起请求，不能复用旧 token 的结果。
     // 写成功会使版本递增，之后的新刷新不能搭上写入前发出的旧轮询。
-    if (inFlightRefresh && inFlightRefresh.token === activeToken && inFlightRefresh.epoch === startedEpoch) {
+    // CAS 409 后的 force 刷新必须跳过在途旧轮询，拿到服务端最新版本，而不是旧轮询的迟到回包。
+    if (!force && inFlightRefresh && inFlightRefresh.token === activeToken && inFlightRefresh.epoch === startedEpoch) {
       return inFlightRefresh.promise;
     }
+    const generation = ++refreshGeneration;
 
     const run = (async (): Promise<Result<void>> => {
       if (!silent) {
@@ -269,6 +297,9 @@ export function createLedgerStore({
       }
       if (startedEpoch !== snapshotEpoch) {
         return fail('CONFLICT', '这次读取的结果晚于更新的账本内容，旧快照已忽略。');
+      }
+      if (generation !== refreshGeneration) {
+        return fail('CONFLICT', '已经发起了更新的刷新，旧请求的结果已忽略。');
       }
       if (result.ok) return acceptSnapshot(result.value, activeToken, startedEpoch);
       if (result.error.code === 'UNAUTHORIZED') {
@@ -317,6 +348,7 @@ export function createLedgerStore({
       token = nextToken;
       pendingToken = null;
       snapshot = null;
+      snapshotOwner = null;
       sessionStorage.write({ token: nextToken, playerId: state.playerId, pendingToken: null });
       setState({
         token: nextToken,
@@ -379,7 +411,7 @@ export function createLedgerStore({
     if (result.ok) return acceptSnapshot(result.value, activeToken);
     if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
     else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true });
+      const refreshed = await refresh({ silent: true, force: true });
       if (!refreshed.ok) return refreshed;
       return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再撤回一次。');
     } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
@@ -405,7 +437,7 @@ export function createLedgerStore({
     if (result.ok) return acceptSnapshot(result.value, activeToken);
     if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
     else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true });
+      const refreshed = await refresh({ silent: true, force: true });
       if (!refreshed.ok) return refreshed;
       return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再保存一次时间。');
     } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
@@ -423,7 +455,7 @@ export function createLedgerStore({
     if (result.ok) return acceptSnapshot(result.value, activeToken);
     if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
     else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true });
+      const refreshed = await refresh({ silent: true, force: true });
       if (!refreshed.ok) return refreshed;
       return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请确认后再开新局。');
     } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
@@ -460,7 +492,7 @@ export function createLedgerStore({
     if (result.ok) return acceptSnapshot(result.value, activeToken);
     if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
     else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true });
+      const refreshed = await refresh({ silent: true, force: true });
       if (!refreshed.ok) return refreshed;
       if (action === 'predict' && extra.pick !== undefined) {
         const target = state.snapshot?.data.rounds.find((round) => round.id === roundId);
@@ -476,95 +508,150 @@ export function createLedgerStore({
     return result;
   }
 
+  /** 采用服务端已确认的新邀请函：先切本机会话，再用它返回的快照完成状态同步。 */
+  function adoptRotatedToken(nextToken: string, nextSnapshot: RemoteSnapshot): Result<void> {
+    token = nextToken;
+    pendingToken = null;
+    cache.clear();
+    sessionStorage.write({ token: nextToken, playerId: state.playerId, pendingToken: null });
+    state = { ...state, token: nextToken };
+    return acceptSnapshot(nextSnapshot, nextToken);
+  }
+
   /**
    * 轮换邀请函的难点是“服务端提交成功但响应丢了”：新 token 不能只存在于响应里。
    * 这里先生成 nextToken 并作为 pendingToken 落本机，再请求服务端；失败时用 nextToken
    * 探测服务端是否其实已切换成功。之后旧 token 的 401 也会采用 pendingToken 自动恢复。
+   * 如果上次已经留下尚未确认的 pendingToken，先探测它：确认有效就直接采用；只有确认 401
+   * 失效后才生成新的 token，绝不能先覆盖再验证。
    */
   async function rotateInvite(): Promise<Result<string>> {
-    const activeToken = state.token;
-    const baseRev = state.snapshot?.rev;
-    if (!activeToken || !state.snapshot || baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能换邀请函。');
-    const nextToken = generateToken();
-    if (!isPlausibleInviteToken(nextToken) || nextToken === activeToken) {
-      return fail('INTERNAL', '新邀请函生成失败，请刷新页面后再试。');
-    }
-
-    pendingToken = nextToken;
-    persistSession();
-
-    const result = await gateway.rotateInvite(activeToken, baseRev, nextToken);
-    if (state.token !== activeToken) {
-      pendingToken = null;
-      persistSession();
-      return fail('CONFLICT', '邀请函刚刚更换，请刷新页面。');
-    }
-
-    if (result.ok) {
-      if (result.value.token !== nextToken) {
-        pendingToken = null;
-        persistSession();
-        return fail('SERVER', '新邀请函校验失败，请刷新页面后再试。');
+    if (inFlightRotation) return inFlightRotation;
+    const rotation = (async (): Promise<Result<string>> => {
+      const activeToken = state.token;
+      if (!activeToken || !state.snapshot) {
+        return fail('UNAUTHORIZED', '账本还没连上，暂时不能换邀请函。');
       }
-      token = nextToken;
-      pendingToken = null;
-      cache.clear();
-      sessionStorage.write({ token, playerId: state.playerId, pendingToken: null });
-      state = { ...state, token };
-      const accepted = acceptSnapshot(result.value.snapshot, token);
-      if (!accepted.ok) return accepted;
-      return ok(token);
-    }
 
-    if (result.error.code === 'UNAUTHORIZED') {
-      pendingToken = null;
-      expireSession(activeToken, result.error);
-      return result;
-    }
+      if (pendingToken && pendingToken !== activeToken) {
+        const candidate = pendingToken;
+        const probe = await gateway.getState(candidate);
+        if (state.token !== activeToken) {
+          // 旧 token 的 401 可能已把本机的 pending 采纳为新会话；响应有效就直接补完这次轮换。
+          if (probe.ok && state.token === candidate) {
+            pendingToken = null;
+            const accepted = acceptSnapshot(probe.value, candidate);
+            if (!accepted.ok) return accepted;
+            return ok(candidate);
+          }
+          return fail('CONFLICT', '邀请函刚刚更换，请刷新页面。');
+        }
+        if (probe.ok) {
+          const accepted = adoptRotatedToken(candidate, probe.value);
+          if (!accepted.ok) return accepted;
+          return ok(candidate);
+        }
+        if (probe.error.code !== 'UNAUTHORIZED') {
+          if (probe.error.code === 'NETWORK' || probe.error.code === 'SERVER') {
+            if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
+          }
+          return fail(probe.error.code, probe.error.message);
+        }
+        // 旧 pending 已被服务端明确拒绝（401），才可以丢弃它并重新生成。
+        if (pendingToken === candidate) {
+          pendingToken = null;
+          persistSession();
+        }
+      }
 
-    if (result.error.code === 'CONFLICT') {
-      pendingToken = null;
+      // 等待 pending 探测期间可能已有新的轮询快照落地，提交轮换时使用此刻最新的 baseRev。
+      const baseRev = state.snapshot?.rev;
+      if (baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能换邀请函。');
+      const nextToken = generateToken();
+      if (!isPlausibleInviteToken(nextToken) || nextToken === activeToken) {
+        return fail('INTERNAL', '新邀请函生成失败，请刷新页面后再试。');
+      }
+
+      pendingToken = nextToken;
       persistSession();
-      const refreshed = await refresh({ silent: true });
-      if (!refreshed.ok) return refreshed;
-      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再换一次邀请函。');
-    }
 
-    if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
-      // 响应可能丢了，但服务端可能已经切换。用新 token 探测一次真实状态。
-      const probe = await gateway.getState(nextToken);
+      const result = await gateway.rotateInvite(activeToken, baseRev, nextToken);
       if (state.token !== activeToken) {
-        pendingToken = null;
-        persistSession();
+        if (result.ok && result.value.token === nextToken && state.token === nextToken) {
+          // 轮换期间 401 恢复已采纳了这次 pending；用本次响应里的快照完成同步。
+          const accepted = acceptSnapshot(result.value.snapshot, nextToken);
+          if (!accepted.ok) return accepted;
+          return ok(nextToken);
+        }
         return fail('CONFLICT', '邀请函刚刚更换，请刷新页面。');
       }
-      if (probe.ok) {
-        token = nextToken;
-        pendingToken = null;
-        cache.clear();
-        sessionStorage.write({ token, playerId: state.playerId, pendingToken: null });
-        state = { ...state, token };
-        const accepted = acceptSnapshot(probe.value, token);
+
+      if (result.ok) {
+        if (result.value.token !== nextToken) {
+          pendingToken = null;
+          persistSession();
+          return fail('SERVER', '新邀请函校验失败，请刷新页面后再试。');
+        }
+        const accepted = adoptRotatedToken(nextToken, result.value.snapshot);
         if (!accepted.ok) return accepted;
-        return ok(token);
+        return ok(nextToken);
       }
-      if (probe.error.code === 'UNAUTHORIZED') {
-        // 新 token 没被服务端接受 → 轮换没有提交；保留旧 token。
+
+      if (result.error.code === 'UNAUTHORIZED') {
         pendingToken = null;
+        expireSession(activeToken, result.error);
+        return result;
+      }
+
+      if (result.error.code === 'CONFLICT') {
+        pendingToken = null;
+        persistSession();
+        const refreshed = await refresh({ silent: true, force: true });
+        if (!refreshed.ok) return refreshed;
+        return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再换一次邀请函。');
+      }
+
+      if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
+        // 响应可能丢了，但服务端可能已经切换。用新 token 探测一次真实状态。
+        const probe = await gateway.getState(nextToken);
+        if (state.token !== activeToken) {
+          if (probe.ok && state.token === nextToken) {
+            pendingToken = null;
+            const accepted = acceptSnapshot(probe.value, nextToken);
+            if (!accepted.ok) return accepted;
+            return ok(nextToken);
+          }
+          return fail('CONFLICT', '邀请函刚刚更换，请刷新页面。');
+        }
+        if (probe.ok) {
+          const accepted = adoptRotatedToken(nextToken, probe.value);
+          if (!accepted.ok) return accepted;
+          return ok(nextToken);
+        }
+        if (probe.error.code === 'UNAUTHORIZED') {
+          // 新 token 没被服务端接受 → 轮换没有提交；保留旧 token。
+          pendingToken = null;
+          persistSession();
+          if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
+          return result;
+        }
+        // 探测也断网：保留 pendingToken 供旧 token 收到 401 时自动采用，状态先标离线。
+        pendingToken = nextToken;
         persistSession();
         if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
         return result;
       }
-      // 探测也断网：保留 pendingToken 供旧 token 收到 401 时自动采用，状态先标离线。
-      pendingToken = nextToken;
-      persistSession();
-      if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
-      return result;
-    }
 
-    pendingToken = null;
-    persistSession();
-    return result;
+      pendingToken = null;
+      persistSession();
+      return result;
+    })();
+    inFlightRotation = rotation;
+    try {
+      return await rotation;
+    } finally {
+      if (inFlightRotation === rotation) inFlightRotation = null;
+    }
   }
 
   async function getEvidenceUrl(evidenceId: string): Promise<Result<string>> {
@@ -583,6 +670,7 @@ export function createLedgerStore({
     token = null;
     pendingToken = null;
     snapshot = null;
+    snapshotOwner = null;
     sessionStorage.write({ token: null, playerId: null, pendingToken: null });
     setState({ token: null, playerId: null, snapshot: null, phase: 'invite', sync: 'idle', serverOffsetMs: 0, message: null });
   }

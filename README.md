@@ -80,7 +80,7 @@
 
 ## 快速开始
 
-环境：Node.js ≥ 22（本机 v24.16.0）、npm；测试截图依赖本机 Microsoft Edge（可通过 `EDGE_PATH` 指定路径）。
+环境：Node.js ≥ 22（本机 v24.16.0）、npm；本地浏览器测试依赖本机 Microsoft Edge（可通过 `EDGE_PATH` 指定路径）。测试用凭证截图由测试内生成，不读取 `.private`。
 
 ```powershell
 npm install
@@ -96,17 +96,20 @@ npm run preview   # 预览构建产物
 
 ```powershell
 npm run check:css # 校验所有 TSX 引用的 CSS Modules 类名在 .module.css 中均已定义
-npm test          # Vitest：领域规则 / 对账展示 / 默认夜策略 / 邀请解析 / 同步状态机 / schema / 支线派生，共 250 条（12 个文件）
-npm run test:api  # Node test：真实 handler + 内存 CloudBase 替身，共 51 条（含只改时间、周自动滚动、/api/play 互动、服务端对时）
+npm test          # Vitest：领域规则 / 对账展示 / 默认夜策略 / 邀请解析 / 同步状态机 / schema / 支线派生
+npm run test:api  # Node test：真实 handler + 内存 CloudBase 替身（含只改时间、周自动滚动、/api/play 互动、服务端对时）
 npm run build
-npm run test:e2e  # Playwright + Edge：生产版 dist 走 18 组双设备真实浏览器验收
-npm run test:mobile # 移动端专项 10 组：默认夜矩阵、只改时间、深色对比度、键盘压缩、草稿保护、返回手势、真实触摸滑动、头像不被裁切、未开账/封账带路
-npm run test:fun  # 互动玩法 7 组：预言封票与揭晓、贴纸、早睡契约、饭票/老虎机、周报、年鉴、跨周清零
-npm run test:fixes # 修复回归 4 组：预览与定稿周报、时钟偏差与减少动效、跨标签页封票提示、年鉴合法凭证口径
+npm run test:e2e  # Playwright + Edge：生产版 dist 走双设备真实浏览器验收
+npm run test:mobile # 移动端专项：默认夜矩阵、只改时间、深色对比度、键盘压缩、草稿保护、返回手势、真实触摸滑动、头像不被裁切、未开账/封账带路
+npm run test:fun  # 互动玩法：预言封票与揭晓、贴纸、早睡契约、饭票/老虎机、周报、年鉴、跨周清零
+npm run test:fixes # 修复回归：预览与定稿周报、时钟偏差与减少动效、跨标签页封票提示、年鉴合法凭证口径
+npm run test:ui-review # UI 回归：大图灯箱、草稿确认焦点、复制失败文案、无障碍选图、跳转与时钟校准
 npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量文本扫描
+npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本地自动化套件
 ```
 
 - `npm run test:api` 直接驱动生产用的 `server/src/app.js` 与 `store.js`，只把 CloudBase 的数据库/存储换成内存替身。
+- 本地浏览器测试（`test:e2e`、`test:mobile`、`test:fun`、`test:fixes`、`test:ui-review`、`test:contrast`）使用测试内生成的截图与本地内存 CloudBase 替身，不读取 `.private`、不访问真实云端；单独运行前需先 `npm run build`，`npm run test:all` 会自动构建并依次执行这些套件。
 - 所有账本状态/写入响应额外带 `serverNow`（服务端 UTC 时间）：前端用它校准周状态显示，缺失或格式不对不会污染快照。旧版服务端不返回该可选字段时兼容；离线缓存不保存该字段。
 - 读请求以发出时的快照代次作废过期回包：写入成功或更新快照之后，旧轮询的响应（含失败）不得覆盖状态、缓存或离线标记；换邀请函仍清除旧 token 的结果。
 - 支线时间字段只接受规范 UTC 时间（`YYYY-MM-DDTHH:mm:ss.sssZ`）；菜单、饭票禁止未知字段，客户端与服务端执行同一校验。
@@ -164,7 +167,7 @@ npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量�
 │  ├─ smoke-cloud.cjs            # 真云端 API：提交→取原图验 SHA→撤回
 │  ├─ smoke-ui-live.mjs          # 真线上页面 + 真云端：交凭证/看原图/撤回
 │  └─ subset-fonts.py            # 按页面实际用字重新子集化（新增文案生僻字后可选）
-├─ tests/e2e.mjs                 # 双设备生产版浏览器验收（15 组，含 320px 窄屏）
+├─ tests/                         # 浏览器 E2E（e2e / mobile / fun / fixes / ui-review）、对比度扫描与测试内截图生成
 ├─ docs/                         # GitHub Pages 发布目录（index.html）+ 设计/扩展文档和预览图
 ├─ licenses/                     # Smiley Sans / Noto Serif SC / DM Mono 的 OFL 文本
 └─ .private/                     # 邀请 token、分享链接、测试原图；绝不入库、绝不部署
@@ -178,7 +181,7 @@ npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量�
 | --- | --- |
 | 视觉 | 采用视觉提案里的「一点以后 · 2 号桌小票」：把对赌寄在一张夜宵小票上。首屏巨幅 `01:00` + 右侧锯齿票，深色对账台 + 纸白待结账单，票根架替代通用数据卡片。 |
 | 时间口径 | 统一 **北京时间（UTC+8）固定墙上时间**，不依赖设备本地时区。`sleptAt` 存 `YYYY-MM-DDTHH:mm`，`nightDate` 落库但由单一函数派生并复验；不依赖 DST。 |
-| 结算 | `settle(late, hasRecords)`：空账 `payer=null`；否则 `late.moyu >= late.owen ? 'moyu' : 'owen'`。**次数多的人买单**不是“次数少的人赢”；平局归摸鱼。`billPresentation.ts` 只消费 Settlement，不重算；该规则同时被 105 条前端单测与 15 组 E2E 覆盖。 |
+| 结算 | `settle(late, hasRecords)`：空账 `payer=null`；否则 `late.moyu >= late.owen ? 'moyu' : 'owen'`。**次数多的人买单**不是“次数少的人赢”；平局归摸鱼。`billPresentation.ts` 只消费 Settlement，不重算；该规则同时被前端单测与浏览器 E2E 覆盖。 |
 | 凭证门槛 | 没有凭证就不存在记录（`SleepRecord.evidence` 必填）。草稿只活在提交表单里；服务端不接收“无图记录”。避免“先自报后补图”造成统计口径漂移。 |
 | 截图证据边界 | 屏幕使用时间只能说明手机亮屏到几点，无法证明真正睡着。因此文案明确区分「截图作凭证」与「本人确认入睡时间」，不做自动判读，也不把截图包装成测谎仪。 |
 | 迟交 | 截止点是该夜次日 18:00（北京时间，18:00 整仍算按时）。晚于 18:00 仍可补，盖「迟交」章，次数照算；没交的夜不入账。原则是“有据可查”，不是用漏记占便宜。 |

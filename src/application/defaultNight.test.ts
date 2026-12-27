@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { selectDefaultNight } from './defaultNight';
 import { makeLedger, makeRecord, makeRound } from '../test/fixtures';
 import type { LedgerData, PlayerId } from '../domain/model';
-import { getWeekInfo, isNightInCompetingWeek } from '../domain/week';
+import { currentNightDate } from '../domain/night';
+import {
+  getWeekInfo,
+  isNightInCompetingWeek,
+  maxNightForWeek,
+  minNightForWeek,
+  weekStartNightAt,
+} from '../domain/week';
 
 /** 注意：时间戳用真实 UTC 瞬间表示北京时间墙上时间（UTC+8）。 */
 function beijingInstant(isoWall: string): Date {
@@ -227,5 +234,104 @@ describe('默认夜选择：贴合自然工作周（周日~周四比拼，周五
         expect(getWeekInfo(WEEK_START, beijingInstant(wall)).isOpen).toBe(true);
       }
     }
+  });
+});
+
+describe('旧局 startNight=null：默认夜与自然周服务端窗口一致', () => {
+  function legacyLedger(): LedgerData {
+    return makeLedger({
+      rounds: [makeRound({ id: 'legacy', number: 1, startNight: null })],
+      activeRoundId: 'legacy',
+    });
+  }
+
+  function expectNaturalWeekRange(
+    result: ReturnType<typeof selectDefaultNight>,
+    now: Date,
+  ): string {
+    const anchor = weekStartNightAt(now);
+    const expectedMin = minNightForWeek(anchor);
+    const expectedMax = maxNightForWeek(anchor, currentNightDate(now));
+    expect(result.minNight).toBe(expectedMin);
+    expect(result.maxNight).toBe(expectedMax);
+    expect(result.nightDate >= result.minNight).toBe(true);
+    expect(result.nightDate <= result.maxNight).toBe(true);
+    expect(isNightInCompetingWeek(result.nightDate, anchor)).toBe(true);
+    return anchor;
+  }
+
+  it('周一晚以当前自然周周日为锚点：未交昨夜默认周日，已交则默认周一', () => {
+    const now = beijingInstant('2026-12-21T19:30');
+    const empty = selectDefaultNight(legacyLedger(), 'moyu', now);
+    expect(expectNaturalWeekRange(empty, now)).toBe('2026-12-20');
+    expect(empty.nightDate).toBe('2026-12-20');
+    expect(empty.isPendingLastNight).toBe(true);
+
+    const submitted = selectDefaultNight(
+      ledgerOfWeek({
+        rounds: [makeRound({ id: 'legacy', number: 1, startNight: null })],
+        activeRoundId: 'legacy',
+        records: [
+          makeRecord({
+            roundId: 'legacy',
+            playerId: 'moyu',
+            nightDate: '2026-12-20',
+            sleptAt: '2026-12-21T00:40',
+          }),
+        ],
+      }),
+      'moyu',
+      now,
+    );
+    expect(submitted.nightDate).toBe('2026-12-21');
+    expect(submitted.isPendingLastNight).toBe(false);
+    expect(submitted.isCurrentNight).toBe(true);
+  });
+
+  it('周五 18:00 整仍开放并可直接补周四，18:00:01 起封账且默认夜仍在周日至周四内', () => {
+    const at1800 = beijingInstant('2026-12-25T18:00');
+    expect(getWeekInfo(weekStartNightAt(at1800), at1800).status).toBe('open');
+    const open = selectDefaultNight(legacyLedger(), 'moyu', at1800);
+    expect(expectNaturalWeekRange(open, at1800)).toBe('2026-12-20');
+    expect(open.minNight).toBe('2026-12-20');
+    expect(open.maxNight).toBe('2026-12-24');
+    expect(open.nightDate).toBe('2026-12-24');
+    expect(open.reason).not.toContain('封账');
+
+    const closedNow = new Date(at1800.getTime() + 1);
+    expect(getWeekInfo(weekStartNightAt(closedNow), closedNow).status).toBe('weekend_closed');
+    const closed = selectDefaultNight(legacyLedger(), 'moyu', closedNow);
+    expect(expectNaturalWeekRange(closed, closedNow)).toBe('2026-12-20');
+    expect(closed.nightDate).toBe('2026-12-24');
+    expect(closed.isPendingLastNight).toBe(false);
+    expect(closed.reason).toContain('封账');
+  });
+
+  it('周五晚、周六与周日 17:59 均按上一自然周封账处理，不落到周五/周六夜', () => {
+    for (const wall of ['2026-12-25T19:00', '2026-12-26T12:00', '2026-12-27T17:59']) {
+      const now = beijingInstant(wall);
+      const result = selectDefaultNight(legacyLedger(), 'moyu', now);
+      expect(expectNaturalWeekRange(result, now)).toBe('2026-12-20');
+      expect(result.nightDate).toBe('2026-12-24');
+      expect(result.reason).toContain('封账');
+    }
+  });
+
+  it('周日 18:00 切到新自然周；周一晚回看新周周日', () => {
+    const sunday1800 = beijingInstant('2026-12-27T18:00');
+    const fresh = selectDefaultNight(legacyLedger(), 'moyu', sunday1800);
+    expect(expectNaturalWeekRange(fresh, sunday1800)).toBe('2026-12-27');
+    expect(fresh.minNight).toBe('2026-12-27');
+    expect(fresh.maxNight).toBe('2026-12-27');
+    expect(fresh.nightDate).toBe('2026-12-27');
+    expect(fresh.isCurrentNight).toBe(true);
+
+    const monday = beijingInstant('2026-12-28T19:30');
+    const pending = selectDefaultNight(legacyLedger(), 'moyu', monday);
+    expect(expectNaturalWeekRange(pending, monday)).toBe('2026-12-27');
+    expect(pending.minNight).toBe('2026-12-27');
+    expect(pending.maxNight).toBe('2026-12-28');
+    expect(pending.nightDate).toBe('2026-12-27');
+    expect(pending.isPendingLastNight).toBe(true);
   });
 });

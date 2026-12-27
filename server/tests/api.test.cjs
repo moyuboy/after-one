@@ -8,6 +8,7 @@ const { CONFIG } = require('../src/config');
 const { createInitialData, ensureWeeklyRounds, validateLedgerData } = require('../src/ledger');
 const { weekStartNightAt, weekdayOfDate } = require('../src/week');
 const { sha256 } = require('../src/http');
+const { MAX_PENDING_DELETES, MAX_DELETES_PER_REQUEST } = require('../src/store');
 const {
   PLAYERS, STICKER_IDS, GOAL_IDS, DISH_IDS, validateRoundPlay,
 } = require('../src/play');
@@ -153,6 +154,83 @@ function ledgerWithPlay(play) {
   const data = createInitialData(BEIJING_1100, 'round_initial');
   if (play === undefined) return data;
   return { ...data, rounds: [{ ...data.rounds[0], play }] };
+}
+
+/** 旧版账本（8a946fb 之前）的活动局：startNight 为 null，validateLedgerData 仍允许。 */
+function legacyLedgerData(createdAt = '2026-12-24T03:00:00.000Z') {
+  const base = createInitialData(new Date(createdAt), 'round_initial');
+  return { ...base, rounds: [{ ...base.rounds[0], startNight: null }] };
+}
+
+/** 把现成 setup（可已带 API 生成的合法记录）改造成 startNight=null 的旧局。 */
+function markActiveRoundLegacy(s, createdAt) {
+  const doc = s.getDoc();
+  const activeId = doc.data.activeRoundId;
+  doc.data.rounds = doc.data.rounds.map((round) =>
+    round.id === activeId
+      ? { ...round, startNight: null, ...(createdAt ? { createdAt } : {}) }
+      : round,
+  );
+  return s;
+}
+
+// 真实 1x1 WebP 样本（Pillow 生成）：简单有损 VP8、简单无损 VP8L、扩展 VP8X+VP8+EXIF。
+const REAL_WEBP = {
+  lossy: 'UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoBAAEAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=',
+  lossless: 'UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+ByKi/wEA',
+  extended: 'UklGRmAAAABXRUJQVlA4WAoAAAAIAAAAAAAAAAAAVlA4IDAAAADQAQCdASoBAAEAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAABFWElGCgAAAE1NACoAAAAIAAA=',
+};
+
+// 真实 2x2 PNG / JPEG 样本（Pillow 生成），用于确认图片解析改动没有误伤既有合法格式。
+const REAL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM8ISfHwMDAxAAGAA0EAQijE05aAAAAAElFTkSuQmCC';
+const REAL_JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCjRRRXOewf/9k=';
+
+function riffWebpChunk(fourcc, payload) {
+  const padded = Buffer.alloc(8 + payload.length + (payload.length & 1));
+  padded.write(fourcc, 0, 4, 'ascii');
+  padded.writeUInt32LE(payload.length, 4);
+  payload.copy(padded, 8);
+  return padded;
+}
+
+function riffWebp(chunks) {
+  const body = Buffer.concat(chunks);
+  const file = Buffer.alloc(12 + body.length);
+  file.write('RIFF', 0, 'ascii');
+  file.writeUInt32LE(4 + body.length, 4);
+  file.write('WEBP', 8, 'ascii');
+  body.copy(file, 12);
+  return file;
+}
+
+function tinyVp8Payload(width = 1, height = 1) {
+  const data = Buffer.alloc(12);
+  data[0] = 0x10; // keyframe=0、version=0、show_frame=1、firstPartitionSize=0
+  data[3] = 0x9d; data[4] = 0x01; data[5] = 0x2a;
+  data.writeUInt16LE(width, 6);
+  data.writeUInt16LE(height, 8);
+  return data;
+}
+
+function tinyVp8xPayload(flags = 0, width = 1, height = 1) {
+  const data = Buffer.alloc(10);
+  data[0] = flags;
+  const w = width - 1;
+  const h = height - 1;
+  data[4] = w & 0xff; data[5] = (w >> 8) & 0xff; data[6] = (w >> 16) & 0xff;
+  data[7] = h & 0xff; data[8] = (h >> 8) & 0xff; data[9] = (h >> 16) & 0xff;
+  return data;
+}
+
+function webpEvidence(bytes, overrides = {}) {
+  return {
+    rawBody: bytes,
+    contentType: 'image/webp',
+    query: {
+      roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-23', clock: '01:26',
+      width: '1', height: '1', ...overrides,
+    },
+  };
 }
 
 test('健康检查、CORS 与邀请函边界', async () => {
@@ -1878,4 +1956,475 @@ test('账本读写响应携带服务端 serverNow；读取无写入时也取服�
   const later = await s.call('GET', '/api/state');
   assert.equal(later.body.serverNow, FRIDAY_1801, 'GET 未写库，也要用注入的服务端时钟校准客户端');
   assert.equal(later.body.rev, written.body.rev, '只读状态查询不改变版本');
+});
+
+// ---------------------------------------------------------------------------
+// 修复回归：撤回的周窗口、旧局 startNight=null 锚定归档、WebP 结构校验、待删队列上限与限流
+// ---------------------------------------------------------------------------
+
+test('/api/delete 写窗口：周五 18:00 整可撤回，封账后/跨周后拒绝且不写库、不删图', async () => {
+  // 周五 18:00:00.000 整仍属开放期：可撤回并清理云文件
+  const atClose = await setupWithRecord({ now: FRIDAY_1800 });
+  const beforeClose = docSnapshot(atClose);
+  const closeFileId = atClose.getDoc().evidenceFiles[beforeClose.data.records[0].evidence.id];
+  const deleted = await atClose.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: beforeClose.rev },
+  });
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+  assert.equal(deleted.body.data.records.length, 0);
+  assert.equal(atClose.cloud.files.has(closeFileId), false);
+  assert.equal(atClose.getDoc().pendingDeletes.length, 0);
+  assert.equal(validateLedgerData(atClose.getDoc().data), null);
+
+  // 周五 18:01 已周末封账：400 WEEKEND_CLOSED，不改库、不删文件
+  const closed = await setupWithRecord({ now: FRIDAY_1801 });
+  const beforeClosed = docSnapshot(closed);
+  const closedFileId = closed.getDoc().evidenceFiles[beforeClosed.data.records[0].evidence.id];
+  const rejectedClosed = await closed.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: beforeClosed.rev },
+  });
+  assert.equal(rejectedClosed.status, 400);
+  assert.equal(rejectedClosed.body.code, 'WEEKEND_CLOSED');
+  assert.deepEqual(docSnapshot(closed), beforeClosed);
+  assert.equal(closed.cloud.files.has(closedFileId), true);
+
+  // 周日 18:00:00.000 整旧周已结束：拒绝，且不得把滚周半成品写进库
+  const sunday = await setupWithRecord({ now: '2026-12-27T10:00:00.000Z' });
+  const beforeSunday = docSnapshot(sunday);
+  const rejectedSunday = await sunday.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: beforeSunday.rev },
+  });
+  assert.equal(rejectedSunday.status, 400);
+  assert.equal(rejectedSunday.body.code, 'NON_COMPETING_NIGHT');
+  assert.deepEqual(docSnapshot(sunday), beforeSunday);
+  assert.equal(sunday.getDoc().data.rounds.length, 1);
+  assert.equal(sunday.cloud.files.size, 1);
+
+  // 周日 18:05 直接撤回（未先 GET 滚周）：同样拒绝且不落库、不滚周
+  const direct = await setupWithRecord({ now: NEXT_SUNDAY_1805 });
+  const beforeDirect = docSnapshot(direct);
+  const rejectedDirect = await direct.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: beforeDirect.rev },
+  });
+  assert.equal(rejectedDirect.status, 400);
+  assert.equal(rejectedDirect.body.code, 'NON_COMPETING_NIGHT');
+  assert.deepEqual(docSnapshot(direct), beforeDirect, '被拒的撤回不得顺手把滚周落库');
+  assert.equal(direct.cloud.files.size, 1);
+
+  // 先 GET 触发滚周，再撤回上一周记录：拒绝，归档记录与文件都保留
+  const rolled = await direct.call('GET', '/api/state');
+  assert.equal(rolled.status, 200);
+  assert.equal(rolled.body.data.rounds.length, 2);
+  assert.equal(rolled.body.data.records.length, 1);
+  assert.equal(rolled.body.data.records[0].roundId, 'round_initial');
+  const beforeRolledDelete = docSnapshot(direct);
+  const rejectedArchived = await direct.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: rolled.body.rev },
+  });
+  assert.equal(rejectedArchived.status, 400);
+  assert.equal(rejectedArchived.body.code, 'NON_COMPETING_NIGHT');
+  assert.deepEqual(docSnapshot(direct), beforeRolledDelete);
+  assert.equal(direct.cloud.files.size, 1);
+
+  // 新周开放期内撤回新周不存在的记录：窗口通过后查无记录，404
+  const ghost = await direct.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-27', baseRev: beforeRolledDelete.rev },
+  });
+  assert.equal(ghost.status, 404);
+  assert.equal(ghost.body.code, 'NOT_FOUND');
+});
+
+test('旧局 startNight=null：按最早记录夜锚定并一次性归档，历史记录保留、旧局可兑现、新周不借旧票', async () => {
+  const s = setup();
+  const submitted = await s.call('POST', '/api/evidence', { body: evidenceBody() });
+  assert.equal(submitted.status, 200);
+  markActiveRoundLegacy(s, '2026-12-24T03:00:00.000Z'); // createdAt 晚于记录夜 2026-12-23
+  const legacy = docSnapshot(s);
+  assert.equal(legacy.data.rounds[0].startNight, null);
+  assert.equal(validateLedgerData(legacy.data), null, '旧局 null 仍通过校验');
+  const legacyFileId = s.getDoc().evidenceFiles[legacy.data.records[0].evidence.id];
+
+  // 未到 nextStartInstant：GET 只回填稳定锚点（最早记录夜 12-23 所在周的周日 12-20）并落库一次
+  const backfilled = await s.call('GET', '/api/state');
+  assert.equal(backfilled.status, 200, JSON.stringify(backfilled.body));
+  assert.equal(backfilled.body.rev, legacy.rev + 1);
+  assert.equal(backfilled.body.data.rounds.length, 1);
+  assert.equal(backfilled.body.data.rounds[0].startNight, '2026-12-20');
+  assert.equal(backfilled.body.data.rounds[0].closedAt, null);
+  assert.equal(s.getDoc().data.rounds[0].startNight, '2026-12-20', '锚点已落库');
+  assert.equal(validateLedgerData(s.getDoc().data), null);
+  const afterBackfill = docSnapshot(s);
+  const again = await s.call('GET', '/api/state');
+  assert.equal(again.body.rev, afterBackfill.rev, '锚点回填只写一次，不重复递增 rev');
+  assert.deepEqual(again.body.data, afterBackfill.data);
+
+  // 到达锚点周的 nextStartInstant：封存旧局并开启当前周
+  s.setNow(NEXT_SUNDAY_1805);
+  const rolled = await s.call('GET', '/api/state');
+  assert.equal(rolled.status, 200, JSON.stringify(rolled.body));
+  assert.equal(rolled.body.rev, afterBackfill.rev + 1);
+  assert.equal(rolled.body.data.rounds.length, 2);
+  assert.equal(rolled.body.data.records.length, 1);
+  const oldRound = rolled.body.data.rounds.find((r) => r.id === 'round_initial');
+  const newRound = rolled.body.data.rounds.find((r) => r.id === rolled.body.data.activeRoundId);
+  assert.ok(oldRound && newRound && newRound.id !== oldRound.id);
+  assert.equal(oldRound.startNight, '2026-12-20');
+  assert.equal(oldRound.closedAt, NEXT_SUNDAY_1805);
+  assert.equal(newRound.startNight, '2026-12-27');
+  assert.equal(newRound.number, 2);
+  assert.equal(newRound.closedAt, null);
+  assert.equal(rolled.body.data.records[0].roundId, 'round_initial', '旧记录仍归旧局，不拆不丢');
+  assert.equal(validateLedgerData(rolled.body.data), null);
+  const rolledRev = rolled.body.rev;
+  const stableAgain = await s.call('GET', '/api/state');
+  assert.equal(stableAgain.body.rev, rolledRev, '归档后再次访问不重复建周');
+
+  // 旧局（已归档）有比拼夜记录：仍可兑现饭票
+  const oldRedeem = await currentPlay(s, { action: 'redeem', playerId: 'moyu', roundId: 'round_initial' });
+  assert.equal(oldRedeem.status, 200, JSON.stringify(oldRedeem.body));
+  const redeemedOld = oldRedeem.body.data.rounds.find((r) => r.id === 'round_initial');
+  assert.equal(redeemedOld.play.meal.redeemedBy, 'moyu');
+  assert.equal(oldRedeem.body.data.rounds.find((r) => r.id === newRound.id).play, undefined);
+  assert.equal(validateLedgerData(oldRedeem.body.data), null);
+
+  // 新周没有任何凭证：到了新周周末封账期，menu / redeem 仍不得借用旧周凭证
+  s.setNow('2027-01-01T10:01:00.000Z'); // 2027-01-01 周五 18:01 北京（新周 weekend_closed）
+  const beforeNewWeek = docSnapshot(s);
+  for (const payload of [{ action: 'menu', dish: 'hotpot' }, { action: 'redeem' }]) {
+    const res = await currentPlay(s, payload); // 默认 roundId 为当前活动周
+    assert.equal(res.status, 400, `${payload.action}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.code, 'VALIDATION');
+  }
+  assert.deepEqual(docSnapshot(s), beforeNewWeek);
+  assert.equal(s.getDoc().data.rounds.length, 2, '新周封账期间不额外建周');
+  assert.equal(s.cloud.files.has(legacyFileId), true, '旧文件仍由旧局记录引用，不能被清理');
+});
+
+test('旧局 startNight=null：空局按 createdAt 锚定、跨多周只建一个当前周、记录早于 createdAt/过旧 createdAt 也能归档', async () => {
+  // 空旧局 createdAt 周三 2026-12-23：锚点周日 2026-12-20，12-24 回填，12-27 18:05 归档
+  const empty = setup({
+    now: '2026-12-24T03:00:00.000Z',
+    data: legacyLedgerData('2026-12-23T03:00:00.000Z'),
+  });
+  const emptyBefore = docSnapshot(empty);
+  assert.equal(validateLedgerData(emptyBefore.data), null);
+  const emptyBackfill = await empty.call('GET', '/api/state');
+  assert.equal(emptyBackfill.status, 200, JSON.stringify(emptyBackfill.body));
+  assert.equal(emptyBackfill.body.rev, emptyBefore.rev + 1);
+  assert.equal(emptyBackfill.body.data.rounds[0].startNight, '2026-12-20');
+  assert.equal(emptyBackfill.body.data.rounds[0].closedAt, null);
+  empty.setNow(NEXT_SUNDAY_1805);
+  const emptyRolled = await empty.call('GET', '/api/state');
+  assert.equal(emptyRolled.status, 200, JSON.stringify(emptyRolled.body));
+  assert.equal(emptyRolled.body.data.rounds.length, 2);
+  const emptyOld = emptyRolled.body.data.rounds.find((r) => r.id === 'round_initial');
+  const emptyNew = emptyRolled.body.data.rounds.find((r) => r.id === emptyRolled.body.data.activeRoundId);
+  assert.equal(emptyOld.startNight, '2026-12-20');
+  assert.equal(emptyOld.closedAt, NEXT_SUNDAY_1805);
+  assert.equal(emptyNew.startNight, '2026-12-27');
+  assert.equal(emptyNew.number, 2);
+  assert.equal(emptyRolled.body.data.records.length, 0);
+  assert.equal(validateLedgerData(emptyRolled.body.data), null);
+  empty.setNow('2027-01-01T10:01:00.000Z'); // 新周周末封账期
+  for (const roundId of ['round_initial', emptyNew.id]) {
+    for (const payload of [{ action: 'menu', dish: 'hotpot' }, { action: 'redeem' }]) {
+      const res = await currentPlay(empty, payload, { roundId });
+      assert.equal(res.status, 400, `${roundId} ${payload.action}: ${JSON.stringify(res.body)}`);
+      assert.equal(res.body.code, 'VALIDATION');
+    }
+  }
+
+  // 空旧局 createdAt 很久以前（2026-11-01 周日 11:00 北京，18:00 前仍属上一周）：首次 GET 直接归档，
+  // 只新建一个当前周，锚点为 2026-10-25 周日，number 按周差递增
+  const oldEmpty = setup({
+    now: BEIJING_1100,
+    data: legacyLedgerData('2026-11-01T03:00:00.000Z'),
+  });
+  const oldRolled = await oldEmpty.call('GET', '/api/state');
+  assert.equal(oldRolled.status, 200, JSON.stringify(oldRolled.body));
+  assert.equal(oldRolled.body.data.rounds.length, 2, '跨多周只新建一个当前周');
+  const oldArchived = oldRolled.body.data.rounds.find((r) => r.id === 'round_initial');
+  const oldCurrent = oldRolled.body.data.rounds.find((r) => r.id === oldRolled.body.data.activeRoundId);
+  assert.equal(oldArchived.startNight, '2026-10-25');
+  assert.equal(oldArchived.closedAt, BEIJING_1100.toISOString());
+  assert.equal(oldCurrent.startNight, '2026-12-20');
+  assert.equal(oldCurrent.number, 9); // (2026-12-20 - 2026-10-25) / 7 天 = 8 周；1 + 8 = 9
+  assert.equal(validateLedgerData(oldRolled.body.data), null);
+
+  // 记录早于 createdAt：记录夜 2026-12-15（周二），createdAt 却是 12-24；锚点取 2026-12-13 并立即归档
+  const early = setup({ now: '2026-12-16T03:00:00.000Z' }); // 周三 11:00，可交周二夜 12-15
+  const earlyRecord = await early.call('POST', '/api/evidence', {
+    body: evidenceBody({ nightDate: '2026-12-15', clock: '01:26' }),
+  });
+  assert.equal(earlyRecord.status, 200, JSON.stringify(earlyRecord.body));
+  markActiveRoundLegacy(early, '2026-12-24T03:00:00.000Z');
+  assert.equal(validateLedgerData(early.getDoc().data), null);
+  early.setNow(BEIJING_1100);
+  const earlyRolled = await early.call('GET', '/api/state');
+  assert.equal(earlyRolled.status, 200, JSON.stringify(earlyRolled.body));
+  const earlyArchived = earlyRolled.body.data.rounds.find((r) => r.id === 'round_initial');
+  const earlyCurrent = earlyRolled.body.data.rounds.find((r) => r.id === earlyRolled.body.data.activeRoundId);
+  assert.equal(earlyArchived.startNight, '2026-12-13', '锚点为最早记录夜所在周的周日，早于记录与 createdAt');
+  assert.equal(earlyArchived.closedAt, BEIJING_1100.toISOString());
+  assert.equal(earlyRolled.body.data.records.length, 1);
+  assert.equal(earlyRolled.body.data.records[0].roundId, 'round_initial');
+  assert.equal(earlyCurrent.startNight, '2026-12-20');
+  assert.equal(earlyCurrent.number, 2);
+  assert.equal(validateLedgerData(earlyRolled.body.data), null);
+});
+
+test('startNight 校验：非 null 必须是周日；旧局无效/过旧锚点不崩溃也不写库', () => {
+  const base = createInitialData(BEIJING_1100, 'round_initial');
+  assert.equal(validateLedgerData(base), null);
+  for (const bad of ['2026-12-23', '2026-12-25', '2026-12-26']) { // 周三 / 周五 / 周六
+    const data = { ...base, rounds: [{ ...base.rounds[0], startNight: bad }] };
+    assert.match(validateLedgerData(data) || '', /周日/, `${bad} 应因不是周日被拒绝`);
+  }
+  for (const bad of ['2026-02-30', 'not-a-date', '']) {
+    const data = { ...base, rounds: [{ ...base.rounds[0], startNight: bad }] };
+    assert.equal(typeof validateLedgerData(data), 'string');
+  }
+  // 合法周日接受；null 旧局仍兼容
+  for (const good of ['2026-12-20', '2026-12-27', '2027-01-03']) {
+    const data = { ...base, rounds: [{ ...base.rounds[0], startNight: good }] };
+    assert.equal(validateLedgerData(data), null, `${good} 是周日`);
+  }
+  const legacyData = legacyLedgerData();
+  assert.equal(validateLedgerData(legacyData), null);
+
+  // 无效 createdAt 的空旧局：ensure 不崩溃、原样返回
+  const invalidCreated = { ...legacyData, rounds: [{ ...legacyData.rounds[0], createdAt: 'not-a-date' }] };
+  const invalidResult = ensureWeeklyRounds(invalidCreated, new Date('2027-01-12T03:00:00.000Z'), () => 'unused');
+  assert.equal(invalidResult.changed, false);
+  assert.equal(invalidResult.data, invalidCreated);
+
+  // 过旧记录（1970-01-01 周四，周日锚点 1969-12-28 非法）：ensure 不崩溃、原样返回，不写非法 startNight
+  const oldRecordData = {
+    ...legacyData,
+    records: [{
+      id: 'rec_old', roundId: 'round_initial', playerId: 'moyu', nightDate: '1970-01-01',
+      sleptAt: '1970-01-01T01:00', createdAt: '1970-01-02T00:00:00.000Z', updatedAt: '1970-01-02T00:00:00.000Z',
+      evidence: {
+        id: 'ev_0000000000000000', sha256: 'a'.repeat(64), mime: 'image/jpeg', bytes: 1,
+        width: 1, height: 1, submittedAt: '1970-01-02T00:00:00.000Z',
+      },
+    }],
+  };
+  const oldResult = ensureWeeklyRounds(oldRecordData, new Date('2027-01-12T03:00:00.000Z'), () => 'unused');
+  assert.equal(oldResult.changed, false);
+  assert.equal(oldResult.data, oldRecordData);
+
+  // 空旧局 createdAt 为 1969-12-31：锚点夹到最早合法周日 1970-01-04，立即归档并生成合法新周
+  const ancient = { ...legacyData, rounds: [{ ...legacyData.rounds[0], createdAt: '1969-12-31T00:00:00.000Z' }] };
+  const ancientResult = ensureWeeklyRounds(ancient, new Date('2026-12-27T10:00:00.000Z'), () => 'round_next');
+  assert.equal(ancientResult.changed, true);
+  const ancientOld = ancientResult.data.rounds.find((round) => round.id === 'round_initial');
+  assert.equal(ancientOld.startNight, '1970-01-04');
+  assert.equal(ancientOld.closedAt, '2026-12-27T10:00:00.000Z');
+  assert.equal(validateLedgerData(ancientResult.data), null);
+
+  // 非周日 startNight 的存储数据：校验拒绝，ensure 按旧局规则重新锚定回周日并可自愈
+  const nonSunday = { ...base, rounds: [{ ...base.rounds[0], startNight: '2026-12-23' }] };
+  assert.match(validateLedgerData(nonSunday) || '', /周日/);
+  const healed = ensureWeeklyRounds(nonSunday, new Date(BEIJING_1100), () => 'unused');
+  assert.equal(healed.changed, true);
+  assert.equal(healed.data.rounds[0].startNight, '2026-12-20');
+  assert.equal(healed.data.rounds[0].closedAt, null);
+  assert.equal(validateLedgerData(healed.data), null);
+});
+
+test('WebP 校验：接受真实 VP8 / VP8L / VP8X 样本，拒绝假魔数、未知块、截断与非法头', async () => {
+  const valid = [
+    ['真实 VP8（有损）', Buffer.from(REAL_WEBP.lossy, 'base64')],
+    ['真实 VP8L（无损，奇数块长含填充）', Buffer.from(REAL_WEBP.lossless, 'base64')],
+    ['真实 VP8X+VP8+EXIF 扩展', Buffer.from(REAL_WEBP.extended, 'base64')],
+    ['最小 VP8 结构样本', riffWebp([riffWebpChunk('VP8 ', tinyVp8Payload())])],
+    ['最小 VP8X+VP8 结构样本', riffWebp([
+      riffWebpChunk('VP8X', tinyVp8xPayload(0x00)),
+      riffWebpChunk('VP8 ', tinyVp8Payload()),
+    ])],
+    ['最小 VP8X+VP8L 结构样本', riffWebp([
+      riffWebpChunk('VP8X', tinyVp8xPayload(0x10)),
+      riffWebpChunk('VP8L', Buffer.from([0x2f, 0x00, 0x00, 0x00, 0x00])),
+    ])],
+  ];
+  for (const [label, bytes] of valid) {
+    const s = setup();
+    const res = await s.call('POST', '/api/evidence', webpEvidence(bytes));
+    assert.equal(res.status, 200, `${label}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.data.records.length, 1);
+    assert.equal(res.body.data.records[0].evidence.mime, 'image/webp');
+    assert.equal(res.body.data.records[0].evidence.bytes, bytes.length);
+    assert.equal(s.cloud.files.size, 1);
+    assert.equal(validateLedgerData(s.getDoc().data), null);
+  }
+
+  const fakeMagic = Buffer.alloc(64, 0x41);
+  fakeMagic.write('RIFF', 0, 'ascii');
+  fakeMagic.writeUInt32LE(56, 4);
+  fakeMagic.write('WEBP', 8, 'ascii');
+  fakeMagic.write('<script>', 20, 'ascii');
+
+  const vp8lChunk = riffWebp([riffWebpChunk('VP8L', Buffer.from([0x2f, 0x00, 0x00, 0x00, 0x00]))]);
+  const cut = Buffer.from(vp8lChunk.subarray(0, vp8lChunk.length - 1));
+  cut.writeUInt32LE(cut.length - 8, 4); // RIFF 长度同步缩短，但 VP8L 块声明长度仍越界
+
+  const oddNoPad = (() => {
+    const chunk = Buffer.alloc(8 + 5); // 声明 size=5，但没有补齐的 1 字节 pad
+    chunk.write('VP8L', 0, 4, 'ascii');
+    chunk.writeUInt32LE(5, 4);
+    Buffer.from([0x2f, 0x00, 0x00, 0x00, 0x00]).copy(chunk, 8);
+    const file = Buffer.alloc(12 + chunk.length);
+    file.write('RIFF', 0, 'ascii');
+    file.writeUInt32LE(4 + chunk.length, 4);
+    file.write('WEBP', 8, 'ascii');
+    chunk.copy(file, 12);
+    return file;
+  })();
+
+  const badVp8xReserved = tinyVp8xPayload(0x00);
+  badVp8xReserved[1] = 1;
+  const nonKeyframeVp8 = tinyVp8Payload();
+  nonKeyframeVp8[0] |= 1;
+  const badStartCodeVp8 = tinyVp8Payload();
+  badStartCodeVp8[3] = 0x00;
+  const badVp8xSize = Buffer.alloc(9);
+  const invalid = [
+    ['假魔数 + 任意载荷（含 <script>）', fakeMagic],
+    ['只有 RIFF/WEBP 空容器', Buffer.from('UklGRgQAAABXRUJQ', 'base64')],
+    ['未知 chunk JUNK', riffWebp([riffWebpChunk('JUNK', Buffer.from([0x2f, 0, 0, 0, 0]))])],
+    ['块声明长度越界/截断', cut],
+    ['奇数块缺少对齐填充', oddNoPad],
+    ['VP8 起始码错误', riffWebp([riffWebpChunk('VP8 ', badStartCodeVp8)])],
+    ['VP8 非关键帧', riffWebp([riffWebpChunk('VP8 ', nonKeyframeVp8)])],
+    ['VP8X flags 保留位非 0', riffWebp([riffWebpChunk('VP8X', tinyVp8xPayload(0x40)), riffWebpChunk('VP8 ', tinyVp8Payload())])],
+    ['VP8X 保留字节非 0', riffWebp([riffWebpChunk('VP8X', badVp8xReserved), riffWebpChunk('VP8 ', tinyVp8Payload())])],
+    ['VP8X 长度不是 10', riffWebp([riffWebpChunk('VP8X', badVp8xSize), riffWebpChunk('VP8 ', tinyVp8Payload())])],
+    ['只有 VP8X 没有图像块', riffWebp([riffWebpChunk('VP8X', tinyVp8xPayload(0)), riffWebpChunk('EXIF', Buffer.from('MM'))])],
+    ['简单格式夹带额外块', riffWebp([riffWebpChunk('VP8L', Buffer.from([0x2f, 0, 0, 0, 0])), riffWebpChunk('EXIF', Buffer.from('MM'))])],
+    ['VP8L 版本位非 0', riffWebp([riffWebpChunk('VP8L', Buffer.from([0x2f, 0x00, 0x00, 0x00, 0x20]))])],
+  ];
+  for (const [label, bytes] of invalid) {
+    const s = setup();
+    const before = JSON.stringify(s.getDoc());
+    const res = await s.call('POST', '/api/evidence', webpEvidence(bytes));
+    assert.equal(res.status, 400, `${label}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.code, 'VALIDATION', label);
+    assert.equal(JSON.stringify(s.getDoc()), before, `${label} 不得写库`);
+    assert.equal(s.cloud.files.size, 0, `${label} 不得上传云文件`);
+  }
+});
+
+test('真实 PNG / JPEG 样本仍正常入账（图片解析改动不误伤既有合法格式）', async () => {
+  for (const [label, bytes, mime, ext] of [
+    ['PNG', Buffer.from(REAL_PNG, 'base64'), 'image/png', 'png'],
+    ['JPEG', Buffer.from(REAL_JPEG, 'base64'), 'image/jpeg', 'jpg'],
+  ]) {
+    const s = setup();
+    const res = await s.call('POST', '/api/evidence', {
+      rawBody: bytes,
+      contentType: mime,
+      query: {
+        roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-23', clock: '01:26',
+        width: '2', height: '2',
+      },
+    });
+    assert.equal(res.status, 200, `${label}: ${JSON.stringify(res.body)}`);
+    const record = res.body.data.records[0];
+    assert.equal(record.evidence.mime, mime);
+    assert.equal(record.evidence.bytes, bytes.length);
+    assert.equal(s.cloud.files.size, 1);
+    assert.equal([...s.cloud.files.keys()][0].includes(`.${ext}?v=`), true);
+    assert.equal(validateLedgerData(s.getDoc().data), null);
+  }
+});
+
+test('待删队列有界限流：删除持续失败最多积累上限条，超限拒绝新替换/撤回且不留孤儿文件；恢复后分批清空', async () => {
+  const s = setup();
+  await s.call('POST', '/api/evidence', { body: evidenceBody() });
+  const originalDeleteFile = s.cloud.deleteFile.bind(s.cloud);
+  let failDeletes = true;
+  let deleteCalls = 0;
+  s.cloud.deleteFile = async (args) => {
+    deleteCalls += 1;
+    if (failDeletes) return { fileList: args.fileList.map((fileID) => ({ fileID, code: 'MOCK_FAIL' })) };
+    return originalDeleteFile(args);
+  };
+
+  // 删除通道持续失败：连续换图直到队列达到上限
+  for (let index = 0; index < MAX_PENDING_DELETES; index += 1) {
+    const replaced = await s.call('POST', '/api/evidence', {
+      body: evidenceBody({ clock: '01:26', imageBuffer: fakeJpeg(512 + (index % 17), 0x20 + (index % 40)) }),
+    });
+    assert.equal(replaced.status, 200, `第 ${index + 1} 次替换: ${JSON.stringify(replaced.body)}`);
+  }
+  assert.equal(s.getDoc().pendingDeletes.length, MAX_PENDING_DELETES);
+  assert.equal(s.getDoc().data.records.length, 1);
+  assert.equal(s.cloud.files.size, MAX_PENDING_DELETES + 1);
+
+  // 队列满时替换凭证：在上传前被拒，绝不产生新云文件/孤儿文件
+  const fullBefore = docSnapshot(s);
+  const uploadsBefore = s.cloud.uploadSeq;
+  const fullReplace = await s.call('POST', '/api/evidence', {
+    body: evidenceBody({ clock: '01:40', imageBuffer: fakeJpeg(640, 0x77) }),
+  });
+  assert.equal(fullReplace.status, 503);
+  assert.equal(fullReplace.body.code, 'SERVER');
+  assert.equal(s.cloud.uploadSeq, uploadsBefore, '队列满时不得上传新截图');
+  assert.equal(s.cloud.files.size, MAX_PENDING_DELETES + 1, '没有留下刚上传的孤儿文件');
+  assert.deepEqual(docSnapshot(s), fullBefore, '记录/队列/rev 不变');
+
+  // 队列满时撤回：同样被拒且不删图、不写库
+  const fullDelete = await s.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: fullBefore.rev },
+  });
+  assert.equal(fullDelete.status, 503);
+  assert.equal(fullDelete.body.code, 'SERVER');
+  assert.deepEqual(docSnapshot(s), fullBefore);
+  assert.equal(s.cloud.files.size, MAX_PENDING_DELETES + 1);
+
+  // 失败即停：存储仍故障时，一次 GET 只尝试 1 次删除，不再串行尝试 50 次
+  const callsBeforeFailingGet = deleteCalls;
+  const failingState = await s.call('GET', '/api/state');
+  assert.equal(failingState.status, 200);
+  assert.equal(deleteCalls - callsBeforeFailingGet, 1, '删除失败后本轮立即停止');
+  assert.equal(s.getDoc().pendingDeletes.length, MAX_PENDING_DELETES);
+
+  // 恢复后：每次请求最多清理 MAX_DELETES_PER_REQUEST 条，有限次请求后清空且只剩当前凭证文件
+  failDeletes = false;
+  let requests = 0;
+  let previousLeft = MAX_PENDING_DELETES;
+  while (s.getDoc().pendingDeletes.length > 0 && requests < MAX_PENDING_DELETES + 5) {
+    const callsBefore = deleteCalls;
+    const state = await s.call('GET', '/api/state');
+    assert.equal(state.status, 200);
+    requests += 1;
+    const left = s.getDoc().pendingDeletes.length;
+    const removed = previousLeft - left;
+    assert.ok(removed > 0, '恢复后每次请求都应清理至少一条');
+    assert.ok(removed <= MAX_DELETES_PER_REQUEST, `单请求清理 ${removed} 条不应超过上限 ${MAX_DELETES_PER_REQUEST}`);
+    assert.ok(deleteCalls - callsBefore <= MAX_DELETES_PER_REQUEST, '单请求删除尝试次数有上限');
+    previousLeft = left;
+  }
+  assert.equal(s.getDoc().pendingDeletes.length, 0);
+  assert.ok(requests <= Math.ceil(MAX_PENDING_DELETES / MAX_DELETES_PER_REQUEST) + 1);
+  assert.equal(s.cloud.files.size, 1, '队列中的旧文件全部删除，只剩当前凭证');
+  const settled = await s.call('GET', '/api/state');
+  assert.equal(settled.body.rev, s.getDoc().rev);
+  assert.deepEqual(settled.body.data, s.getDoc().data);
+
+  // 恢复后正常替换与撤回：单条旧文件立即清掉，不残留队列
+  const normalReplace = await s.call('POST', '/api/evidence', {
+    body: evidenceBody({ clock: '01:50', imageBuffer: fakeJpeg(660, 0x78) }),
+  });
+  assert.equal(normalReplace.status, 200, JSON.stringify(normalReplace.body));
+  assert.equal(s.getDoc().pendingDeletes.length, 0);
+  assert.equal(s.cloud.files.size, 1);
+  const normalDelete = await s.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: normalReplace.body.rev },
+  });
+  assert.equal(normalDelete.status, 200, JSON.stringify(normalDelete.body));
+  assert.equal(normalDelete.body.data.records.length, 0);
+  assert.equal(s.getDoc().pendingDeletes.length, 0);
+  assert.equal(s.cloud.files.size, 0);
 });

@@ -17,6 +17,7 @@ import { parseLedgerDocument } from '../infrastructure/schema';
 
 const TOKEN = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v';
 const TOKEN2 = 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2H1g0F9e8D7c';
+const TOKEN3 = 'M1n2B3v4C5x6Z7l8K9j0H1g2F3d4S5a6P7o8I9u0Y1t2R3e4W5q6';
 
 class MemorySession implements SessionStorage {
   data: SessionData;
@@ -90,6 +91,7 @@ function makeStore(options: {
   hash?: string;
   token?: string | null;
   playerId?: PlayerId | null;
+  generateToken?: () => string;
 }) {
   const session = options.session ?? new MemorySession({
     token: options.token ?? null,
@@ -103,7 +105,7 @@ function makeStore(options: {
     sessionStorage: session,
     cache,
     hash: options.hash ?? '',
-    generateToken: () => TOKEN2,
+    generateToken: options.generateToken ?? (() => TOKEN2),
     onHashConsumed: () => {
       consumed += 1;
     },
@@ -395,7 +397,7 @@ describe('身份与提交凭证', () => {
   });
 
   it('撤回凭证成功更新快照；409 冲突会先刷新再提示重试', async () => {
-    const next = snapshotWith({ rev: 6, data: makeLedger() });
+    const next = snapshotWith({ rev: 8, data: makeLedger() });
     let rejectConflict = true;
     const refreshed = snapshotWith({ rev: 7, data: validData() });
     const { gateway, calls } = makeGateway({
@@ -418,7 +420,7 @@ describe('身份与提交凭证', () => {
     rejectConflict = false;
     const result = await store.deleteEvidence('2026-12-22');
     expect(result.ok).toBe(true);
-    expect(store.getState().snapshot?.rev).toBe(6);
+    expect(store.getState().snapshot?.rev).toBe(8);
     const deleteCalls = calls.filter((call) => call.method === 'deleteEvidence');
     expect(deleteCalls[1].args[1]).toEqual({ playerId: 'owen', nightDate: '2026-12-22', baseRev: 7 });
   });
@@ -733,5 +735,436 @@ describe('缓存容错', () => {
     const { store } = makeStore({ token: TOKEN, cache });
     expect(store.getState().phase).toBe('loading');
     expect(parseLedgerDocument(invalid).ok).toBe(false);
+  });
+});
+
+describe('轮换恢复与 pendingToken 保护', () => {
+  it('首次已提交 T2 但响应/探测断网，再次调用会先探测并恢复 T2 而非邀请页', async () => {
+    let serverToken = TOKEN;
+    let rev = 3;
+    let networkDown = false;
+    let generated = 0;
+    const rotateCalls: Array<[string, number, string]> = [];
+    const { gateway } = makeGateway({
+      getState: async (requestToken: string) => {
+        if (networkDown) return fail('NETWORK', '断网');
+        return requestToken === serverToken ? ok(snapshotWith({ rev })) : fail('UNAUTHORIZED', '邀请函失效');
+      },
+      rotateInvite: async (requestToken: string, baseRev: number, nextToken: string) => {
+        rotateCalls.push([requestToken, baseRev, nextToken]);
+        if (requestToken !== serverToken) return fail('UNAUTHORIZED', '邀请函失效');
+        if (baseRev !== rev) return fail('CONFLICT', '版本冲突');
+        serverToken = nextToken;
+        rev += 1;
+        return fail('NETWORK', '响应丢了');
+      },
+    });
+    const { store, session, cache } = makeStore({
+      gateway,
+      token: TOKEN,
+      playerId: 'moyu',
+      generateToken: () => {
+        generated += 1;
+        return generated === 1 ? TOKEN2 : TOKEN3;
+      },
+    });
+    await store.bootstrap();
+    expect(store.getState().snapshot?.rev).toBe(3);
+
+    networkDown = true;
+    const first = await store.rotateInvite();
+    expect(first.ok).toBe(false);
+    if (!first.ok) expect(first.error.code).toBe('NETWORK');
+    expect(rotateCalls).toHaveLength(1);
+    expect(rotateCalls[0]).toEqual([TOKEN, 3, TOKEN2]);
+    expect(serverToken).toBe(TOKEN2);
+    expect(session.data).toMatchObject({ token: TOKEN, pendingToken: TOKEN2 });
+
+    networkDown = false;
+    const recovered = await store.rotateInvite();
+    expect(recovered).toEqual({ ok: true, value: TOKEN2 });
+    expect(rotateCalls).toHaveLength(1);
+    expect(generated).toBe(1);
+    expect(store.getState()).toMatchObject({
+      token: TOKEN2,
+      phase: 'ready',
+      sync: 'synced',
+      snapshot: { rev: 4 },
+    });
+    expect(session.data).toEqual({ token: TOKEN2, playerId: 'moyu', pendingToken: null });
+    expect(cache.read(TOKEN2)).toMatchObject({ rev: 4 });
+    expect(cache.read(TOKEN)).toBeNull();
+  });
+
+  it('旧 pending 被服务端确认失效后才生成并提交新 token', async () => {
+    let serverToken = TOKEN;
+    let rev = 3;
+    let networkDown = false;
+    let firstRotateRequest = true;
+    let generated = 0;
+    const events: string[] = [];
+    const rotateCalls: Array<{ token: string; baseRev: number; nextToken: string }> = [];
+    const { gateway } = makeGateway({
+      getState: async (requestToken: string) => {
+        events.push(requestToken === TOKEN2 ? 'probe-pending' : 'get');
+        if (networkDown) return fail('NETWORK', '断网');
+        return requestToken === serverToken ? ok(snapshotWith({ rev })) : fail('UNAUTHORIZED', '邀请函失效');
+      },
+      rotateInvite: async (requestToken: string, baseRev: number, nextToken: string) => {
+        events.push('rotate');
+        rotateCalls.push({ token: requestToken, baseRev, nextToken });
+        if (requestToken !== serverToken) return fail('UNAUTHORIZED', '邀请函失效');
+        if (baseRev !== rev) return fail('CONFLICT', '版本冲突');
+        if (firstRotateRequest) {
+          firstRotateRequest = false;
+          networkDown = true; // 请求没有提交，响应也丢了
+          return fail('NETWORK', '响应丢了');
+        }
+        serverToken = nextToken;
+        rev += 1;
+        return ok({ token: nextToken, snapshot: snapshotWith({ rev }) });
+      },
+    });
+    const { store, session } = makeStore({
+      gateway,
+      token: TOKEN,
+      playerId: 'moyu',
+      generateToken: () => {
+        events.push('generate');
+        generated += 1;
+        return generated === 1 ? TOKEN2 : TOKEN3;
+      },
+    });
+    await store.bootstrap();
+
+    const first = await store.rotateInvite();
+    expect(first.ok).toBe(false);
+    expect(serverToken).toBe(TOKEN);
+    expect(session.data).toMatchObject({ token: TOKEN, pendingToken: TOKEN2 });
+
+    networkDown = false;
+    const mark = events.length;
+    const second = await store.rotateInvite();
+    expect(second).toEqual({ ok: true, value: TOKEN3 });
+    expect(events.slice(mark, mark + 3)).toEqual(['probe-pending', 'generate', 'rotate']);
+    expect(generated).toBe(2);
+    expect(rotateCalls).toHaveLength(2);
+    expect(rotateCalls[1]).toEqual({ token: TOKEN, baseRev: 3, nextToken: TOKEN3 });
+    expect(store.getState()).toMatchObject({ token: TOKEN3, phase: 'ready', snapshot: { rev: 4 } });
+    expect(session.data).toEqual({ token: TOKEN3, playerId: 'moyu', pendingToken: null });
+  });
+
+  it('同一时刻重复调用换邀请函只发起一次轮换', async () => {
+    let releaseRotate!: (value: Result<{ token: string; snapshot: RemoteSnapshot }>) => void;
+    const pendingRotate = new Promise<Result<{ token: string; snapshot: RemoteSnapshot }>>((resolve) => {
+      releaseRotate = resolve;
+    });
+    const { gateway, calls } = makeGateway({
+      rotateInvite: async () => pendingRotate,
+    });
+    const { store, session } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    const first = store.rotateInvite();
+    const second = store.rotateInvite();
+    expect(calls.filter((call) => call.method === 'rotateInvite')).toHaveLength(1);
+    releaseRotate(ok({ token: TOKEN2, snapshot: snapshotWith({ rev: 4 }) }));
+    await expect(first).resolves.toEqual({ ok: true, value: TOKEN2 });
+    await expect(second).resolves.toEqual({ ok: true, value: TOKEN2 });
+    expect(calls.filter((call) => call.method === 'rotateInvite')).toHaveLength(1);
+    expect(store.getState()).toMatchObject({ token: TOKEN2, phase: 'ready', snapshot: { rev: 4 } });
+    expect(session.data).toEqual({ token: TOKEN2, playerId: 'moyu', pendingToken: null });
+  });
+
+  it('采用另一标签页写入的新 token 时保留其名下 pendingToken，后续 401 可继续恢复', async () => {
+    const { gateway } = makeGateway({
+      getState: async (requestToken: string) => {
+        if (requestToken === TOKEN3) return ok(snapshotWith({ rev: 8 }));
+        return fail('UNAUTHORIZED', '邀请函失效');
+      },
+    });
+    const session = new MemorySession({ token: TOKEN, playerId: 'moyu', pendingToken: null });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu', session });
+    // 另一个标签页已完成 T1→T2，又开始 T2→T3 并先把 pending 落盘。
+    session.data = { token: TOKEN2, playerId: 'moyu', pendingToken: TOKEN3 };
+
+    const first = await store.refresh({ silent: true });
+    expect(first.ok).toBe(false);
+    await waitUntil(
+      () => store.getState().token === TOKEN3 && store.getState().phase === 'ready',
+      '采用 T2 后再采用 T3',
+    );
+    expect(store.getState()).toMatchObject({ token: TOKEN3, snapshot: { rev: 8 } });
+    expect(session.data).toEqual({ token: TOKEN3, playerId: 'moyu', pendingToken: null });
+  });
+});
+
+describe('快照版本单调保护', () => {
+  it('迟到写 rev9 在已接受 poll rev10 后返回成功且不回退状态、缓存或 epoch', async () => {
+    let reads = 0;
+    let releaseWrite!: (value: Result<RemoteSnapshot>) => void;
+    const writePending = new Promise<Result<RemoteSnapshot>>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const pollData = makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, play: { stickers: { moyu: 'let-you' } } })],
+    });
+    const staleWriteData = makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, play: { stickers: { moyu: 'wait-you' } } })],
+    });
+    const { gateway } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        return reads === 1 ? ok(snapshotWith({ rev: 3 })) : ok(snapshotWith({ rev: 10, data: pollData }));
+      },
+      play: async () => writePending,
+    });
+    const { store, cache } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const write = store.setSticker('wait-you');
+    const polled = await store.refresh({ silent: true });
+    expect(polled.ok).toBe(true);
+    expect(store.getState().snapshot?.rev).toBe(10);
+
+    releaseWrite(ok(snapshotWith({ rev: 9, data: staleWriteData })));
+    const writeResult = await write;
+    expect(writeResult).toEqual({ ok: true, value: undefined });
+    expect(store.getState()).toMatchObject({ snapshot: { rev: 10 }, phase: 'ready', sync: 'synced' });
+    expect(store.getState().snapshot?.data.rounds[0].play?.stickers?.moyu).toBe('let-you');
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 10 });
+    expect(reads).toBe(2);
+  });
+
+  it('迟到旧写不得作废已发出的合法读回包，rev12 轮询仍能落地', async () => {
+    let reads = 0;
+    let releaseWrite!: (value: Result<RemoteSnapshot>) => void;
+    let releaseRead!: (value: Result<RemoteSnapshot>) => void;
+    const writePending = new Promise<Result<RemoteSnapshot>>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const { gateway } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        if (reads === 1) return ok(snapshotWith({ rev: 3 }));
+        if (reads === 2) return ok(snapshotWith({ rev: 10 }));
+        return new Promise<Result<RemoteSnapshot>>((resolve) => {
+          releaseRead = resolve;
+        });
+      },
+      play: async () => writePending,
+    });
+    const { store, cache } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const write = store.setSticker('wait-you');
+    expect((await store.refresh({ silent: true })).ok).toBe(true);
+    const freshPoll = store.refresh({ silent: true });
+    await waitUntil(() => typeof releaseRead === 'function', 'rev12 读取在途');
+
+    releaseWrite(ok(snapshotWith({ rev: 9 })));
+    const writeResult = await write;
+    expect(writeResult).toEqual({ ok: true, value: undefined });
+    expect(store.getState().snapshot?.rev).toBe(10);
+
+    releaseRead(ok(snapshotWith({ rev: 12 })));
+    const fresh = await freshPoll;
+    expect(fresh.ok).toBe(true);
+    expect(store.getState()).toMatchObject({ snapshot: { rev: 12 }, phase: 'ready', sync: 'synced' });
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 12 });
+  });
+
+  it('旧读 rev9 在已接受 rev10 后仍按冲突丢弃，不覆盖状态与缓存', async () => {
+    let reads = 0;
+    const { gateway } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        return reads === 1 ? ok(snapshotWith({ rev: 10 })) : ok(snapshotWith({ rev: 9 }));
+      },
+    });
+    const { store, cache } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const stale = await store.refresh({ silent: true });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) {
+      expect(stale.error.code).toBe('CONFLICT');
+      expect(stale.error.message).toContain('旧快照已忽略');
+    }
+    expect(store.getState().snapshot?.rev).toBe(10);
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 10 });
+  });
+
+  it('轮换到新 token 时，较低 rev 的新快照不会被旧 token 的 rev 拦截', async () => {
+    const oldData = makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, play: { stickers: { moyu: 'let-you' } } })],
+    });
+    const { gateway } = makeGateway({
+      getState: async () => ok(snapshotWith({ rev: 10, data: oldData })),
+      rotateInvite: async (_token, _baseRev, nextToken) =>
+        ok({ token: nextToken, snapshot: snapshotWith({ rev: 2 }) }),
+    });
+    const { store, session, cache } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    const result = await store.rotateInvite();
+    expect(result).toEqual({ ok: true, value: TOKEN2 });
+    expect(store.getState()).toMatchObject({ token: TOKEN2, phase: 'ready', sync: 'synced', snapshot: { rev: 2 } });
+    expect(cache.read(TOKEN2)).toMatchObject({ rev: 2 });
+    expect(cache.read(TOKEN)).toBeNull();
+    expect(session.data).toEqual({ token: TOKEN2, playerId: 'moyu', pendingToken: null });
+  });
+});
+
+describe('强制刷新与 CAS 409', () => {
+  it('force 刷新跳过在途旧轮询，旧 GET 先返回也不能污染状态或阻塞新响应', async () => {
+    let reads = 0;
+    let releaseOld!: (value: Result<RemoteSnapshot>) => void;
+    let releaseFresh!: (value: Result<RemoteSnapshot>) => void;
+    const { gateway } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        if (reads === 1) return ok(snapshotWith({ rev: 3 }));
+        if (reads === 2) {
+          return new Promise<Result<RemoteSnapshot>>((resolve) => {
+            releaseOld = resolve;
+          });
+        }
+        return new Promise<Result<RemoteSnapshot>>((resolve) => {
+          releaseFresh = resolve;
+        });
+      },
+    });
+    const { store, cache } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    const oldPoll = store.refresh({ silent: true });
+    await waitUntil(() => typeof releaseOld === 'function', '旧轮询入网');
+    const forced = store.refresh({ silent: true, force: true });
+    await waitUntil(() => typeof releaseFresh === 'function', '强制刷新入网');
+    expect(reads).toBe(3);
+
+    releaseOld(ok(snapshotWith({ rev: 4 })));
+    const oldResult = await oldPoll;
+    expect(oldResult.ok).toBe(false);
+    if (!oldResult.ok) expect(oldResult.error.code).toBe('CONFLICT');
+    expect(store.getState().snapshot?.rev).toBe(3);
+
+    releaseFresh(ok(snapshotWith({ rev: 5 })));
+    const freshResult = await forced;
+    expect(freshResult.ok).toBe(true);
+    expect(store.getState()).toMatchObject({ snapshot: { rev: 5 }, phase: 'ready', sync: 'synced' });
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 5 });
+  });
+
+  it('预言 409 后强制新 GET：不等旧轮询，直接看到封票并给出封票提示', async () => {
+    let reads = 0;
+    let releaseOld!: (value: Result<RemoteSnapshot>) => void;
+    const sealedData = makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, play: { predictions: { moyu: 'moyu' } } })],
+    });
+    const sealed = snapshotWith({ rev: 4, data: sealedData });
+    const { gateway, calls } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        if (reads === 1) return ok(snapshotWith({ rev: 3 }));
+        if (reads === 2) {
+          return new Promise<Result<RemoteSnapshot>>((resolve) => {
+            releaseOld = resolve;
+          });
+        }
+        return ok(sealed);
+      },
+      play: async () => fail('CONFLICT', '账本刚被对方更新过，请刷新后再试。'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const oldPoll = store.refresh({ silent: true });
+    await waitUntil(() => typeof releaseOld === 'function', '旧轮询入网');
+
+    const changed = await store.setPrediction('owen');
+    expect(reads).toBe(3);
+    expect(changed.ok).toBe(false);
+    if (!changed.ok) {
+      expect(changed.error.code).toBe('CONFLICT');
+      expect(changed.error.message).toContain('已经封票');
+      expect(changed.error.message).not.toContain('请再点一次');
+    }
+    expect(store.getState()).toMatchObject({ snapshot: { rev: 4 } });
+    expect(store.getState().snapshot?.data.rounds[0].play?.predictions?.moyu).toBe('moyu');
+
+    releaseOld(ok(snapshotWith({ rev: 3 })));
+    const oldResult = await oldPoll;
+    expect(oldResult.ok).toBe(false);
+    expect(store.getState().snapshot?.rev).toBe(4);
+    expect(calls.filter((call) => call.method === 'getState')).toHaveLength(3);
+  });
+
+  it('普通互动 409 仍以新 baseRev 让用户重试一次成功', async () => {
+    let reads = 0;
+    let playCalls = 0;
+    const { gateway, calls } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        return ok(snapshotWith({ rev: reads === 1 ? 3 : 4 }));
+      },
+      play: async () => {
+        playCalls += 1;
+        if (playCalls === 1) return fail('CONFLICT', '账本刚被对方更新过，请刷新后再试。');
+        return ok(snapshotWith({ rev: 5 }));
+      },
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    const first = await store.setSticker('wait-you');
+    expect(first.ok).toBe(false);
+    if (!first.ok) {
+      expect(first.error.code).toBe('CONFLICT');
+      expect(first.error.message).toContain('请再点一次');
+    }
+    expect(store.getState().snapshot?.rev).toBe(4);
+    expect(reads).toBe(2);
+
+    const second = await store.setSticker('wait-you');
+    expect(second.ok).toBe(true);
+    expect(store.getState().snapshot?.rev).toBe(5);
+    const plays = calls.filter((call) => call.method === 'play');
+    expect(plays).toHaveLength(2);
+    expect(plays[0].args[1]).toMatchObject({ baseRev: 3, action: 'sticker', sticker: 'wait-you' });
+    expect(plays[1].args[1]).toMatchObject({ baseRev: 4, action: 'sticker', sticker: 'wait-you' });
+  });
+
+  it('换邀请函 409 在旧轮询在途时仍发起新鲜读取，旧回包不覆盖新快照', async () => {
+    let reads = 0;
+    let releaseOld!: (value: Result<RemoteSnapshot>) => void;
+    const { gateway } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        if (reads === 1) return ok(snapshotWith({ rev: 3 }));
+        if (reads === 2) {
+          return new Promise<Result<RemoteSnapshot>>((resolve) => {
+            releaseOld = resolve;
+          });
+        }
+        return ok(snapshotWith({ rev: 9 }));
+      },
+      rotateInvite: async () => fail('CONFLICT', '账本刚被对方更新过，请刷新后再试。'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const oldPoll = store.refresh({ silent: true });
+    await waitUntil(() => typeof releaseOld === 'function', '旧轮询入网');
+
+    const rotated = await store.rotateInvite();
+    expect(reads).toBe(3);
+    expect(rotated.ok).toBe(false);
+    if (!rotated.ok) {
+      expect(rotated.error.code).toBe('CONFLICT');
+      expect(rotated.error.message).toContain('请再换一次邀请函');
+    }
+    expect(store.getState()).toMatchObject({ token: TOKEN, snapshot: { rev: 9 } });
+
+    releaseOld(ok(snapshotWith({ rev: 4 })));
+    const oldResult = await oldPoll;
+    expect(oldResult.ok).toBe(false);
+    expect(store.getState().snapshot?.rev).toBe(9);
   });
 });

@@ -136,9 +136,9 @@ function AppView() {
     }
     setToast(null);
     setNightDetail(null);
-    const chosen = selectDefaultNight(data, state.playerId, new Date());
+    const chosen = selectDefaultNight(data, state.playerId, now);
     setEvidenceSheet({ nonce: Date.now(), nightDate: chosen.nightDate, lockNight: false });
-  }, [vm, data, state.playerId]);
+  }, [vm, data, state.playerId, now]);
 
   const openNightDetail = useCallback((roundId: string, nightDate: string) => {
     setToast(null);
@@ -276,6 +276,7 @@ function AppView() {
 
   return (
     <div className={styles.appShell}>
+      <a href="#main-content" className={styles.skipLink}>跳到主内容</a>
       <div className="grainLayer" aria-hidden="true" />
       {state.sync === 'syncing' && <div className={styles.syncLine} aria-hidden="true" />}
 
@@ -380,7 +381,7 @@ function AppView() {
         </a>
       </nav>
 
-      <main>
+      <main id="main-content" className={styles.main} tabIndex={-1}>
         <HeroSection
           vm={vm}
           data={data}
@@ -444,7 +445,7 @@ function AppView() {
           <a href="#ledger" className={styles.footerJumpLink}>▸ 翻夜账</a>
         </div>
         <div className={`container ${styles.footerBottom}`}>
-          <span>一点以后 · AFTER ONE · {new Date().getFullYear()} 起营业</span>
+          <span>一点以后 · AFTER ONE · {now.getFullYear()} 起营业</span>
           <span>愿赌服输，也记得偶尔早点关灯。</span>
         </div>
       </footer>
@@ -513,6 +514,7 @@ function AppView() {
           playerId={playerId}
           initialNight={evidenceSheet.nightDate}
           lockNight={evidenceSheet.lockNight}
+          serverOffsetMs={state.serverOffsetMs}
           onClose={() => setEvidenceSheet(null)}
           onSaved={handleEvidenceSaved}
           onDeleted={handleOwnEvidenceDeleted}

@@ -12,11 +12,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:api": "node --test server/tests/api.test.cjs",
-    "test:all": "npm run test && npm run test:api && npm run test:e2e",
+    "test:all": "npm run build && npm run test && npm run test:api && npm run test:e2e && npm run test:mobile && npm run test:fun && npm run test:fixes && npm run test:ui-review && npm run test:contrast",
     "test:e2e": "node tests/e2e.mjs",
     "test:mobile": "node tests/mobile-e2e.mjs",
     "test:fun": "node tests/fun-e2e.mjs",
     "test:fixes": "node tests/fix-e2e.mjs",
+    "test:ui-review": "node tests/ui-review-e2e.mjs",
     "test:contrast": "node tests/contrast-audit.mjs"
   },
   "dependencies": {

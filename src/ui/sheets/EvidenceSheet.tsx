@@ -57,6 +57,8 @@ interface EvidenceSheetProps {
   playerId: PlayerId;
   initialNight: string;
   lockNight: boolean;
+  /** 服务端减本机的时钟校准值；表单内所有「现在」都必须使用校准后的北京时间。 */
+  serverOffsetMs: number;
   onClose: () => void;
   onSaved: (info: SavedEvidenceInfo) => void;
   onDeleted: (nightDate: string) => void;
@@ -92,6 +94,7 @@ function EvidenceSheetForm({
   playerId,
   initialNight,
   lockNight,
+  serverOffsetMs,
   onClose,
   onSaved,
   onDeleted,
@@ -99,7 +102,7 @@ function EvidenceSheetForm({
 }: EvidenceSheetProps & { draftRef: React.MutableRefObject<DraftHandle | null> }) {
   const confirm = useConfirm();
   const closeSheet = useSheetClose(onClose);
-  const now = useNow(15_000);
+  const now = useNow(15_000, serverOffsetMs);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const timeWrapRef = useRef<HTMLDivElement>(null);
   const uploadWrapRef = useRef<HTMLDivElement>(null);
@@ -643,6 +646,7 @@ function EvidenceSheetForm({
             disabled={!vm.canSubmit || submitting}
             onChange={(event) => void handleFile(event)}
             tabIndex={-1}
+            aria-hidden="true"
           />
 
           {image ? (

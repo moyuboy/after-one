@@ -110,7 +110,7 @@ describe('云端账本结构校验（含凭证）', () => {
     ['当前局已被封账', (data: any) => { data.rounds[0].closedAt = createdAt; }],
     ['找不到当前局', (data: any) => { data.activeRoundId = 'ghost'; }],
     ['非当前局没有封账时间', (data: any) => {
-      data.rounds.push({ id: 'r2', number: 2, createdAt, closedAt: null, startNight: '2026-12-23' });
+      data.rounds.push({ id: 'r2', number: 2, createdAt, closedAt: null, startNight: '2026-12-27' });
       data.activeRoundId = 'r2';
     }],
     ['局数重复', (data: any) => {
@@ -131,7 +131,7 @@ describe('云端账本结构校验（含凭证）', () => {
     const modified = makeLedger({
       rounds: [
         makeRound({ id: 'r1', number: 1, closedAt: '2026-12-23T00:00:00.000Z' }),
-        makeRound({ id: 'r2', number: 2, startNight: '2026-12-23' }),
+        makeRound({ id: 'r2', number: 2, startNight: '2026-12-27' }),
       ],
       activeRoundId: 'r2',
       records: [
@@ -148,6 +148,38 @@ describe('云端账本结构校验（含凭证）', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toContain('早于第 2 局的起始夜');
     expect(data.records).toHaveLength(2);
+  });
+
+  it.each([
+    ['周三', '2026-12-23'],
+    ['周五', '2026-12-25'],
+    ['周六', '2026-12-26'],
+  ])('起始夜 %s 不是周日 → VALIDATION', (_label, startNight) => {
+    const data: any = clone(validData());
+    data.rounds[0].startNight = startNight;
+    const result = parseLedgerDocument(data);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('VALIDATION');
+      expect(result.error.message).toContain('起始夜无效');
+      expect(result.error.message).toContain('周日');
+    }
+  });
+
+  it('起始夜为周日或 null（旧局）都通过校验', () => {
+    const sunday = makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, startNight: '2026-12-27' })],
+      activeRoundId: 'r1',
+      records: [],
+    });
+    expect(parseLedgerDocument(sunday).ok).toBe(true);
+
+    const legacy = makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, startNight: null })],
+      activeRoundId: 'r1',
+      records: [],
+    });
+    expect(parseLedgerDocument(legacy).ok).toBe(true);
   });
 });
 

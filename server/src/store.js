@@ -4,6 +4,11 @@ const { CONFIG } = require('./config');
 const { httpError } = require('./http');
 const { normalizeLedger, validateLedgerData, isPlainObject } = require('./ledger');
 
+/** 待删云文件队列上限：删除通道持续失败时，超过后由写入方拒绝会新增队列项的替换/撤回。 */
+const MAX_PENDING_DELETES = 100;
+/** 单次请求最多尝试删除的旧文件数，避免队列积压时一次请求串行打数十次存储删除。 */
+const MAX_DELETES_PER_REQUEST = 10;
+
 function firstDoc(result) {
   const data = result && result.data;
   return Array.isArray(data) ? (data[0] || null) : (data || null);
@@ -87,22 +92,26 @@ function createStore({ db, cloud, config = CONFIG }) {
     throw httpError(409, 'CONFLICT', '双方几乎同时交凭证，这次没来得及写入，请再点一次。');
   }
 
-  /** 尽力清理队列里的旧文件；删不掉就留到下次访问或写入时再试，不阻塞主操作。 */
+  /**
+   * 尽力清理队列里的旧文件；删不掉就留到下次访问或写入时再试，不阻塞主操作。
+   * 每次请求最多处理 MAX_DELETES_PER_REQUEST 条；任一删除失败立即停止本轮（失败即停），
+   * 避免存储故障时每个请求都串行尝试几十次。队列长度上限由写入方用 MAX_PENDING_DELETES 把关。
+   */
   async function flushPendingDeletes(doc) {
     let current = doc;
-    const queue = [...(current.pendingDeletes || [])].slice(0, 50);
+    const queue = [...(current.pendingDeletes || [])].slice(0, MAX_DELETES_PER_REQUEST);
     for (const item of queue) {
       if (!item || typeof item.fileId !== 'string' || typeof item.evidenceId !== 'string') continue;
-      if (!(current.pendingDeletes || []).some((x) => x.evidenceId === item.evidenceId)) continue;
+      if (!(current.pendingDeletes || []).some((x) => x && x.evidenceId === item.evidenceId)) continue;
       const deleted = await safeDeleteCloudFile(item.fileId);
-      if (!deleted) continue;
+      if (!deleted) break;
       try {
         current = await mutate({
           baseRev: current.rev,
           transform: (latest) => ({
             data: latest.data,
             evidenceFiles: latest.evidenceFiles || {},
-            pendingDeletes: (latest.pendingDeletes || []).filter((x) => x.evidenceId !== item.evidenceId),
+            pendingDeletes: (latest.pendingDeletes || []).filter((x) => x && x.evidenceId !== item.evidenceId),
           }),
         });
       } catch (_) {
@@ -115,4 +124,4 @@ function createStore({ db, cloud, config = CONFIG }) {
   return { loadDoc, publicState, mutate, flushPendingDeletes, safeDeleteCloudFile };
 }
 
-module.exports = { createStore };
+module.exports = { createStore, MAX_PENDING_DELETES, MAX_DELETES_PER_REQUEST };

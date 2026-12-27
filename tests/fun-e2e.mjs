@@ -212,7 +212,9 @@ async function main() {
       await yb.waitFor({ state: 'visible' });
       await page.waitForTimeout(350);
       const ybText = await yb.innerText();
-      assert.ok(ybText.includes('6') && ybText.includes('3'), '年鉴应有 6 张凭证、3 夜存档');
+      const ybStats = await page.locator('[data-testid="yearbook-stats"]').innerText();
+      assert.match(ybStats, /累计凭证\s+6\s+张/, `年鉴应显示 6 张累计凭证：${ybStats}`);
+      assert.match(ybStats, /存档夜数\s+3\s+夜/, `年鉴应显示 3 夜存档：${ybStats}`);
       for (const [id, unlocked] of [['first-slip', 'true'], ['before-midnight', 'true'], ['gatekeeper', 'true'], ['full-week', 'false'], ['ten-records', 'false'], ['tie-master', 'false']]) {
         assert.equal(await page.locator(`[data-testid="yearbook-badge-${id}"]`).getAttribute('data-unlocked'), unlocked, `徽章 ${id} 解锁状态`);
       }
@@ -459,7 +461,9 @@ async function main() {
       assert.equal(await page.locator('[data-testid^="sticker-option-"]').count(), 6, '新周可重新选贴纸');
       assert.equal(await page.locator('[data-testid^="goal-option-"]').count(), 4, '新周可重新定契约（4 个目标选项）');
       assert.equal(await page.locator('[data-testid="goal-clear"]').count(), 1, '新周还有「不设目标」按钮');
-      assert.ok((await page.locator('[data-testid="weekly-awards"]').innerText()).includes('本周之最还空着') || (await page.locator('[data-testid="weekly-awards"]').innerText()).includes('本周之最'), '新周本周之最重置');
+      const newAwards = page.locator('[data-testid="weekly-awards"]');
+      await waitText(newAwards, '本周之最还空着', '新周本周之最重置');
+      assert.equal(await newAwards.locator('li').count(), 0, '新周本周之最不应残留上一周奖项条目');
       assert.equal(await page.locator('[data-testid="menu-spin"]').count(), 0, '新周未封账不可摇菜单');
       assert.equal(await page.locator('[data-testid="play-weekly-report"]').isDisabled(), true, '新周空账周报禁用');
       assert.equal(await page.locator('[data-testid="hero-stickers"]').count(), 0, '新周首屏贴纸清空');
@@ -495,7 +499,11 @@ async function main() {
       await yb.waitFor({ state: 'visible' });
       await page.waitForTimeout(350);
       const ybText = await yb.innerText();
-      assert.ok(ybText.includes('6') && ybText.includes('已兑现 1 顿') && ybText.includes('待兑现 0 顿'), '年鉴历史应保留');
+      const archivedStats = await page.locator('[data-testid="yearbook-stats"]').innerText();
+      assert.match(archivedStats, /累计凭证\s+6\s+张/, `年鉴历史应保留 6 张凭证：${archivedStats}`);
+      assert.match(archivedStats, /存档夜数\s+3\s+夜/, `年鉴历史应保留 3 夜存档：${archivedStats}`);
+      assert.match(ybText, /已兑现\s+1\s+顿/, '年鉴历史应保留已兑现饭票计数');
+      assert.match(ybText, /待兑现\s+0\s+顿/, '年鉴历史应显示无待兑现饭票');
       await page.locator('[data-testid="yearbook-close"]').click();
       await yb.waitFor({ state: 'hidden' });
       assert.deepEqual(first.errors, []);

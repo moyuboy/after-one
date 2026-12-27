@@ -10,11 +10,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchMobileAudit, EDGE_PATH } from './mobile-probe.mjs';
+import { launchMobileAudit, EDGE_PATH, makeTestScreenshotPng } from './mobile-probe.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(ROOT, 'tests', 'screenshots', 'mobile');
+const ARTIFACTS = path.join(ROOT, 'tests', '.artifacts');
+const SAMPLE_SCREENSHOT = path.join(ARTIFACTS, 'mobile-evidence-sample.png');
 fs.mkdirSync(SHOTS, { recursive: true });
+fs.mkdirSync(ARTIFACTS, { recursive: true });
+fs.writeFileSync(SAMPLE_SCREENSHOT, makeTestScreenshotPng());
 
 let stepIndex = 0;
 async function step(name, fn) {
@@ -119,9 +123,8 @@ async function shot(page, name, fullPage = false) {
 }
 
 async function uploadSample(page) {
-  const sample = path.join(ROOT, '.private', 'user-screenshot-test.jpg');
-  assert.ok(fs.existsSync(sample), '需要本地样本截图 .private/user-screenshot-test.jpg');
-  await page.locator('#evidence-file').setInputFiles(sample);
+  // 样本由测试内生成，干净检出无需 .private；后续仍走真实的压缩、上传与展示路径。
+  await page.locator('#evidence-file').setInputFiles(SAMPLE_SCREENSHOT);
   const start = Date.now();
   while (Date.now() - start < 12_000) {
     const txt = await page.locator('dialog[open]').innerText();
@@ -330,11 +333,23 @@ async function main() {
       await page.locator('[data-testid="hero-view-screenshots-mobile"]').click();
       const detail = page.locator('dialog[open]').filter({ has: page.locator('[data-testid="detail-card-moyu"]') });
       await detail.waitFor({ state: 'visible' });
-      await sleep(400);
-      // 两张详情卡首屏同时可见
-      const boxA = await page.locator('[data-testid="detail-card-moyu"]').boundingBox();
-      const boxB = await page.locator('[data-testid="detail-card-owen"]').boundingBox();
-      assert.ok(boxA && boxB && boxA.y === boxB.y || Math.abs(boxA.y - boxB.y) < 3, `两张卡应并排同一行：yA=${boxA?.y}, yB=${boxB?.y}`);
+      // 两张详情卡首屏同时可见；在同一次 evaluate 中读取两个 rect，避免跨动画帧/字体布局变化产生伪差。
+      await page.waitForFunction(() => {
+        const a = document.querySelector('[data-testid="detail-card-moyu"]')?.getBoundingClientRect();
+        const b = document.querySelector('[data-testid="detail-card-owen"]')?.getBoundingClientRect();
+        return Boolean(a && b && a.width > 0 && b.width > 0 && Math.abs(a.y - b.y) <= 1);
+      }, null, { timeout: 5000 });
+      const { a: boxA, b: boxB } = await page.evaluate(() => {
+        const rect = (testId) => {
+          const element = document.querySelector(`[data-testid="${testId}"]`);
+          if (!element) return null;
+          const r = element.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        };
+        return { a: rect('detail-card-moyu'), b: rect('detail-card-owen') };
+      });
+      assert.ok(boxA && boxB && Math.abs(boxA.y - boxB.y) <= 1, `两张卡应并排同一行：yA=${boxA?.y}, yB=${boxB?.y}`);
+      assert.ok(boxA.x + boxA.width <= boxB.x + 1, `两张卡应左右并排且不重叠：xA=${boxA.x}, wA=${boxA.width}, xB=${boxB.x}`);
       const ctaInDetail = detail.locator('button', { hasText: '重交 / 改时间' });
       const ctaBox = await ctaInDetail.boundingBox();
       assert.ok(ctaBox && ctaBox.y + ctaBox.height <= 844, '详情页吸底按钮在首屏内');
@@ -345,10 +360,11 @@ async function main() {
 
       // 点缩略图打开页内大图，Esc 只关大图不关详情
       await page.locator('[data-testid="detail-card-moyu"] button').first().click();
-      await page.locator('body > div[class*="lightbox"]').waitFor({ state: 'visible' });
+      const lightbox = page.locator('dialog[open] [data-testid="evidence-lightbox"]');
+      await lightbox.waitFor({ state: 'visible' });
       await shot(page, '11-lightbox-zoom.png');
       await page.keyboard.press('Escape');
-      await page.locator('body > div[class*="lightbox"]').waitFor({ state: 'hidden' });
+      await lightbox.waitFor({ state: 'hidden' });
       assert.equal(await page.locator('dialog[open]').count(), 1, 'Esc 关闭大图不应把底层详情抽屉也关掉');
 
       // 用系统返回（history.back）只关详情抽屉
@@ -669,33 +685,46 @@ async function main() {
     const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
     try {
       const context = await env.browser.newContext({ viewport: { width: 1440, height: 1000 } });
-      await context.route('https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api/**', (route) => route.abort());
       const page = await context.newPage();
       await page.addInitScript(({ t }) => {
         localStorage.setItem('after-one.session.v1', JSON.stringify({ token: t, playerId: 'moyu', pendingToken: null }));
         localStorage.setItem('after-one.theme.v1', 'light');
       }, { t: env.token });
-      // 复用 mobile 拦截走 API 不方便（context.route 冲突），直接起一个已缓存离线的页面或简化验证渲染：
-      await page.route('https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api/api/state', (route) =>
+      // 固定浏览器时钟，避免真实日期落在周日 18:00 前后时改变“开放/封账”状态。
+      await page.clock.install({ time: new Date('2026-12-23T18:30:00.000Z') });
+      // 这个回归只验证桌面渲染与抽屉交互；用内存数据替代 API，不触碰真实账本。
+      await context.route('https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api/**', (route) =>
         route.fulfill({
           status: 200,
           contentType: 'application/json',
           headers: { 'Access-Control-Allow-Origin': '*' },
-          body: JSON.stringify({ ok: true, rev: 1, updatedAt: '2026-12-23T18:30:00.000Z', data: { schemaVersion: 1, activeRoundId: 'r', rounds: [{ id: 'r', number: 1, createdAt: '2026-12-23T00:00:00.000Z', closedAt: null, startNight: null }], records: [] } }),
-        }),
-      );
-      await page.unroute('https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api/**');
-      await page.route('https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api/**', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: { 'Access-Control-Allow-Origin': '*' },
-          body: JSON.stringify({ ok: true, rev: 1, updatedAt: '2026-12-23T18:30:00.000Z', data: { schemaVersion: 1, activeRoundId: 'r', rounds: [{ id: 'r', number: 1, createdAt: '2026-12-23T00:00:00.000Z', closedAt: null, startNight: null }], records: [] } }),
+          body: JSON.stringify({ ok: true, rev: 1, updatedAt: '2026-12-23T18:30:00.000Z', data: { schemaVersion: 1, activeRoundId: 'r', rounds: [{ id: 'r', number: 1, createdAt: '2026-12-23T00:00:00.000Z', closedAt: null, startNight: '2026-12-20' }], records: [] } }),
         }),
       );
       await page.goto(env.baseUrl);
-      await page.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible' });
+      const desktopCta = page.locator('[data-testid="hero-evidence-cta"]');
+      await desktopCta.waitFor({ state: 'visible' });
       assert.equal(await page.locator('.heroNumber, [class*="heroNumber"]').first().isVisible(), true, '桌面巨幅 01:00 仍显示');
+      assert.equal(await desktopCta.isEnabled(), true, '桌面小票主按钮应保持可点');
+      assert.ok((await desktopCta.innerText()).includes('交这一夜的凭证'), '桌面小票主按钮应保留交凭证入口');
+
+      await desktopCta.click();
+      const dialog = page.locator('dialog[open]');
+      await dialog.waitFor({ state: 'visible' });
+      await dialog.locator('input[type="time"]').fill('01:40');
+      await dialog.getByRole('button', { name: '关闭交凭证弹层' }).click();
+      const inlineConfirm = dialog.getByRole('alertdialog');
+      await inlineConfirm.waitFor({ state: 'visible' });
+      assert.equal(await page.locator('dialog[open]').count(), 1, '桌面草稿确认应内嵌在原抽屉内，不叠第二个 dialog');
+      assert.ok((await inlineConfirm.innerText()).includes('这次填写还没交'), '桌面关闭带草稿的抽屉应先确认');
+      await inlineConfirm.getByRole('button', { name: '继续填写' }).click();
+      await inlineConfirm.waitFor({ state: 'hidden' });
+      assert.equal(await dialog.locator('input[type="time"]').inputValue(), '01:40', '继续填写应保留桌面草稿');
+
+      await dialog.getByRole('button', { name: '关闭交凭证弹层' }).click();
+      await inlineConfirm.waitFor({ state: 'visible' });
+      await inlineConfirm.getByRole('button', { name: '丢掉草稿并合上' }).click();
+      await dialog.waitFor({ state: 'hidden' });
       await shot(page, '15-desktop-hero-regression.png');
       await context.close();
     } finally {

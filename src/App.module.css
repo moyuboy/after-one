@@ -4,6 +4,47 @@
   min-height: 100dvh;
 }
 
+.skipLink {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 2px solid var(--btn-border);
+  border-radius: 0;
+  background-color: var(--btn-face);
+  background-image: none;
+  box-shadow: var(--pixel-shadow-sm);
+  color: var(--btn-face-fg);
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transform: translateY(calc(-100% - 24px));
+  transition: none;
+}
+
+.skipLink:focus,
+.skipLink:focus-visible {
+  transform: none;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.main {
+  min-width: 0;
+}
+
+.main:focus,
+.main:focus-visible {
+  outline: none;
+}
+
 .syncLine {
   position: fixed;
   z-index: 55;
@@ -61,7 +102,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 12px;
   border: 2px solid var(--btn-border);
   border-radius: 0;
@@ -671,7 +712,7 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    min-height: 40px;
+    min-height: 44px;
     padding: 4px 8px;
     border: 2px solid var(--btn-border);
     border-radius: 0;

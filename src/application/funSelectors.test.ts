@@ -82,6 +82,22 @@ describe('recordsForRound', () => {
       '2026-12-20',
     ]);
   });
+
+  it('现代周即使传入非周日 startNight，也排除周五/周六记录', () => {
+    const round = makeRound({ id: 'r1', number: 1, startNight: '2026-12-23' }); // 周三（非法但防御性输入）
+    const data = roundData(round, [
+      rec('r1', 'moyu', '2026-12-24', '23:30'), // 周四：比拼夜
+      rec('r1', 'moyu', '2026-12-25', '01:30'), // 周五：不计
+      rec('r1', 'owen', '2026-12-26', '01:30'), // 周六：不计
+    ]);
+    expect(recordsForRound(data, round).map((record) => record.nightDate)).toEqual(['2026-12-24']);
+    const awards = selectWeeklyAwards(data, round);
+    expect(awards.totalRecords).toBe(1);
+    expect(awards.totalLate).toBe(0);
+    expect(selectYearbook(data).totalRecords).toBe(1);
+    expect(selectYearbook(data).totalLate).toBe(0);
+    expect(goalOf(data, round, 'moyu', 'three-on-time', true).recorded).toBe(1);
+  });
 });
 
 describe('selectWeeklyAwards', () => {

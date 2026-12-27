@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
 import type { ConfirmOptions } from './ConfirmProvider';
@@ -51,6 +52,7 @@ export function Sheet({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const confirmBoxRef = useRef<HTMLDivElement>(null);
+  const confirmReturnFocusRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -61,7 +63,13 @@ export function Sheet({
 
   const inlineConfirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
-      confirmResolveRef.current?.(false);
+      if (confirmResolveRef.current) {
+        // 已有确认层时先取消旧请求，但沿用最初触发控件的焦点归还目标。
+        confirmResolveRef.current(false);
+        confirmResolveRef.current = null;
+      } else {
+        confirmReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
       confirmResolveRef.current = resolve;
       setPendingConfirm(options);
     });
@@ -72,6 +80,32 @@ export function Sheet({
     confirmResolveRef.current = null;
     setPendingConfirm(null);
     resolve?.(value);
+  }, []);
+
+  const trapConfirmTab = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return;
+    const card = confirmBoxRef.current;
+    if (!card) return;
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    if (buttons.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    const active = document.activeElement;
+    if (!card.contains(active)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
+    if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }, []);
 
   const requestClose = useCallback(async (
@@ -124,6 +158,7 @@ export function Sheet({
 
   const dragState = useRef({ y: 0, active: false, moved: false, pulled: 0 });
   const [dragOffset, setDragOffset] = useState(0);
+  const hadPendingConfirmRef = useRef(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -196,14 +231,23 @@ export function Sheet({
       restoreFocusRef.current?.focus({ preventScroll: true });
       confirmResolveRef.current?.(false);
       confirmResolveRef.current = null;
+      confirmReturnFocusRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (pendingConfirm && confirmBoxRef.current) {
-      const firstButton = confirmBoxRef.current.querySelector('button');
+    if (pendingConfirm) {
+      hadPendingConfirmRef.current = true;
+      const firstButton = confirmBoxRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
       firstButton?.focus();
+      return;
     }
+    if (!hadPendingConfirmRef.current) return;
+    hadPendingConfirmRef.current = false;
+    // 等 React 提交「移除 inert」之后再归还焦点，否则 focus() 会被 inert 静默吞掉。
+    const returnTarget = confirmReturnFocusRef.current;
+    confirmReturnFocusRef.current = null;
+    if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
   }, [pendingConfirm]);
 
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
@@ -239,6 +283,8 @@ export function Sheet({
       <div
         ref={panelRef}
         className={styles.panel}
+        inert={pendingConfirm ? true : undefined}
+        aria-hidden={pendingConfirm ? true : undefined}
         style={dragOffset > 0 ? { transform: `translateY(${dragOffset}px)`, transition: 'none' } : undefined}
         onClick={(event) => event.stopPropagation()}
       >
@@ -282,13 +328,22 @@ export function Sheet({
             {children}
           </SheetCloseContext.Provider>
         </SheetInlineConfirmContext.Provider>
+      </div>
 
-        {pendingConfirm && (
-          <div className={styles.confirmOverlay}>
-            <div ref={confirmBoxRef} className={styles.confirmCard} role="alertdialog" aria-modal="false" aria-labelledby="sheet-inline-confirm-title">
+      {pendingConfirm && (
+        <div className={styles.confirmOverlay}>
+          <div
+            ref={confirmBoxRef}
+            className={styles.confirmCard}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="sheet-inline-confirm-title"
+            aria-describedby="sheet-inline-confirm-desc"
+            onKeyDown={trapConfirmTab}
+          >
               <p className={`kicker ${styles.kicker}`}>{pendingConfirm.kicker || 'CONFIRM'}</p>
               <h3 id="sheet-inline-confirm-title" className={styles.confirmTitle}>{pendingConfirm.title}</h3>
-              <p className={styles.confirmDesc}>{pendingConfirm.description}</p>
+              <p id="sheet-inline-confirm-desc" className={styles.confirmDesc}>{pendingConfirm.description}</p>
               <div className={styles.confirmActions}>
                 <button type="button" className="btn" onClick={() => resolveConfirm(false)}>
                   {pendingConfirm.cancelLabel || '取消'}
@@ -301,10 +356,9 @@ export function Sheet({
                   {pendingConfirm.confirmLabel}
                 </button>
               </div>
-            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </dialog>
   );
 }

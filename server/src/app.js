@@ -12,7 +12,7 @@ const {
 } = require('./ledger');
 const { checkNightWritable, getWeekInfo, isNightInCompetingWeek, weekStartNightAt } = require('./week');
 const { DISH_IDS, GOAL_IDS, STICKER_IDS, validateRoundPlay } = require('./play');
-const { createStore } = require('./store');
+const { createStore, MAX_PENDING_DELETES } = require('./store');
 const { detectImage } = require('./images');
 
 const EVIDENCE_ID_RE = /^ev_[a-f0-9]{16}$/;
@@ -258,6 +258,16 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       if (sleptAt > formatLedgerDateTime(nowDate)) {
         throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
       }
+      // 待删队列已满时，重交会再排入一个旧文件：在上传前先拦截，避免新上传的文件立刻变成孤儿（权威校验在 transform 内重做）。
+      const preExisting = preData.records.find(
+        (item) => item.roundId === preRound.id && item.playerId === playerId && item.nightDate === nightDate,
+      );
+      const preOldFileId = preExisting && preExisting.evidence
+        ? (doc.evidenceFiles || {})[preExisting.evidence.id]
+        : null;
+      if (preOldFileId && (doc.pendingDeletes || []).length >= MAX_PENDING_DELETES) {
+        throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再换图或撤回。');
+      }
 
       // 夜与时段规则确认允许写入后，再解析校验图片二进制（避免非比拼夜上传无效文件时报错信息偏离主因）
       const image = validateImageRequest(requestEvent, query);
@@ -333,6 +343,9 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
               delete evidenceFiles[existing.evidence.id];
               const oldFileId = (current.evidenceFiles || {})[existing.evidence.id];
               if (oldFileId) {
+                if (pendingDeletes.length >= MAX_PENDING_DELETES) {
+                  throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再换图或撤回。');
+                }
                 pendingDeletes.push({ evidenceId: existing.evidence.id, fileId: oldFileId, queuedAt: submittedAt });
               }
             }
@@ -363,25 +376,38 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       if (currentDoc.rev !== baseRev) {
         throw httpError(409, 'CONFLICT', '账本刚被对方更新过，请刷新后再撤回。');
       }
-      let removedFile = null;
       const updated = await store.mutate({
         baseRev,
         transform: (current) => {
-          const activeId = current.data.activeRoundId;
-          const target = current.data.records.find(
-            (item) => item.roundId === activeId && item.playerId === playerId && item.nightDate === nightDate,
+          const currentNow = now();
+          // 与交凭证/改时间同口径：先按自然周结算，再检查当前是否仍在可写窗口。
+          // 若这里刚触发滚周，旧记录已不属于新的活动周：窗口校验/查找必然失败，事务不会把滚周半成品写进库。
+          const data = ensureWeeklyRounds(current.data, currentNow, () => randomId('round')).data;
+          const round = data.rounds.find((item) => item.id === data.activeRoundId);
+          if (!round) throw httpError(500, 'SERVER', '当前周不存在');
+          const nightError = checkNightWritable(nightDate, round, currentNow);
+          if (nightError) throw httpError(400, nightError.code, nightError.message);
+          if (nightDate > currentNightDate(currentNow)) {
+            throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
+          }
+          const target = data.records.find(
+            (item) => item.roundId === round.id && item.playerId === playerId && item.nightDate === nightDate,
           );
           if (!target) throw httpError(404, 'NOT_FOUND', '这一晚本来就没有这位的凭证，可能已经被撤回');
           const evidenceFiles = { ...(current.evidenceFiles || {}) };
           const fileId = evidenceFiles[target.evidence.id];
           delete evidenceFiles[target.evidence.id];
-          removedFile = fileId || null;
           const pendingDeletes = [...(current.pendingDeletes || [])];
-          if (fileId) pendingDeletes.push({ evidenceId: target.evidence.id, fileId, queuedAt: now().toISOString() });
+          if (fileId) {
+            if (pendingDeletes.length >= MAX_PENDING_DELETES) {
+              throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再撤回。');
+            }
+            pendingDeletes.push({ evidenceId: target.evidence.id, fileId, queuedAt: currentNow.toISOString() });
+          }
           return {
             data: {
-              ...current.data,
-              records: current.data.records.filter((item) => item.id !== target.id),
+              ...data,
+              records: data.records.filter((item) => item.id !== target.id),
             },
             evidenceFiles,
             pendingDeletes,

@@ -37,7 +37,9 @@ export function recordsForRound(data: LedgerData, round: Round): readonly SleepR
   return data.records.filter(
     (record) =>
       record.roundId === round.id &&
-      (round.startNight === null || isNightInCompetingWeek(record.nightDate, round.startNight)),
+      (round.startNight === null ||
+        (isCompetingWeekday(record.nightDate) &&
+          isNightInCompetingWeek(record.nightDate, round.startNight))),
   );
 }
 

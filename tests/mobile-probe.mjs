@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -22,16 +23,88 @@ export const TOKEN = 'MobileAuditToken_0123456789abcdefghijklmnopqrstuvwxyzABCDE
 const API = 'https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api';
 export const EDGE_PATH = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 
-export function makeJpegBytes(size = 36_000, seed = 7) {
-  // 生成一张能被 detectImage 接受的结构（测试用足够），但在 UI 预览中也要能被浏览器解码：
-  // 因此默认用一张极小的合法内嵌 JPEG 或复制用户提供样本。优先用本地合法样本。
-  const sample = path.join(ROOT, '.private', 'user-screenshot-test.jpg');
-  if (fs.existsSync(sample)) return fs.readFileSync(sample);
-  const b = Buffer.alloc(size, seed);
-  b[0] = 0xff; b[1] = 0xd8; b[size - 2] = 0xff; b[size - 1] = 0xd9;
-  b.writeUInt16BE(16, 4); b.writeUInt16BE(0xe0, 2);
-  b.writeUInt16BE(8, 20); b.writeUInt16BE(0xda, 18);
-  return b;
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body), 0);
+  return Buffer.concat([length, body, crc]);
+}
+
+/**
+ * 生成一张真实可解码的测试截图（PNG，720×1600）。
+ * 本地 E2E 不读 .private、不联网；上传后会经过真实的压缩、上传与签名展示路径。
+ */
+export function makeTestScreenshotPng() {
+  const width = 720;
+  const height = 1600;
+  const rowSize = width * 3 + 1;
+  const raw = Buffer.alloc(rowSize * height);
+  const fillRect = (x, y, w, h, color) => {
+    const px = Buffer.from(color);
+    for (let yy = Math.max(0, y); yy < Math.min(height, y + h); yy += 1) {
+      const start = yy * rowSize + 1 + Math.max(0, x) * 3;
+      const end = start + Math.max(0, Math.min(w, width - x)) * 3;
+      if (end > start) raw.fill(px, start, end);
+    }
+  };
+
+  fillRect(0, 0, width, height, [16, 17, 24]);
+  fillRect(0, 0, width, 8, [35, 35, 40]);
+  fillRect(50, 30, 92, 22, [240, 240, 245]);
+  fillRect(236, 26, 248, 42, [0, 0, 0]);
+  fillRect(532, 32, 132, 22, [240, 240, 245]);
+  fillRect(64, 110, 220, 32, [240, 240, 246]);
+  fillRect(64, 166, 360, 20, [130, 130, 142]);
+  fillRect(64, 214, width - 128, 1, [65, 65, 73]);
+
+  const bars = [132, 168, 214, 118, 264, 184, 96];
+  for (let index = 0; index < bars.length; index += 1) {
+    const x = 96 + index * 76;
+    const barHeight = Math.round(bars[index] * 1.25);
+    fillRect(x, 690 - barHeight, 48, barHeight, [91, 93, 108]);
+    fillRect(x, 690 - barHeight, 48, 22, [244, 153, 54]);
+  }
+  fillRect(80, 710, width - 160, 2, [65, 65, 73]);
+
+  for (let index = 0; index < 5; index += 1) {
+    const y = 800 + index * 126;
+    fillRect(48, y, width - 96, 102, [25, 25, 31]);
+    fillRect(68, y + 20, 56, 56, [62 + index * 14, 88, 172]);
+    fillRect(144, y + 24, 240, 23, [228, 228, 235]);
+    fillRect(144, y + 62, 150, 13, [112, 112, 124]);
+    fillRect(width - 134, y + 38, 60, 18, [115, 115, 127]);
+  }
+  fillRect(width / 2 - 88, height - 42, 176, 8, [225, 225, 232]);
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z', seedRecords = [], startNight } = {}) {
@@ -53,11 +126,11 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
   // 预置种子记录走纯 JSON 构造（evidence 元数据合法即可；MockCloud 里放对应原图字节以便详情页查看）
   if (seedRecords.length > 0) {
     const doc = cloud.db.docs.get('after_one_ledgers/main');
-    const bytes = makeJpegBytes();
+    const bytes = makeTestScreenshotPng();
     for (const item of seedRecords) {
       // 用完整 id 的 SHA-256 取前 16 位，避免长 id 共享前缀时生成重复的凭证编号（客户端会拒绝重复 evidence.id）。
       const evidenceId = `ev_${crypto.createHash('sha256').update(item.id).digest('hex').slice(0, 16)}`;
-      const fileId = `cloud://mock/seed/${evidenceId}.jpg`;
+      const fileId = `cloud://mock/seed/${evidenceId}.png`;
       cloud.files.set(fileId, bytes);
       doc.evidenceFiles[evidenceId] = fileId;
       doc.data.records.push({
@@ -71,10 +144,10 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
         evidence: {
           id: evidenceId,
           sha256: 'a'.repeat(64),
-          mime: 'image/jpeg',
+          mime: 'image/png',
           bytes: bytes.length,
-          width: 942,
-          height: 2048,
+          width: 720,
+          height: 1600,
           submittedAt: item.submittedAt || serverNow.toISOString(),
         },
       });
@@ -96,7 +169,8 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
       const u = new URL(req.url, 'http://127.0.0.1');
       const fileId = u.searchParams.get('fileId');
       const bytes = fileId ? cloud.files.get(fileId) : undefined;
-      res.writeHead(bytes ? 200 : 404, { 'Content-Type': 'image/jpeg' });
+      const contentType = fileId && fileId.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      res.writeHead(bytes ? 200 : 404, { 'Content-Type': contentType });
       res.end(bytes || '');
       return;
     }

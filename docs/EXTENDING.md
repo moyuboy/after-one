@@ -22,7 +22,7 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 - 动 `src/styles/tokens.css` 的变量、各 section/sheet 的 CSS Module；不动领域、存储与 API。
 - 新增文案/字号时若引入子集外的汉字，按 `scripts/subset-fonts.py` 顶部说明重新生成字体子集（可选，未做会退回系统字体，不会崩）。
 - 动效新加 `@keyframes` 时记得在 `prefers-reduced-motion: reduce` 下可用（全局会强制缩短，关键信息不能只靠动效传达）。
-- 视觉验收：`npm run build && npm run test:e2e`，看 `tests/screenshots/` 里的 390×844 与 1440×1000 关键状态。
+- 视觉验收：`npm run test:all`（自动构建并跑本地自动化套件），看 `tests/screenshots/` 里的 390×844 与 1440×1000 关键状态。
 
 ### B. 加一个展示型派生数据（例如周报、最长连熬、月历）
 1. 在 `src/domain/` 写纯函数，输入 `LedgerData` / 记录数组，输出新值；写 vitest 覆盖空账、缺录、跨局。
@@ -37,7 +37,7 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 3. `server/src/ledger.js` 对应校验（服务端是最终写入门）。
 4. 表单（`EvidenceSheet.tsx`）→ `ports.ts` 的 `EvidenceUpload` → `cloudGateway.ts` → `server/src/app.js`（query / 二进制元数据）。
 5. API `node --test`、前端 `vitest`、E2E 至少各加一条。
-6. 若旧账本没有新字段：当前 `schemaVersion=1` 无迁移，可以在 `schema.ts` 读取时给默认值，或提升 `CURRENT_SCHEMA_VERSION` 并在 `src/infrastructure/migrations.ts` 写 `n→n+1` 纯迁移，同时服务端 `ledger.js` 接收新版本。生产库只有一个文档，重置/迁移前先 `init-cloud.cjs --force` 或手工备份（注意当前未做含截图文件的导出）。
+6. 若旧账本没有新字段：当前 `schemaVersion=1` 无迁移，可以在 `schema.ts` 读取时给默认值，或提升 `SCHEMA_VERSION` 并在 `src/infrastructure/migrations.ts` 写 `n→n+1` 纯迁移，同时服务端 `ledger.js` 接收新版本。生产库只有一个文档，重置/迁移前先 `init-cloud.cjs --force` 或手工备份（注意当前未做含截图文件的导出）。
 
 ### D. 导出 / 备份 / CSV
 - **不要**把结算结果当原始数据导出；只导出 `data.rounds`、`data.records`（含 `evidence` 摘要）与当时规则版本号。
@@ -98,14 +98,21 @@ CloudBase 默认网关：
 ## 6. 验收命令与门槛
 
 ```powershell
-npm test               # 领域/状态机/schema/对账展示；105 条
-npm run test:api       # handler+store+mockCloud；21 组
-npm run build          # tsc + Vite 单文件，约 1.0MB
-npm run test:e2e       # 真实 Edge：15 组（手机 390 摸鱼 + 桌面 1440 Owen + 320 窄屏）
+npm test               # 领域/状态机/schema/对账展示等
+npm run test:api       # handler+store+mockCloud
+npm run build          # check:css + tsc + Vite 单文件
+npm run test:e2e       # 真实 Edge：双设备验收（手机 390 摸鱼 + 桌面 1440 Owen + 320 窄屏）
+npm run test:mobile    # 移动端专项（默认夜、草稿保护、滚动、抽屉等）
+npm run test:fun       # 互动玩法
+npm run test:fixes     # 修复回归
+npm run test:ui-review # 大图/确认层焦点、无邀请函轮换混淆、可访问性与时钟校准
+npm run test:contrast  # 对比度扫描
+npm run test:all       # 先 build，再跑当前已接入的本地自动化套件（不含真实云端 smoke）
 node scripts/smoke-cloud.cjs   # 真实 CloudBase API 冒烟（会撤回测试记录）
 node scripts/smoke-ui-live.mjs # 真实线上页面冒烟（会撤回测试记录）
 ```
 
+- 本地自动化测试不依赖 `.private`：截图由 `tests/mobile-probe.mjs` 在测试内生成，API 使用内存 MockCloud；不要给单测新增私有凭据/图片依赖。
 - 修改结算/时间/凭证门槛：三套测试都必须动；不能只改 UI 文案或只改单测。
 - 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前记得覆盖。改文案若引入子集外的字，按 `scripts/subset-fonts.py` 说明重做字体子集。
 - 修改服务端后必须 `tcb fn deploy ...` 再跑 `smoke-cloud.cjs` 或真线上验收。

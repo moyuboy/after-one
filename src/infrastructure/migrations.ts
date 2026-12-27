@@ -5,7 +5,7 @@ type Migration = (document: Record<string, unknown>) => unknown;
 /**
  * 版本迁移表：key 为旧版本号，函数负责升级到 key + 1。
  * v1 是首版，暂无迁移；以后改结构时，只在这里追加纯函数迁移并升
- * CURRENT_SCHEMA_VERSION，UI 与领域逻辑无需感知旧格式。
+ * SCHEMA_VERSION，UI 与领域逻辑无需感知旧格式。
  */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
 

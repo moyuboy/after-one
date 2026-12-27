@@ -42,10 +42,12 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
   const titleId = SETTINGS_TITLE_ID;
   const inputRef = useRef<HTMLInputElement>(null);
   const resetTimer = useRef<number | null>(null);
+  const selectTimer = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<BusyAction>(null);
   const [newInviteUrl, setNewInviteUrl] = useState<string | null>(null);
+  const [fallbackInviteUrl, setFallbackInviteUrl] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
   const { tally, activeRound, week } = vm;
   const currentRoundLabel = formatRoundNumber(activeRound.number);
@@ -59,6 +61,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
   useEffect(() => {
     return () => {
       if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+      if (selectTimer.current !== null) window.clearTimeout(selectTimer.current);
     };
   }, []);
 
@@ -76,6 +79,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
     const copied = await copyText(link);
     if (copied) {
       markCopied();
+      if (!newInviteUrl) setFallbackInviteUrl(null);
       setNotice(
         newInviteUrl
           ? '新邀请函已复制。只私聊发给对方，让他用新链接重新入座。'
@@ -83,10 +87,20 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
       );
       return;
     }
-    setNewInviteUrl(link);
     setCopyStatus('failed');
-    setNotice('浏览器不让自动复制，请手动选中上面的链接复制。');
-    window.setTimeout(() => inputRef.current?.select(), 30);
+    if (newInviteUrl) {
+      // 只有轮换成功后的链接才是“新邀请函”，旧链接确实已经失效。
+      setNotice('浏览器不让自动复制，请手动选中上面的新链接复制。');
+    } else {
+      setFallbackInviteUrl(link);
+      setNotice('浏览器不让自动复制，请手动选中下面的当前邀请函链接复制；旧链接仍然有效。');
+    }
+    if (selectTimer.current !== null) window.clearTimeout(selectTimer.current);
+    selectTimer.current = window.setTimeout(() => {
+      selectTimer.current = null;
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }, 30);
   }
 
   async function handleRotate() {
@@ -110,6 +124,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
       return;
     }
     const link = buildInviteUrl(window.location.href, result.value);
+    setFallbackInviteUrl(null);
     setNewInviteUrl(link);
     setCopyStatus('idle');
     setNotice('邀请函已换新，旧链接立刻失效。把下面的新链接私聊发给对方重新入座。');
@@ -136,6 +151,21 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
     store.setPlayerId(nextPlayer);
     setNotice(`已换到${PLAYER_META[nextPlayer].name}的座位。之后交的凭证会记在这位名下，之前交过的不会改。`);
   }
+
+  const shownInviteUrl = newInviteUrl ?? fallbackInviteUrl;
+  const showingNewInvite = newInviteUrl !== null;
+  const inviteBoxTitle = copyStatus === 'failed'
+    ? showingNewInvite
+      ? '复制没成功，请手动复制'
+      : '当前邀请函（未更换）· 复制没成功'
+    : showingNewInvite
+      ? '新的邀请函'
+      : '当前邀请函（未更换）';
+  const inviteBoxTag = showingNewInvite
+    ? '只发给对方 · 旧链接已失效'
+    : copyStatus === 'failed'
+      ? '仍然有效 · 请手动复制'
+      : '仍然有效 · 只私聊发给对方';
 
   return (
     <>
@@ -241,20 +271,23 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
           </div>
         </section>
 
-        {newInviteUrl && (
-          <div className={styles.newLinkBox}>
+        {shownInviteUrl && (
+          <div
+            className={styles.newLinkBox}
+            data-testid={showingNewInvite ? 'rotated-invite-box' : 'current-invite-fallback'}
+          >
             <div className={styles.newLinkHead}>
-              <strong>{copyStatus === 'failed' ? '复制没成功，请手动复制' : '新的邀请函'}</strong>
-              <span>只发给对方 · 旧链接已失效</span>
+              <strong>{inviteBoxTitle}</strong>
+              <span>{inviteBoxTag}</span>
             </div>
             <div className={styles.copyRow}>
               <input
                 ref={inputRef}
                 type="text"
                 className={styles.copyInput}
-                value={newInviteUrl}
+                value={shownInviteUrl}
                 readOnly
-                aria-label="新的邀请函链接"
+                aria-label={showingNewInvite ? '新的邀请函链接' : '当前邀请函链接'}
                 onFocus={(event) => event.currentTarget.select()}
               />
               <button
@@ -263,11 +296,15 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
                 onClick={() => void handleCopyInvite()}
               >
                 {copyStatus === 'copied' ? <IconCheck size={15} /> : <IconCopy size={15} />}
-                {copyStatus === 'copied' ? '已复制' : '复制新链接'}
+                {copyStatus === 'copied' ? '已复制' : showingNewInvite ? '复制新链接' : '复制当前链接'}
                 {copyStatus !== 'copied' && <span className={styles.btnGlyph} aria-hidden="true">▶</span>}
               </button>
             </div>
-            <p>另一台设备要用这条新链接重新入座；入座后记得也告诉对方，别继续点旧链接。</p>
+            <p>
+              {showingNewInvite
+                ? '另一台设备要用这条新链接重新入座；入座后记得也告诉对方，别继续点旧链接。'
+                : '当前邀请函没有更换，旧链接仍然有效。手动复制后私聊发给对方即可，不需要重新入座。'}
+            </p>
           </div>
         )}
 

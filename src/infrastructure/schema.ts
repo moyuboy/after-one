@@ -26,6 +26,7 @@ import {
   type RoundPlay,
   type StickerId,
 } from '../domain/play';
+import { weekdayOfDate } from '../domain/week';
 import { migrateToVersion } from './migrations';
 
 export const MAX_RECORD_COUNT = 20_000;
@@ -102,8 +103,11 @@ export function parseLedgerDocument(raw: unknown): Result<LedgerData, AppError> 
     if (value.closedAt !== null && !isTimestamp(value.closedAt)) {
       return fail('VALIDATION', `账本格式不对：第 ${value.number} 局的封账时间无效。`);
     }
-    if (value.startNight !== null && !isValidDateString(value.startNight)) {
-      return fail('VALIDATION', `账本格式不对：第 ${value.number} 局的起始夜无效。`);
+    if (
+      value.startNight !== null &&
+      (!isValidDateString(value.startNight) || weekdayOfDate(value.startNight) !== 0)
+    ) {
+      return fail('VALIDATION', `账本格式不对：第 ${value.number} 局的起始夜无效（必须是周日）。`);
     }
 
     let play: RoundPlay | undefined;

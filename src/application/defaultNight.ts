@@ -1,6 +1,6 @@
 import { type LedgerData, type PlayerId } from '../domain/model';
 import { addDays, currentNightDate, formatLocalDateTime } from '../domain/night';
-import { getWeekInfo, maxNightForWeek, minNightForWeek } from '../domain/week';
+import { getWeekInfo, maxNightForWeek, minNightForWeek, weekStartNightAt } from '../domain/week';
 import { selectNightRecords } from './selectors';
 
 /** 与 EvidenceSheet 及服务端 config.minBackfillNight 保持一致的最早补记夜。 */
@@ -30,11 +30,14 @@ export interface DefaultNightResult {
 export function selectDefaultNight(data: LedgerData, playerId: PlayerId, now: Date): DefaultNightResult {
   const activeRound = data.rounds.find((round) => round.id === data.activeRoundId) ?? data.rounds[0];
   const currentNight = currentNightDate(now);
-  const minNight = activeRound?.startNight ? minNightForWeek(activeRound.startNight) : MIN_BACKFILL_NIGHT;
-  const rawMax = activeRound?.startNight ? maxNightForWeek(activeRound.startNight, currentNight) : currentNight;
+  // 旧局没有 startNight 时，与服务端 checkNightWritable 一样以当前自然周起始夜为锚点，
+  // 不能拿 currentNight 冒充周日；没有可用的当前局时退回最早可补记日。
+  const weekAnchor = activeRound ? activeRound.startNight ?? weekStartNightAt(now) : null;
+  const minNight = weekAnchor ? minNightForWeek(weekAnchor) : MIN_BACKFILL_NIGHT;
+  const rawMax = weekAnchor ? maxNightForWeek(weekAnchor, currentNight) : currentNight;
   const maxNight = rawMax < minNight ? minNight : rawMax;
 
-  const week = activeRound?.startNight ? getWeekInfo(activeRound.startNight, now) : null;
+  const week = weekAnchor ? getWeekInfo(weekAnchor, now) : null;
   const hour = Number(formatLocalDateTime(now).slice(11, 13));
   const prevNight = addDays(currentNight, -1);
   const prevInWeek = prevNight >= minNight && prevNight <= maxNight;

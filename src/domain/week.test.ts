@@ -70,6 +70,14 @@ describe('按自然工作周比拼规则（周日~周四比拼，周五六休息
       '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24',
     ]);
   });
+
+  it('isNightInCompetingWeek 额外要求目标夜本身是周日~周四（防御非周日 startNight）', () => {
+    // 防御性调用：startNight 非周日时日期区间会罩住周五/周六，但这两天仍不算比拼夜。
+    expect(isNightInCompetingWeek('2026-12-23', '2026-12-23')).toBe(true); // 周三
+    expect(isNightInCompetingWeek('2026-12-24', '2026-12-23')).toBe(true); // 周四
+    expect(isNightInCompetingWeek('2026-12-25', '2026-12-23')).toBe(false); // 周五
+    expect(isNightInCompetingWeek('2026-12-26', '2026-12-23')).toBe(false); // 周六
+  });
 });
 
 function weekdayOf(y: number, m: number, d: number): number {

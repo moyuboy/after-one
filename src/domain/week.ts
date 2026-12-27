@@ -76,7 +76,11 @@ export function getWeekInfo(startNight: string, now: Date): WeekInfo {
 
 /** 判断 nightDate 是否属于该周允许比拼/提交的 5 个夜（周日至周四）。 */
 export function isNightInCompetingWeek(nightDate: string, startNight: string): boolean {
-  return nightDate >= startNight && nightDate <= addDays(startNight, WEEK_COMPETING_NIGHTS - 1);
+  return (
+    isCompetingWeekday(nightDate) &&
+    nightDate >= startNight &&
+    nightDate <= addDays(startNight, WEEK_COMPETING_NIGHTS - 1)
+  );
 }
 
 /** 该轮最早可提交日期（min）：本周起始夜（周日）。 */

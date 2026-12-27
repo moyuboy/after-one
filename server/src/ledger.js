@@ -131,7 +131,9 @@ function validateLedgerData(data) {
     if (!Number.isInteger(value.number) || value.number < 1 || roundNumbers.has(value.number)) return '局数无效或重复';
     if (!isTimestamp(value.createdAt)) return '局创建时间无效';
     if (value.closedAt !== null && !isTimestamp(value.closedAt)) return '局封账时间无效';
-    if (value.startNight !== null && !isValidDateString(value.startNight)) return '局起始夜无效';
+    if (value.startNight !== null && (!isValidDateString(value.startNight) || weekdayOfDate(value.startNight) !== 0)) {
+      return '局起始夜无效或不是周日';
+    }
     if (value.play !== undefined) {
       const playError = validateRoundPlay(value.play);
       if (playError) return `互动数据无效：${playError}`;
@@ -206,9 +208,39 @@ function createInitialData(now, roundId, startNight) {
 }
 
 /**
- * 纯函数：仅在当前时刻到达活动周「下周日 18:00」时封账旧活动周并开启新周。
+ * 旧局（startNight 为 null/缺失/无效）的稳定归档锚点：
+ * - 有属于该局的记录：取最早记录夜所在自然周的周日（startNight <= 所有记录夜，不拆不丢历史记录）；
+ * - 无记录：取 createdAt（北京时间）所在自然周的周日；createdAt 过早/过晚导致周日越界时夹到最早合法周日；
+ * - 记录或 createdAt 不可解析、或最早记录早于 1970-01-04（找不到合法周日起点）：返回 null，保持原样不写库。
+ * 锚点只由已存数据推导，之后会随旧局归档写入 startNight，不再随当前时刻漂移。
+ */
+function legacyStartNight(activeRound, records) {
+  const owned = (Array.isArray(records) ? records : []).filter(
+    (record) => record && record.roundId === activeRound.id,
+  );
+  if (owned.length > 0) {
+    let earliest = null;
+    for (const record of owned) {
+      if (!isValidDateString(record.nightDate)) return null;
+      if (earliest === null || record.nightDate < earliest) earliest = record.nightDate;
+    }
+    const anchor = addDays(earliest, -weekdayOfDate(earliest));
+    return isValidDateString(anchor) ? anchor : null;
+  }
+  const created = new Date(activeRound.createdAt);
+  if (Number.isNaN(created.getTime())) return null;
+  const anchor = weekStartNightAt(created);
+  if (isValidDateString(anchor)) return anchor;
+  // createdAt 对应的周日落在 1970..2999 之外：空局没有记录约束，用最早合法周日作为锚点（立即归档）。
+  return '1970-01-04';
+}
+
+/**
+ * 纯函数：到达活动周「下周日 18:00」时封账旧活动周并开启新周；
+ * 旧局（startNight 为 null/缺失/无效）先推导稳定锚点并回填 startNight，到达锚点周的 nextStartInstant 后同样封账。
  * 跨多周未打开只新建一个当前周（startNight 恒为当前所属周的周日），number 按周差递增且严格大于所有已有周。
  * 周末休息期（周五 18:00 ～ 下周日 18:00）与本周尚未开账时绝不切周。
+ * 返回值 changed=true 表示需要落库（旧局回填锚点，或完成封账 + 新周）。
  */
 function ensureWeeklyRounds(data, now, makeId) {
   if (!isPlainObject(data) || !Array.isArray(data.rounds) || data.rounds.length === 0) {
@@ -222,11 +254,31 @@ function ensureWeeklyRounds(data, now, makeId) {
     || null;
   if (!activeRound) return { data, changed: false };
 
-  const startNight = activeRound.startNight || weekStartNightAt(currentNow);
+  const storedStartNight = typeof activeRound.startNight === 'string'
+    && isValidDateString(activeRound.startNight)
+    && weekdayOfDate(activeRound.startNight) === 0
+    ? activeRound.startNight
+    : null;
+  const startNight = storedStartNight || legacyStartNight(activeRound, data.records);
+  if (!startNight) return { data, changed: false };
+  const needsBackfill = startNight !== activeRound.startNight;
+  const anchoredData = needsBackfill
+    ? {
+        ...data,
+        rounds: data.rounds.map((round) =>
+          round.id === activeRound.id ? { ...round, startNight } : round,
+        ),
+      }
+    : data;
+
   const nextStartInstant = ledgerWallTimeToInstant(`${addDays(startNight, 7)}T18:00`).getTime();
-  if (currentNow.getTime() < nextStartInstant) return { data, changed: false };
+  if (currentNow.getTime() < nextStartInstant) {
+    // 旧局只回填锚点、尚未到期：一次性落库固定 startNight，之后不再依赖当前时刻推导。
+    return { data: anchoredData, changed: needsBackfill };
+  }
 
   const nextStartNight = weekStartNightAt(currentNow);
+  if (!isValidDateString(nextStartNight) || weekdayOfDate(nextStartNight) !== 0) return { data, changed: false };
   const weeksElapsed = Math.max(
     1,
     Math.round((Date.parse(`${nextStartNight}T00:00:00Z`) - Date.parse(`${startNight}T00:00:00Z`)) / (7 * 24 * 60 * 60 * 1000)),
@@ -248,10 +300,10 @@ function ensureWeeklyRounds(data, now, makeId) {
 
   return {
     data: {
-      ...data,
+      ...anchoredData,
       activeRoundId: nextRound.id,
       rounds: [
-        ...data.rounds.map((round) =>
+        ...anchoredData.rounds.map((round) =>
           round.id === activeRound.id ? { ...round, closedAt: round.closedAt || stamp } : round,
         ),
         nextRound,

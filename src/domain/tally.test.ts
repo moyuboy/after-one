@@ -8,7 +8,7 @@ const data: LedgerData = {
   activeRoundId: 'r1',
   rounds: [
     { id: 'r1', number: 1, createdAt: '2026-12-20T00:00:00.000Z', closedAt: '2026-12-24T00:00:00.000Z', startNight: null },
-    { id: 'r2', number: 2, createdAt: '2026-12-24T00:00:00.000Z', closedAt: null, startNight: '2026-12-23' },
+    { id: 'r2', number: 2, createdAt: '2026-12-24T00:00:00.000Z', closedAt: null, startNight: '2026-12-20' },
   ],
   records: [
     // 夜 12-20：两人准点

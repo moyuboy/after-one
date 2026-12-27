@@ -16,8 +16,10 @@ import {
   competingNightsOfWeek,
   maxNightForWeek,
   minNightForWeek,
+  weekStartNightAt,
   type WeekInfo,
 } from '../domain/week';
+import { recordsForRound } from './funSelectors';
 
 export interface RecentNight {
   readonly nightDate: string;
@@ -129,15 +131,25 @@ function isInWeek(nightDate: string, startNight: string): boolean {
 }
 
 export function selectRoundOptions(data: LedgerData): readonly RoundOption[] {
+  const recordsByRound = new Map<string, SleepRecord[]>();
+  for (const record of data.records) {
+    const records = recordsByRound.get(record.roundId);
+    if (records) records.push(record);
+    else recordsByRound.set(record.roundId, [record]);
+  }
+
   const counts = new Map<string, { recordCount: number; nights: Set<string> }>();
   for (const round of data.rounds) {
-    counts.set(round.id, { recordCount: 0, nights: new Set<string>() });
-  }
-  for (const record of data.records) {
-    const bucket = counts.get(record.roundId);
-    if (!bucket) continue;
-    bucket.recordCount += 1;
-    bucket.nights.add(record.nightDate);
+    // 与周报/年鉴/当前周统计共用 recordsForRound：现代周只计周日至周四比拼夜；
+    // 旧周 startNight 为 null 时保留只按 roundId 统计的兼容语义。
+    const records = recordsForRound(
+      { ...data, records: recordsByRound.get(round.id) ?? [] },
+      round,
+    );
+    counts.set(round.id, {
+      recordCount: records.length,
+      nights: new Set(records.map((record) => record.nightDate)),
+    });
   }
 
   return [...data.rounds]
@@ -156,7 +168,10 @@ export function selectViewModel(data: LedgerData, now: Date): ViewModel {
   const activeRound = getActiveRound(data);
   // 统计只算本周比拼夜（周日至周四、且在本周 startNight 范围内的记录）：
   // 构造一个只含可比拼夜记录的临时 data 交给 tallyRound，确保周五/周六历史数据即使存在也绝不污染比分。
+  // 旧局没有 startNight 时，提交窗口/周状态与服务端一样以当前自然周起始夜（weekStartNightAt(now)）为锚点，
+  // 不能拿 currentNight 冒充周日；比分仍保留旧局只按 roundId 统计全部历史记录的兼容语义。
   const startNight = activeRound.startNight;
+  const weekAnchor = startNight ?? weekStartNightAt(now);
   const filteredRecords = startNight === null
     ? data.records.filter((r) => r.roundId === activeRound.id)
     : data.records.filter(
@@ -167,11 +182,12 @@ export function selectViewModel(data: LedgerData, now: Date): ViewModel {
 
   // 近 7 夜展示：优先展示本周 5 个比拼夜 + 已过的周五/周六（周末卡片带 inCompetition=false 标识「周末不计」），
   // 若本周还有未来的比拼夜不放进「已过的近夜」列表；周末时把本周 5 个夜完整展示出来方便核对。
-  const week = getWeekInfo(startNight ?? currentNight, now);
+  const week = getWeekInfo(weekAnchor, now);
   const recentNights = buildWeekNightsList(data, activeRound, currentNight, week);
 
-  const minNight = startNight !== null ? minNightForWeek(startNight) : currentNight;
-  const maxNight = startNight !== null ? maxNightForWeek(startNight, currentNight) : currentNight;
+  const minNight = minNightForWeek(weekAnchor);
+  const rawMaxNight = maxNightForWeek(weekAnchor, currentNight);
+  const maxNight = rawMaxNight < minNight ? minNight : rawMaxNight;
 
   let weekStatusLabel = '本周比拼进行中（周日至周四 5 夜）';
   if (week.status === 'not_started') {
@@ -191,7 +207,7 @@ export function selectViewModel(data: LedgerData, now: Date): ViewModel {
     week,
     submitMinNight: minNight,
     submitMaxNight: maxNight,
-    weekNights: startNight !== null ? competingNightsOfWeek(startNight) : [currentNight],
+    weekNights: competingNightsOfWeek(weekAnchor),
     canSubmit: week.isOpen,
     weekStatusLabel,
   };

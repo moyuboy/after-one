@@ -47,13 +47,15 @@ function resolveApiBase(): string {
 
 export const API_BASE = resolveApiBase();
 
+const TIMEOUT_MESSAGE = '连接账本超时了，请检查网络后再试一次。';
+
 function isAppErrorCode(value: unknown): value is AppErrorCode {
   return typeof value === 'string' && (ERROR_CODES as readonly string[]).includes(value);
 }
 
 function networkMessage(error: unknown): string {
   if (error instanceof DOMException && error.name === 'AbortError') {
-    return '连接账本超时了，请检查网络后再试一次。';
+    return TIMEOUT_MESSAGE;
   }
   return '现在连不上账本。请检查网络（或是否开了飞行模式），再试一次。';
 }
@@ -71,62 +73,74 @@ async function requestJson<T>(
     : body === undefined
       ? null
       : 'application/json';
-  let response: Response;
   try {
-    response = await fetch(`${apiBase}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-        ...(contentType ? { 'Content-Type': contentType } : {}),
-      },
-      body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-  } catch (error) {
+    let response: Response;
+    try {
+      response = await fetch(`${apiBase}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          ...(contentType ? { 'Content-Type': contentType } : {}),
+        },
+        body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return fail('NETWORK', TIMEOUT_MESSAGE);
+      return fail('NETWORK', networkMessage(error));
+    }
+
+    let payload: Record<string, unknown> | null = null;
+    let bodyError: unknown = null;
+    let bodyFailed = false;
+    try {
+      const parsed = await response.json();
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        payload = parsed as Record<string, unknown>;
+      }
+    } catch (error) {
+      bodyFailed = true;
+      bodyError = error;
+    }
+
+    if (bodyFailed) {
+      // 超时必须覆盖完整响应体：头到了但 body 读不动，也按超时/网络错误返回。
+      if (controller.signal.aborted) return fail('NETWORK', TIMEOUT_MESSAGE);
+      if (!(bodyError instanceof SyntaxError)) return fail('NETWORK', networkMessage(bodyError));
+    }
+
+    if (!response.ok || payload?.ok === false) {
+      const serverCode = payload?.code;
+      if (response.status === 401) {
+        return fail('UNAUTHORIZED', '这张邀请函失效了。找对方要一张新的邀请链接，再回到 2 号桌。');
+      }
+      if (response.status === 409) {
+        return fail('CONFLICT', typeof payload?.error === 'string' ? payload.error : '账本刚被对方更新了，已经刷新，请再试一次。');
+      }
+      if (response.status === 413 || serverCode === 'TOO_LARGE') {
+        return fail('TOO_LARGE', typeof payload?.error === 'string' ? payload.error : '截图太大了，请换一张小一点的截图。');
+      }
+      if (response.status === 404 || serverCode === 'NOT_FOUND') {
+        return fail('NOT_FOUND', typeof payload?.error === 'string' ? payload.error : '没有找到这条记录，可能已经被撤回了。');
+      }
+      if (isAppErrorCode(serverCode)) {
+        return fail(serverCode, typeof payload?.error === 'string' ? payload.error : '这次提交没有通过，请检查后再试。');
+      }
+      if (response.status === 400 && typeof payload?.error === 'string') {
+        return fail('VALIDATION', payload.error);
+      }
+      return fail('SERVER', '账本服务暂时开小差，请稍后再试。');
+    }
+
+    if (!payload) {
+      return fail('SERVER', '账本返回了看不懂的内容，请稍后再试。');
+    }
+    return ok(payload as T);
+  } finally {
     clearTimeout(timer);
-    return fail('NETWORK', networkMessage(error));
   }
-  clearTimeout(timer);
-
-  let payload: Record<string, unknown> | null = null;
-  try {
-    const parsed = await response.json();
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      payload = parsed as Record<string, unknown>;
-    }
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok || payload?.ok === false) {
-    const serverCode = payload?.code;
-    if (response.status === 401) {
-      return fail('UNAUTHORIZED', '这张邀请函失效了。找对方要一张新的邀请链接，再回到 2 号桌。');
-    }
-    if (response.status === 409) {
-      return fail('CONFLICT', typeof payload?.error === 'string' ? payload.error : '账本刚被对方更新了，已经刷新，请再试一次。');
-    }
-    if (response.status === 413 || serverCode === 'TOO_LARGE') {
-      return fail('TOO_LARGE', typeof payload?.error === 'string' ? payload.error : '截图太大了，请换一张小一点的截图。');
-    }
-    if (response.status === 404 || serverCode === 'NOT_FOUND') {
-      return fail('NOT_FOUND', typeof payload?.error === 'string' ? payload.error : '没有找到这条记录，可能已经被撤回了。');
-    }
-    if (isAppErrorCode(serverCode)) {
-      return fail(serverCode, typeof payload?.error === 'string' ? payload.error : '这次提交没有通过，请检查后再试。');
-    }
-    if (response.status === 400 && typeof payload?.error === 'string') {
-      return fail('VALIDATION', payload.error);
-    }
-    return fail('SERVER', '账本服务暂时开小差，请稍后再试。');
-  }
-
-  if (!payload) {
-    return fail('SERVER', '账本返回了看不懂的内容，请稍后再试。');
-  }
-  return ok(payload as T);
 }
 
 function parseSnapshot(body: Record<string, unknown>): Result<RemoteSnapshot, AppError> {
@@ -158,8 +172,37 @@ function parseSnapshot(body: Record<string, unknown>): Result<RemoteSnapshot, Ap
   });
 }
 
-export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
+export interface CloudGatewayTimeouts {
+  getState?: number;
+  submitEvidence?: number;
+  deleteEvidence?: number;
+  updateEvidenceTime?: number;
+  startNewRound?: number;
+  play?: number;
+  rotateInvite?: number;
+  getEvidenceUrl?: number;
+}
+
+export interface CloudGatewayOptions {
+  /** 测试可注入更短的超时预算；生产使用默认值。 */
+  readonly timeouts?: CloudGatewayTimeouts;
+}
+
+const DEFAULT_TIMEOUTS: Required<CloudGatewayTimeouts> = {
+  getState: 15_000,
+  submitEvidence: 45_000,
+  deleteEvidence: 25_000,
+  updateEvidenceTime: 20_000,
+  startNewRound: 25_000,
+  play: 20_000,
+  rotateInvite: 25_000,
+  getEvidenceUrl: 20_000,
+};
+
+export function createCloudGateway(apiBase = API_BASE, options: CloudGatewayOptions = {}): LedgerGateway {
   const base = apiBase.replace(/\/+$/, '');
+  const timeoutMs = (method: keyof CloudGatewayTimeouts): number =>
+    options.timeouts?.[method] ?? DEFAULT_TIMEOUTS[method];
 
   async function stateRequest(
     token: string,
@@ -173,7 +216,7 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
 
   return {
     getState(token: string): Promise<Result<RemoteSnapshot>> {
-      return stateRequest(token, '/api/state', { timeoutMs: 15_000 });
+      return stateRequest(token, '/api/state', { timeoutMs: timeoutMs('getState') });
     },
 
     submitEvidence(token: string, input: EvidenceUpload): Promise<Result<RemoteSnapshot>> {
@@ -189,7 +232,7 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
       });
       return stateRequest(token, `/api/evidence?${params.toString()}`, {
         method: 'POST',
-        timeoutMs: 45_000,
+        timeoutMs: timeoutMs('submitEvidence'),
         rawBody: new Blob([input.image.bytes], { type: 'image/jpeg' }),
         rawContentType: 'image/jpeg',
       });
@@ -199,22 +242,22 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
       token: string,
       input: { playerId: PlayerId; nightDate: string; baseRev: number },
     ): Promise<Result<RemoteSnapshot>> {
-      return stateRequest(token, '/api/delete', { method: 'POST', timeoutMs: 25_000, body: input });
+      return stateRequest(token, '/api/delete', { method: 'POST', timeoutMs: timeoutMs('deleteEvidence'), body: input });
     },
 
     updateEvidenceTime(
       token: string,
       input: { playerId: PlayerId; nightDate: string; clock: string; baseRev: number },
     ): Promise<Result<RemoteSnapshot>> {
-      return stateRequest(token, '/api/update-time', { method: 'POST', timeoutMs: 20_000, body: input });
+      return stateRequest(token, '/api/update-time', { method: 'POST', timeoutMs: timeoutMs('updateEvidenceTime'), body: input });
     },
 
     startNewRound(token: string, baseRev: number): Promise<Result<RemoteSnapshot>> {
-      return stateRequest(token, '/api/round/new', { method: 'POST', timeoutMs: 25_000, body: { baseRev } });
+      return stateRequest(token, '/api/round/new', { method: 'POST', timeoutMs: timeoutMs('startNewRound'), body: { baseRev } });
     },
 
     play(token: string, input: PlayInput): Promise<Result<RemoteSnapshot>> {
-      return stateRequest(token, '/api/play', { method: 'POST', timeoutMs: 20_000, body: input });
+      return stateRequest(token, '/api/play', { method: 'POST', timeoutMs: timeoutMs('play'), body: input });
     },
 
     async rotateInvite(
@@ -224,7 +267,7 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
     ): Promise<Result<{ token: string; snapshot: RemoteSnapshot }>> {
       const response = await requestJson<Record<string, unknown>>(token, base, '/api/rotate', {
         method: 'POST',
-        timeoutMs: 25_000,
+        timeoutMs: timeoutMs('rotateInvite'),
         body: { baseRev, newToken: nextToken },
       });
       if (!response.ok) return response;
@@ -241,7 +284,7 @@ export function createCloudGateway(apiBase = API_BASE): LedgerGateway {
         token,
         base,
         `/api/evidence-url?evidenceId=${encodeURIComponent(evidenceId)}`,
-        { timeoutMs: 20_000 },
+        { timeoutMs: timeoutMs('getEvidenceUrl') },
       );
       if (!response.ok) return response;
       if (typeof response.value.url !== 'string' || typeof response.value.expiresIn !== 'number') {
