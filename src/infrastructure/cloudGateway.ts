@@ -113,23 +113,34 @@ async function requestJson<T>(
 
     if (!response.ok || payload?.ok === false) {
       const serverCode = payload?.code;
+      const serverMessage = typeof payload?.error === 'string' ? payload.error : null;
       if (response.status === 401) {
         return fail('UNAUTHORIZED', '这张邀请函失效了。找对方要一张新的邀请链接，再回到 2 号桌。');
       }
-      if (response.status === 409) {
-        return fail('CONFLICT', typeof payload?.error === 'string' ? payload.error : '账本刚被对方更新了，已经刷新，请再试一次。');
-      }
-      if (response.status === 413 || serverCode === 'TOO_LARGE') {
-        return fail('TOO_LARGE', typeof payload?.error === 'string' ? payload.error : '截图太大了，请换一张小一点的截图。');
-      }
-      if (response.status === 404 || serverCode === 'NOT_FOUND') {
-        return fail('NOT_FOUND', typeof payload?.error === 'string' ? payload.error : '没有找到这条记录，可能已经被撤回了。');
-      }
+      // 服务端细分错误码优先于 HTTP 状态：409 可能是 ROUND（已换周）而不是普通 CONFLICT，
+      // 客户端要据此选择刷新与提示，不能一律改写成 CONFLICT。
       if (isAppErrorCode(serverCode)) {
-        return fail(serverCode, typeof payload?.error === 'string' ? payload.error : '这次提交没有通过，请检查后再试。');
+        const fallback =
+          serverCode === 'TOO_LARGE'
+            ? '截图太大了，请换一张小一点的截图。'
+            : serverCode === 'NOT_FOUND'
+              ? '没有找到这条记录，可能已经被撤回了。'
+              : serverCode === 'CONFLICT'
+                ? '账本刚被对方更新了，已经刷新，请再试一次。'
+                : '这次提交没有通过，请检查后再试。';
+        return fail(serverCode, serverMessage ?? fallback);
       }
-      if (response.status === 400 && typeof payload?.error === 'string') {
-        return fail('VALIDATION', payload.error);
+      if (response.status === 409) {
+        return fail('CONFLICT', serverMessage ?? '账本刚被对方更新了，已经刷新，请再试一次。');
+      }
+      if (response.status === 413) {
+        return fail('TOO_LARGE', serverMessage ?? '截图太大了，请换一张小一点的截图。');
+      }
+      if (response.status === 404) {
+        return fail('NOT_FOUND', serverMessage ?? '没有找到这条记录，可能已经被撤回了。');
+      }
+      if (response.status === 400 && serverMessage) {
+        return fail('VALIDATION', serverMessage);
       }
       return fail('SERVER', '账本服务暂时开小差，请稍后再试。');
     }
@@ -287,10 +298,17 @@ export function createCloudGateway(apiBase = API_BASE, options: CloudGatewayOpti
         { timeoutMs: timeoutMs('getEvidenceUrl') },
       );
       if (!response.ok) return response;
-      if (typeof response.value.url !== 'string' || typeof response.value.expiresIn !== 'number') {
+      const { url, expiresIn } = response.value;
+      if (
+        typeof url !== 'string' ||
+        url.trim().length === 0 ||
+        typeof expiresIn !== 'number' ||
+        !Number.isFinite(expiresIn) ||
+        expiresIn <= 0
+      ) {
         return fail('SERVER', '凭证图片地址暂时拿不到，请稍后再试。');
       }
-      return ok({ url: response.value.url, expiresIn: response.value.expiresIn });
+      return ok({ url, expiresIn });
     },
   };
 }

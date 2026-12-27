@@ -1,6 +1,6 @@
 import { fail, ok, type AppError, type EvidenceUpload, type LedgerGateway, type PlayInput, type RemoteSnapshot, type Result, type SessionData, type SessionStorage, type SnapshotCache } from './ports';
 import { extractInviteToken, extractTokenFromHash, generateInviteToken, isPlausibleInviteToken } from './invite';
-import type { PlayerId } from '../domain/model';
+import { isPlayerId, type PlayerId } from '../domain/model';
 import type { DishId, GoalId, StickerId } from '../domain/play';
 import { parseLedgerDocument } from '../infrastructure/schema';
 
@@ -97,6 +97,19 @@ export function createLedgerStore({
   /** 当前快照属于哪张邀请函；rev 比较只在同一所有者内进行，换 token 后不拿旧账本版本比较。 */
   let snapshotOwner: string | null = null;
   let inFlightRotation: Promise<Result<string>> | null = null;
+  /** 写会话期间抑制 storage watcher，避免测试桩/同步派发把本标签页自己的写入当成外部变更。 */
+  let sessionWriteDepth = 0;
+  /** URL hash 里待验证的 token；验证成功前不覆盖已保存会话与缓存。 */
+  let deferredHashToken: string | null = null;
+
+  function writeSession(data: SessionData): void {
+    sessionWriteDepth += 1;
+    try {
+      sessionStorage.write(data);
+    } finally {
+      sessionWriteDepth -= 1;
+    }
+  }
 
   const initialSession = sessionStorage.read();
   const savedToken = isPlausibleInviteToken(initialSession.token) ? initialSession.token : null;
@@ -108,10 +121,18 @@ export function createLedgerStore({
 
   let token: string | null = savedToken;
   if (hashToken) {
-    token = hashToken;
-    pendingToken = null;
-    cache.clear();
-    sessionStorage.write({ token, playerId, pendingToken: null });
+    if (!savedToken || hashToken === savedToken) {
+      token = hashToken;
+      pendingToken = null;
+      cache.clear();
+      writeSession({ token, playerId, pendingToken: null });
+    } else {
+      // 已经保存着另一张邀请函：先验证 #k=，验证通过前不覆盖 session/cache。
+      // 这样旧书签/旧链接失效时还能回退到本机已保存的新会话；新链接有效时再无缝切换。
+      token = hashToken;
+      pendingToken = null;
+      deferredHashToken = hashToken;
+    }
     onHashConsumed?.();
   }
   if (pendingToken === token) pendingToken = null;
@@ -122,7 +143,7 @@ export function createLedgerStore({
   let message: string | null = null;
 
   if (token) {
-    const cached = validCachedSnapshot(cache.read(token));
+    const cached = deferredHashToken ? null : validCachedSnapshot(cache.read(token));
     if (cached) {
       snapshot = cached;
       snapshotOwner = token;
@@ -135,6 +156,7 @@ export function createLedgerStore({
   }
 
   let state: LedgerStoreState = { token, playerId, snapshot, phase, sync, serverOffsetMs: 0, message };
+  sessionStorage.watch?.(handleExternalSession);
 
   function emit(): void {
     for (const listener of [...listeners]) listener();
@@ -147,7 +169,7 @@ export function createLedgerStore({
 
   function persistSession(): void {
     const data: SessionData = { token: state.token, playerId: state.playerId, pendingToken };
-    sessionStorage.write(data);
+    writeSession(data);
   }
 
   /**
@@ -162,19 +184,23 @@ export function createLedgerStore({
     const storedToken = isPlausibleInviteToken(stored.token) ? stored.token : null;
     const storedPending = isPlausibleInviteToken(stored.pendingToken) ? stored.pendingToken : null;
     const storedTokenReplacement = storedToken && storedToken !== failedToken ? storedToken : null;
-    const replacement =
-      storedTokenReplacement ??
-      (storedPending && storedPending !== failedToken ? storedPending : null);
+    const storedPendingReplacement = storedPending && storedPending !== failedToken ? storedPending : null;
+    // 落盘可能失败（隐私模式/配额）或被另一标签页的旧会话覆盖；本标签页内存里的 pending 仍是恢复凭据。
+    const localPending = pendingToken && pendingToken !== failedToken ? pendingToken : null;
+    const replacement = storedTokenReplacement ?? localPending ?? storedPendingReplacement;
 
     if (replacement) {
+      deferredHashToken = null;
       token = replacement;
       // 采用已经落盘的新 token 时，保留它名下尚未确认的轮换；不能抹掉另一标签页留下的恢复凭据。
       pendingToken =
-        storedTokenReplacement && storedPending && storedPending !== replacement && storedPending !== failedToken
-          ? storedPending
+        storedTokenReplacement &&
+        storedPendingReplacement &&
+        storedPendingReplacement !== storedTokenReplacement
+          ? storedPendingReplacement
           : null;
       snapshotOwner = null;
-      sessionStorage.write({ token: replacement, playerId: state.playerId, pendingToken });
+      writeSession({ token: replacement, playerId: state.playerId, pendingToken });
       setState({
         token: replacement,
         snapshot: null,
@@ -189,11 +215,12 @@ export function createLedgerStore({
       return;
     }
 
+    deferredHashToken = null;
     cache.clear();
     token = null;
     pendingToken = null;
     snapshotOwner = null;
-    sessionStorage.write({ token: null, playerId: state.playerId, pendingToken: null });
+    writeSession({ token: null, playerId: state.playerId, pendingToken: null });
     setState({
       token: null,
       snapshot: null,
@@ -258,6 +285,13 @@ export function createLedgerStore({
     }
     snapshotEpoch += 1;
     snapshotOwner = forToken;
+    if (deferredHashToken === forToken) {
+      // #k= 已确认可用：此刻才覆盖已保存会话与旧缓存，避免失效的旧 hash 吃掉新会话。
+      deferredHashToken = null;
+      cache.clear();
+      pendingToken = null;
+      writeSession({ token: forToken, playerId: state.playerId, pendingToken: null });
+    }
     // 响应时间只用于当前页面校准时钟，不写进离线缓存，避免下次离线把旧时间当成现在。
     cache.write(forToken, next.serverNow === undefined
       ? next
@@ -273,6 +307,78 @@ export function createLedgerStore({
       message: null,
     });
     return ok(undefined);
+  }
+
+  /**
+   * 另一个标签页更新了共享会话（轮换/重新入座/换座位/退出本机）后的对齐。
+   * 同一 token 的旧写入（例如旧标签页换座位时 pending 还是旧值）不能把别人的新 token 或
+   * 待确认轮换覆盖回去；外部清除 token 时本标签页也必须真正离席。
+   */
+  function handleExternalSession(): void {
+    if (sessionWriteDepth > 0) return;
+    const stored = sessionStorage.read();
+    const storedToken = isPlausibleInviteToken(stored.token) ? stored.token : null;
+    const storedPending = isPlausibleInviteToken(stored.pendingToken) ? stored.pendingToken : null;
+    const storedPlayer = isPlayerId(stored.playerId) ? stored.playerId : null;
+
+    if (!storedToken) {
+      if (state.token === null) return;
+      cache.clear();
+      snapshotEpoch += 1;
+      deferredHashToken = null;
+      token = null;
+      pendingToken = null;
+      snapshot = null;
+      snapshotOwner = null;
+      setState({
+        token: null,
+        playerId: storedPlayer,
+        snapshot: null,
+        phase: 'invite',
+        sync: 'idle',
+        serverOffsetMs: 0,
+        message: null,
+      });
+      return;
+    }
+
+    const nextPending = storedPending && storedPending !== storedToken ? storedPending : null;
+    if (storedToken !== state.token) {
+      snapshotEpoch += 1;
+      deferredHashToken = null;
+      token = storedToken;
+      pendingToken = nextPending;
+      snapshotOwner = null;
+      const cached = validCachedSnapshot(cache.read(storedToken));
+      const nextPlayer = storedPlayer ?? state.playerId;
+      playerId = nextPlayer;
+      snapshot = cached;
+      if (cached) snapshotOwner = storedToken;
+      setState({
+        token: storedToken,
+        playerId: nextPlayer,
+        snapshot: cached,
+        phase: cached ? 'ready' : 'loading',
+        sync: 'syncing',
+        serverOffsetMs: 0,
+        message: null,
+      });
+      void refresh({ silent: cached !== null });
+      return;
+    }
+
+    // 同一 token：同步另一标签页换的座位；pending 只向外部的非空新值对齐，
+    // 不让旧标签页清空本标签页尚在恢复中的 pendingToken。
+    let playerChanged = false;
+    if (storedPlayer !== null && storedPlayer !== state.playerId) {
+      playerId = storedPlayer;
+      playerChanged = true;
+    }
+    if (nextPending && nextPending !== pendingToken) pendingToken = nextPending;
+    if (playerChanged) {
+      state = { ...state, playerId };
+      emit();
+    }
   }
 
   async function refresh({ silent = false, force = false }: { silent?: boolean; force?: boolean } = {}): Promise<Result<void>> {
@@ -345,11 +451,12 @@ export function createLedgerStore({
     if (nextToken !== state.token) {
       cache.clear();
       snapshotEpoch += 1;
+      deferredHashToken = null;
       token = nextToken;
       pendingToken = null;
       snapshot = null;
       snapshotOwner = null;
-      sessionStorage.write({ token: nextToken, playerId: state.playerId, pendingToken: null });
+      writeSession({ token: nextToken, playerId: state.playerId, pendingToken: null });
       setState({
         token: nextToken,
         snapshot: null,
@@ -389,7 +496,13 @@ export function createLedgerStore({
     if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次结果没有写进账本。');
     if (result.ok) return acceptSnapshot(result.value, activeToken);
     if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
-    else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
+    else if (result.error.code === 'CONFLICT') {
+      // 服务端 CAS 失败说明账本已被对方更新；先强制刷新到最新版本，再提示用户重交，
+      // 不让“已刷新”的提示停留在旧快照上（表单里的图片和时间仍由调用方保留）。
+      const refreshed = await refresh({ silent: true, force: true });
+      if (!refreshed.ok) return refreshed;
+      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再交一次。');
+    } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
       if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
     }
     return result;
@@ -513,7 +626,7 @@ export function createLedgerStore({
     token = nextToken;
     pendingToken = null;
     cache.clear();
-    sessionStorage.write({ token: nextToken, playerId: state.playerId, pendingToken: null });
+    writeSession({ token: nextToken, playerId: state.playerId, pendingToken: null });
     state = { ...state, token: nextToken };
     return acceptSnapshot(nextSnapshot, nextToken);
   }
@@ -667,11 +780,12 @@ export function createLedgerStore({
   function signOutLocal(): void {
     cache.clear();
     snapshotEpoch += 1;
+    deferredHashToken = null;
     token = null;
     pendingToken = null;
     snapshot = null;
     snapshotOwner = null;
-    sessionStorage.write({ token: null, playerId: null, pendingToken: null });
+    writeSession({ token: null, playerId: null, pendingToken: null });
     setState({ token: null, playerId: null, snapshot: null, phase: 'invite', sync: 'idle', serverOffsetMs: 0, message: null });
   }
 

@@ -9,6 +9,7 @@ const { createInitialData, ensureWeeklyRounds, validateLedgerData } = require('.
 const { weekStartNightAt, weekdayOfDate } = require('../src/week');
 const { sha256 } = require('../src/http');
 const { MAX_PENDING_DELETES, MAX_DELETES_PER_REQUEST } = require('../src/store');
+const { detectImage, crc32 } = require('../src/images');
 const {
   PLAYERS, STICKER_IDS, GOAL_IDS, DISH_IDS, validateRoundPlay,
 } = require('../src/play');
@@ -24,8 +25,12 @@ const NEXT_SUNDAY_1805 = '2026-12-27T10:05:00.000Z'; // 下周日 18:05 北京�
 function fakeJpeg(size = 1024, marker = 0x55) {
   const header = [
     0xff, 0xd8,
-    0xff, 0xe0, 0x00, 0x0a, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00,
-    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+    // APP0 JFIF
+    0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+    // SOF0：8 位精度、高 2532、宽 1170、3 个分量
+    0xff, 0xc0, 0x00, 0x11, 0x08, 0x09, 0xe4, 0x04, 0x92, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+    // SOS：3 个分量
+    0xff, 0xda, 0x00, 0x0c, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00,
   ];
   const buffer = Buffer.alloc(size, marker);
   Buffer.from(header).copy(buffer, 0);
@@ -201,6 +206,36 @@ function riffWebp(chunks) {
   file.write('WEBP', 8, 'ascii');
   body.copy(file, 12);
   return file;
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function pngChunk(type, data) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+
+function makePng({
+  width = 2, height = 2, bitDepth = 8, colorType = 2,
+  compression = 0, filter = 0, interlace = 0, withIdat = true, withText = false,
+} = {}) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = bitDepth;
+  ihdr[9] = colorType;
+  ihdr[10] = compression;
+  ihdr[11] = filter;
+  ihdr[12] = interlace;
+  const chunks = [pngChunk('IHDR', ihdr)];
+  if (withText) chunks.push(pngChunk('tEXt', Buffer.from('Comment\0not-an-image')));
+  if (withIdat) chunks.push(pngChunk('IDAT', Buffer.from([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01])));
+  chunks.push(pngChunk('IEND', Buffer.alloc(0)));
+  return Buffer.concat([PNG_SIGNATURE, ...chunks]);
 }
 
 function tinyVp8Payload(width = 1, height = 1) {
@@ -2427,4 +2462,148 @@ test('待删队列有界限流：删除持续失败最多积累上限条，超�
   assert.equal(normalDelete.body.data.records.length, 0);
   assert.equal(s.getDoc().pendingDeletes.length, 0);
   assert.equal(s.cloud.files.size, 0);
+});
+
+test('旧归档局 startNight 非周日/缺失：读取和写入都会规范化自愈，不再让整本账本 500', async () => {
+  const s = setup();
+  const doc = s.getDoc();
+  const legacyRecord = {
+    id: 'rec_legacy', roundId: 'round_legacy_thu', playerId: 'moyu', nightDate: '2026-12-18',
+    sleptAt: '2026-12-19T01:00', createdAt: '2026-12-19T01:00:00.000Z', updatedAt: '2026-12-19T01:00:00.000Z',
+    evidence: {
+      id: 'ev_0000000000000001', sha256: 'a'.repeat(64), mime: 'image/jpeg', bytes: 64,
+      width: 10, height: 10, submittedAt: '2026-12-19T01:00:00.000Z',
+    },
+  };
+  doc.data = {
+    schemaVersion: 1,
+    activeRoundId: 'round_initial',
+    rounds: [
+      {
+        id: 'round_legacy_thu', number: 1, createdAt: '2026-12-03T03:00:00.000Z',
+        closedAt: '2026-12-17T03:00:00.000Z', startNight: '2026-12-17', // 旧版 round/new 写入的周四日期
+      },
+      {
+        id: 'round_legacy_missing', number: 2, createdAt: '2026-12-10T03:00:00.000Z',
+        closedAt: '2026-12-18T03:00:00.000Z', // 早期文档缺失 startNight 字段
+      },
+      { ...doc.data.rounds[0], number: 3 },
+    ],
+    records: [legacyRecord],
+  };
+  assert.match(validateLedgerData(doc.data) || '', /周日/);
+
+  const healed = await s.call('GET', '/api/state');
+  assert.equal(healed.status, 200, JSON.stringify(healed.body));
+  assert.equal(healed.body.rev, 2, '规范化只写一次');
+  const thu = healed.body.data.rounds.find((round) => round.id === 'round_legacy_thu');
+  const missing = healed.body.data.rounds.find((round) => round.id === 'round_legacy_missing');
+  const active = healed.body.data.rounds.find((round) => round.id === 'round_initial');
+  assert.equal(thu.startNight, '2026-12-13', '非周日旧日期收敛到所在自然周的周日');
+  assert.equal(missing.startNight, null, '缺失字段显式写成 null，沿用旧周兼容语义');
+  assert.equal(active.startNight, '2026-12-20', '当前周不受影响');
+  assert.deepEqual(healed.body.data.records, [legacyRecord], '历史记录原样保留');
+  assert.equal(validateLedgerData(healed.body.data), null);
+
+  const stable = await s.call('GET', '/api/state');
+  assert.equal(stable.body.rev, healed.body.rev, '修复后再次读取不再写库');
+
+  // 旧版归档局唯一记录在周五（非比拼夜）：规范化后不再被当成有比拼夜凭证，不能领饭票
+  const beforeRedeem = docSnapshot(s);
+  const redeemLegacy = await s.call('POST', '/api/play', {
+    body: { action: 'redeem', playerId: 'moyu', roundId: 'round_legacy_thu', baseRev: healed.body.rev },
+  });
+  assert.equal(redeemLegacy.status, 400, JSON.stringify(redeemLegacy.body));
+  assert.equal(redeemLegacy.body.code, 'VALIDATION');
+  assert.deepEqual(docSnapshot(s), beforeRedeem);
+
+  // 修复后普通写接口恢复可用
+  const played = await s.call('POST', '/api/play', {
+    body: { action: 'sticker', playerId: 'moyu', roundId: 'round_initial', baseRev: healed.body.rev, sticker: 'early-sleep' },
+  });
+  assert.equal(played.status, 200, JSON.stringify(played.body));
+  assert.equal(played.body.rev, healed.body.rev + 1);
+  assert.equal(validateLedgerData(played.body.data), null);
+
+  // 不先 GET，直接写也能在 transform 内自愈（修前该请求 500：写入前校验失败：局起始夜无效或不是周日）
+  const direct = setup();
+  const directDoc = direct.getDoc();
+  directDoc.data = {
+    ...directDoc.data,
+    rounds: [
+      {
+        id: 'round_legacy_thu', number: 1, createdAt: '2026-12-03T03:00:00.000Z',
+        closedAt: '2026-12-17T03:00:00.000Z', startNight: '2026-12-17',
+      },
+      { ...directDoc.data.rounds[0], number: 2 },
+    ],
+  };
+  assert.match(validateLedgerData(directDoc.data) || '', /周日/);
+  const directPlay = await direct.call('POST', '/api/play', {
+    body: { action: 'sticker', playerId: 'moyu', roundId: 'round_initial', baseRev: 1, sticker: 'wait-you' },
+  });
+  assert.equal(directPlay.status, 200, JSON.stringify(directPlay.body));
+  const directHealed = directPlay.body.data.rounds.find((round) => round.id === 'round_legacy_thu');
+  assert.equal(directHealed.startNight, '2026-12-13');
+  assert.equal(validateLedgerData(directPlay.body.data), null);
+});
+
+test('图片结构校验：拒绝无帧头/零尺寸 JPEG 与无 IDAT/非法 IHDR 的 PNG，合法样本仍通过', async () => {
+  // 修前可通过的伪造壳：只有 SOI + 2 字节 APP0 + 合法长度 SOS + 任意填充 + EOI，没有 SOF 帧头
+  const noFrame = Buffer.alloc(64, 0x41);
+  Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x02, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00])
+    .copy(noFrame, 0);
+  noFrame[62] = 0xff;
+  noFrame[63] = 0xd9;
+
+  // 有 SOF 但宽高为 0
+  const zeroDims = fakeJpeg();
+  zeroDims.writeUInt16BE(0, 25);
+  zeroDims.writeUInt16BE(0, 27);
+
+  // 有 COF 但 SOS 段声明长度与分量数不匹配
+  const badSosLen = fakeJpeg();
+  badSosLen[42] = 0x0d;
+
+  // 有 SOF/SOS 但 SOS 头后没有任何扫描数据，直接 EOI
+  const noScanData = Buffer.concat([fakeJpeg().subarray(0, 53), Buffer.from([0xff, 0xd9])]);
+
+  // 合法 IHDR 但没有 IDAT，仅用 tEXt 撑过 57 字节下限
+  const noIdat = makePng({ withIdat: false, withText: true });
+  const zeroPng = makePng({ width: 0, height: 0 });
+  const badDepthPng = makePng({ bitDepth: 3 });
+  const badColorPng = makePng({ colorType: 5 });
+  const badInterlacePng = makePng({ interlace: 2 });
+
+  assert.equal(detectImage(makePng()).mime, 'image/png');
+  assert.equal(detectImage(fakeJpeg()).mime, 'image/jpeg');
+
+  const invalid = [
+    ['JPEG 无 SOF 帧头', 'image/jpeg', noFrame],
+    ['JPEG 帧头宽高为 0', 'image/jpeg', zeroDims],
+    ['JPEG SOS 段长度不匹配', 'image/jpeg', badSosLen],
+    ['JPEG 没有任何扫描数据', 'image/jpeg', noScanData],
+    ['PNG 没有 IDAT', 'image/png', noIdat],
+    ['PNG IHDR 宽高为 0', 'image/png', zeroPng],
+    ['PNG 非法位深', 'image/png', badDepthPng],
+    ['PNG 非法颜色类型', 'image/png', badColorPng],
+    ['PNG 非法交错方式', 'image/png', badInterlacePng],
+  ];
+  for (const [label, contentType, bytes] of invalid) {
+    assert.equal(detectImage(bytes), null, `${label} 不应被识别为图片`);
+    const s = setup();
+    const before = docSnapshot(s);
+    const res = await s.call('POST', '/api/evidence', {
+      rawBody: bytes,
+      contentType,
+      query: {
+        roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-23', clock: '01:26',
+        width: '1170', height: '2532',
+      },
+    });
+    assert.equal(res.status, 400, `${label}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.code, 'VALIDATION', label);
+    assert.deepEqual(docSnapshot(s), before, `${label} 不得写库`);
+    assert.equal(s.cloud.files.size, 0, `${label} 不得上传云文件`);
+  }
 });

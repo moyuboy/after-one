@@ -22,6 +22,7 @@ const TOKEN3 = 'M1n2B3v4C5x6Z7l8K9j0H1g2F3d4S5a6P7o8I9u0Y1t2R3e4W5q6';
 class MemorySession implements SessionStorage {
   data: SessionData;
   writes = 0;
+  private readonly watchers = new Set<() => void>();
   constructor(data: SessionData = { token: null, playerId: null }) {
     this.data = data;
   }
@@ -31,6 +32,17 @@ class MemorySession implements SessionStorage {
   write(session: SessionData): void {
     this.data = { ...session, pendingToken: session.pendingToken ?? null };
     this.writes += 1;
+  }
+  watch(listener: () => void): () => void {
+    this.watchers.add(listener);
+    return () => {
+      this.watchers.delete(listener);
+    };
+  }
+  /** 模拟另一个标签页改写共享 localStorage 后浏览器派发的 storage 事件。 */
+  externalWrite(session: SessionData): void {
+    this.data = { ...session, pendingToken: session.pendingToken ?? null };
+    for (const listener of [...this.watchers]) listener();
   }
 }
 
@@ -199,6 +211,80 @@ describe('入座：邀请链接与会话', () => {
     expect(store.getState().message).toContain('邀请函失效');
     expect(session.data.token).toBeNull();
     expect(cache.entries.size).toBe(0);
+  });
+
+  it('旧 #k= 链接已失效：回退到已保存的新会话，不丢 token、缓存与座位', async () => {
+    const cache = new MemoryCache();
+    cache.write(TOKEN2, snapshotWith({ rev: 6 }));
+    const fresh = snapshotWith({ rev: 7 });
+    const { gateway, calls } = makeGateway({
+      getState: async (requestToken: string) =>
+        requestToken === TOKEN2 ? ok(fresh) : fail('UNAUTHORIZED', '旧邀请函已失效'),
+    });
+    const session = new MemorySession({ token: TOKEN2, playerId: 'moyu', pendingToken: null });
+    const { store, consumed } = makeStore({
+      gateway,
+      session,
+      cache,
+      token: TOKEN2,
+      playerId: 'moyu',
+      hash: `#k=${TOKEN}`,
+    });
+    // 尚未验证 hash 之前，不覆盖已保存会话与缓存。
+    expect(session.data.token).toBe(TOKEN2);
+    expect(cache.read(TOKEN2)).toMatchObject({ rev: 6 });
+    expect(consumed()).toBe(1);
+
+    const first = await store.bootstrap();
+    expect(first.ok).toBe(false);
+    await waitUntil(
+      () => store.getState().token === TOKEN2 && store.getState().phase === 'ready',
+      '旧 hash 失效后回退已保存会话',
+    );
+    expect(store.getState()).toMatchObject({
+      token: TOKEN2,
+      phase: 'ready',
+      sync: 'synced',
+      playerId: 'moyu',
+      snapshot: { rev: 7 },
+    });
+    expect(session.data).toEqual({ token: TOKEN2, playerId: 'moyu', pendingToken: null });
+    expect(cache.read(TOKEN2)).toMatchObject({ rev: 7 });
+    expect(calls.filter((call) => call.method === 'getState').map((call) => call.args[0])).toEqual([
+      TOKEN,
+      TOKEN2,
+    ]);
+  });
+
+  it('已入座时打开新的有效 #k=：验证成功后再切换会话并清掉旧缓存', async () => {
+    const cache = new MemoryCache();
+    cache.write(TOKEN, snapshotWith({ rev: 9 }));
+    const { gateway } = makeGateway({
+      getState: async (requestToken: string) =>
+        ok(snapshotWith({ rev: requestToken === TOKEN2 ? 5 : 9 })),
+    });
+    const session = new MemorySession({ token: TOKEN, playerId: 'owen', pendingToken: null });
+    const { store } = makeStore({
+      gateway,
+      session,
+      cache,
+      token: TOKEN,
+      playerId: 'owen',
+      hash: `#k=${TOKEN2}`,
+    });
+    expect(session.data.token).toBe(TOKEN);
+
+    const result = await store.bootstrap();
+    expect(result.ok).toBe(true);
+    expect(store.getState()).toMatchObject({
+      token: TOKEN2,
+      phase: 'ready',
+      playerId: 'owen',
+      snapshot: { rev: 5 },
+    });
+    expect(session.data).toEqual({ token: TOKEN2, playerId: 'owen', pendingToken: null });
+    expect(cache.read(TOKEN)).toBeNull();
+    expect(cache.read(TOKEN2)).toMatchObject({ rev: 5 });
   });
 });
 
@@ -371,6 +457,24 @@ describe('身份与提交凭证', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('CONFLICT');
     expect(store.getState().snapshot?.rev).toBe(9);
+  });
+
+  it('交凭证遇 409 CONFLICT：先刷新到最新 rev 再提示重交，不留下过期的“已刷新”', async () => {
+    const { gateway, calls } = makeGateway({
+      getState: async () => ok(snapshotWith({ rev: 9 })),
+      submitEvidence: async () => fail('CONFLICT', '账本刚被对方更新过，请刷新后再试。'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const result = await store.submitEvidence('r1', '2026-12-23', '01:26', IMAGE);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('CONFLICT');
+      expect(result.error.message).toContain('已经刷新到最新内容');
+      expect(result.error.message).toContain('请再交一次');
+    }
+    expect(store.getState()).toMatchObject({ phase: 'ready', sync: 'synced', snapshot: { rev: 9 } });
+    expect(calls.filter((call) => call.method === 'getState')).toHaveLength(2);
   });
 
   it('交凭证断网：保留表单结果交给调用方提示，账本标记离线', async () => {
@@ -896,6 +1000,113 @@ describe('轮换恢复与 pendingToken 保护', () => {
     );
     expect(store.getState()).toMatchObject({ token: TOKEN3, snapshot: { rev: 8 } });
     expect(session.data).toEqual({ token: TOKEN3, playerId: 'moyu', pendingToken: null });
+  });
+
+  it('落盘 pending 被旧标签页覆盖时，旧 token 401 仍用内存 pendingToken 恢复', async () => {
+    let serverToken = TOKEN;
+    let networkDown = false;
+    const { gateway } = makeGateway({
+      getState: async (requestToken: string) => {
+        if (networkDown) return fail('NETWORK', '断网');
+        return requestToken === serverToken
+          ? ok(snapshotWith({ rev: requestToken === TOKEN2 ? 5 : 3 }))
+          : fail('UNAUTHORIZED', '邀请函失效');
+      },
+      rotateInvite: async (requestToken: string, _baseRev: number, nextToken: string) => {
+        if (requestToken !== serverToken) return fail('UNAUTHORIZED', '邀请函失效');
+        serverToken = nextToken;
+        return fail('NETWORK', '响应丢了');
+      },
+    });
+    const { store, session } = makeStore({
+      gateway,
+      token: TOKEN,
+      playerId: 'moyu',
+      generateToken: () => TOKEN2,
+    });
+    await store.bootstrap();
+
+    networkDown = true;
+    const failed = await store.rotateInvite();
+    expect(failed.ok).toBe(false);
+    expect(serverToken).toBe(TOKEN2);
+    expect(session.data).toMatchObject({ token: TOKEN, pendingToken: TOKEN2 });
+
+    // 另一标签页仍拿着旧的 pending=null 换座位（或写入因配额失败），pending 落盘丢失。
+    session.externalWrite({ token: TOKEN, playerId: 'owen', pendingToken: null });
+    expect(store.getState().playerId).toBe('owen');
+    expect(session.data.pendingToken).toBeNull();
+
+    networkDown = false;
+    await store.refresh({ silent: true });
+    await waitUntil(
+      () => store.getState().token === TOKEN2 && store.getState().phase === 'ready',
+      '旧 401 用内存 pending 恢复',
+    );
+    expect(store.getState()).toMatchObject({
+      token: TOKEN2,
+      snapshot: { rev: 5 },
+      playerId: 'owen',
+      phase: 'ready',
+    });
+    expect(session.data).toEqual({ token: TOKEN2, playerId: 'owen', pendingToken: null });
+  });
+});
+
+describe('多标签页共享会话（storage 事件）', () => {
+  it('另一标签页退出本机：本标签页立即离席、清掉快照与缓存，不把 token 写回去', async () => {
+    const { store, session, cache } = makeStore({ token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    expect(cache.read(TOKEN)).toBeTruthy();
+
+    session.externalWrite({ token: null, playerId: null, pendingToken: null });
+    expect(store.getState()).toMatchObject({
+      phase: 'invite',
+      token: null,
+      playerId: null,
+      snapshot: null,
+      sync: 'idle',
+    });
+    expect(cache.read(TOKEN)).toBeNull();
+    expect(session.data).toEqual({ token: null, playerId: null, pendingToken: null });
+  });
+
+  it('另一标签页轮换或重新入座：本标签页立即切到新 token 并读取最新快照', async () => {
+    const fresh = snapshotWith({ rev: 11 });
+    const { gateway, calls } = makeGateway({
+      getState: async (requestToken: string) =>
+        requestToken === TOKEN2 ? ok(fresh) : ok(snapshotWith({ rev: 3 })),
+    });
+    const { store, session } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    session.externalWrite({ token: TOKEN2, playerId: 'owen', pendingToken: null });
+    expect(store.getState()).toMatchObject({
+      token: TOKEN2,
+      playerId: 'owen',
+      phase: 'loading',
+      snapshot: null,
+    });
+    await waitUntil(
+      () => store.getState().token === TOKEN2 && store.getState().phase === 'ready',
+      'storage 事件后切换新 token',
+    );
+    expect(store.getState()).toMatchObject({
+      token: TOKEN2,
+      playerId: 'owen',
+      phase: 'ready',
+      snapshot: { rev: 11 },
+    });
+    expect(calls.filter((call) => call.method === 'getState').at(-1)?.args[0]).toBe(TOKEN2);
+  });
+
+  it('另一标签页写下的 pendingToken 会被保留，本标签页换座位时不会覆盖掉', async () => {
+    const { store, session } = makeStore({ token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    session.externalWrite({ token: TOKEN, playerId: 'moyu', pendingToken: TOKEN2 });
+    store.setPlayerId('owen');
+    expect(session.data).toEqual({ token: TOKEN, playerId: 'owen', pendingToken: TOKEN2 });
   });
 });
 

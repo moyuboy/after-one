@@ -249,46 +249,69 @@ function ensureWeeklyRounds(data, now, makeId) {
   const currentNow = now instanceof Date ? new Date(now.getTime()) : new Date(now);
   if (Number.isNaN(currentNow.getTime())) return { data, changed: false };
 
-  const activeRound = data.rounds.find((round) => round.id === data.activeRoundId)
-    || data.rounds.filter((round) => round.closedAt === null).slice(-1)[0]
+  const knownActiveRound = data.rounds.find((round) => isPlainObject(round) && round.id === data.activeRoundId)
+    || data.rounds.filter((round) => isPlainObject(round) && round.closedAt === null).slice(-1)[0]
+    || null;
+  if (!knownActiveRound) return { data, changed: false };
+  const activeRoundId = knownActiveRound.id;
+
+  // 旧版手动开新局（8a946fb 之前）可能给已归档局写入非周日 startNight；缺失/无效值也统一修复，
+  // 否则 validateLedgerData 会拒绝整本账本，导致所有写接口 500。归档局已不可再改，修复只做确定性规范化：
+  // - 合法周日：保留；
+  // - 合法但非周日的日期：收敛到该日期所在自然周的周日（不晚于原值，历史记录仍满足 nightDate >= startNight）；
+  // - null / 缺失 / 无效：显式写回 null，沿用「旧周只按 roundId 兼容」的既有语义。
+  let changed = false;
+  const normalizedRounds = data.rounds.map((round) => {
+    if (!isPlainObject(round) || typeof round.id !== 'string') return round;
+    const raw = round.startNight;
+    if (typeof raw === 'string' && isValidDateString(raw) && weekdayOfDate(raw) === 0) return round;
+    let nextStartNight;
+    if (round.id === activeRoundId) {
+      nextStartNight = legacyStartNight(round, data.records);
+    } else if (typeof raw === 'string' && isValidDateString(raw)) {
+      const anchor = addDays(raw, -weekdayOfDate(raw));
+      nextStartNight = isValidDateString(anchor) ? anchor : null;
+    } else {
+      nextStartNight = null;
+    }
+    if (nextStartNight === raw) return round;
+    changed = true;
+    return { ...round, startNight: nextStartNight };
+  });
+  const baseData = changed ? { ...data, rounds: normalizedRounds } : data;
+
+  const activeRound = baseData.rounds.find((round) => round && round.id === baseData.activeRoundId)
+    || baseData.rounds.filter((round) => isPlainObject(round) && round.closedAt === null).slice(-1)[0]
     || null;
   if (!activeRound) return { data, changed: false };
-
-  const storedStartNight = typeof activeRound.startNight === 'string'
+  const startNight = typeof activeRound.startNight === 'string'
     && isValidDateString(activeRound.startNight)
     && weekdayOfDate(activeRound.startNight) === 0
     ? activeRound.startNight
     : null;
-  const startNight = storedStartNight || legacyStartNight(activeRound, data.records);
-  if (!startNight) return { data, changed: false };
-  const needsBackfill = startNight !== activeRound.startNight;
-  const anchoredData = needsBackfill
-    ? {
-        ...data,
-        rounds: data.rounds.map((round) =>
-          round.id === activeRound.id ? { ...round, startNight } : round,
-        ),
-      }
-    : data;
+  if (!startNight) return { data: baseData, changed };
+  const anchoredData = baseData;
 
   const nextStartInstant = ledgerWallTimeToInstant(`${addDays(startNight, 7)}T18:00`).getTime();
   if (currentNow.getTime() < nextStartInstant) {
     // 旧局只回填锚点、尚未到期：一次性落库固定 startNight，之后不再依赖当前时刻推导。
-    return { data: anchoredData, changed: needsBackfill };
+    return { data: anchoredData, changed };
   }
 
   const nextStartNight = weekStartNightAt(currentNow);
-  if (!isValidDateString(nextStartNight) || weekdayOfDate(nextStartNight) !== 0) return { data, changed: false };
+  if (!isValidDateString(nextStartNight) || weekdayOfDate(nextStartNight) !== 0) return { data: baseData, changed };
   const weeksElapsed = Math.max(
     1,
     Math.round((Date.parse(`${nextStartNight}T00:00:00Z`) - Date.parse(`${startNight}T00:00:00Z`)) / (7 * 24 * 60 * 60 * 1000)),
   );
-  const maxNumber = Math.max(0, ...data.rounds.map((round) => (Number.isInteger(round.number) ? round.number : 0)));
+  const maxNumber = Math.max(0, ...data.rounds.map((round) =>
+    (isPlainObject(round) && Number.isInteger(round.number) ? round.number : 0),
+  ));
   const nextNumber = Math.max(maxNumber + 1, (Number.isInteger(activeRound.number) ? activeRound.number : 0) + weeksElapsed);
   const stamp = currentNow.toISOString();
   const make = typeof makeId === 'function' ? makeId : () => randomId('round');
   const candidateId = String(make() || randomId('round'));
-  const existingIds = new Set(data.rounds.map((round) => round.id));
+  const existingIds = new Set(data.rounds.map((round) => (isPlainObject(round) ? round.id : undefined)));
   const nextId = existingIds.has(candidateId) ? `${candidateId}_${nextNumber}` : candidateId;
   const nextRound = {
     id: nextId,
@@ -304,7 +327,7 @@ function ensureWeeklyRounds(data, now, makeId) {
       activeRoundId: nextRound.id,
       rounds: [
         ...anchoredData.rounds.map((round) =>
-          round.id === activeRound.id ? { ...round, closedAt: round.closedAt || stamp } : round,
+          isPlainObject(round) && round.id === activeRound.id ? { ...round, closedAt: round.closedAt || stamp } : round,
         ),
         nextRound,
       ],

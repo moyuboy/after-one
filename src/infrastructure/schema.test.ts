@@ -382,3 +382,38 @@ describe('云端账本结构校验（支线 play）', () => {
     expect(normalized).toStrictEqual(result.value);
   });
 });
+
+describe('normalizeLedgerForCompare 的规范顺序不受输入数组顺序影响', () => {
+  it('rounds 乱序或 records 倒序时仍得到同一份规范结果，记录按局号分组', () => {
+    const r1 = makeRound({
+      id: 'r1',
+      number: 1,
+      closedAt: '2026-12-27T10:00:00.000Z',
+      startNight: '2026-12-20',
+    });
+    const r2 = makeRound({ id: 'r2', number: 2, startNight: '2026-12-27' });
+    const rec1 = makeRecord({
+      id: 'rec-r1',
+      roundId: 'r1',
+      playerId: 'moyu',
+      nightDate: '2026-12-20',
+      sleptAt: '2026-12-20T23:30',
+    });
+    const rec2 = makeRecord({
+      id: 'rec-r2',
+      roundId: 'r2',
+      playerId: 'owen',
+      nightDate: '2026-12-27',
+      sleptAt: '2026-12-28T00:30',
+    });
+    const a = makeLedger({ rounds: [r1, r2], activeRoundId: 'r2', records: [rec1, rec2] });
+    const b = makeLedger({ rounds: [r2, r1], activeRoundId: 'r2', records: [rec2, rec1] });
+
+    const normalizedA = normalizeLedgerForCompare(a);
+    const normalizedB = normalizeLedgerForCompare(b);
+
+    expect(normalizedA).toEqual(normalizedB);
+    expect(normalizedA.rounds.map((round) => round.id)).toEqual(['r1', 'r2']);
+    expect(normalizedA.records.map((record) => record.roundId)).toEqual(['r1', 'r2']);
+  });
+});

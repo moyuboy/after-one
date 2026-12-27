@@ -490,6 +490,33 @@ async function main() {
     }
   });
 
+  await step('页脚年份按北京时间：设备处于非 UTC+8 时区跨年也不回退一年', async () => {
+    // 北京 2027-01-01 04:00；洛杉矶仍是 2026-12-31 12:00。年份口径必须跟账本一致用北京时间。
+    const env = await launchMobileAudit({ clockIso: '2026-12-31T20:00:00.000Z' });
+    try {
+      const { page, context, baseUrl, errors } = await env.newMobilePage({
+        width: 390,
+        height: 844,
+        playerId: 'moyu',
+        timezoneId: 'America/Los_Angeles',
+      });
+      await page.goto(baseUrl);
+      await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
+      assert.equal(
+        await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+        'America/Los_Angeles',
+        '浏览器时区覆盖应生效（否则本用例测不到跨时区）',
+      );
+      const footer = await page.locator('footer').innerText();
+      assert.match(footer, /2027 起营业/, `页脚年份应按北京时间显示 2027：${footer.slice(-160)}`);
+      assert.doesNotMatch(footer, /2026 起营业/, `页脚年份不应取设备本地时区回退到 2026：${footer.slice(-160)}`);
+      assert.deepEqual(errors, []);
+      await context.close();
+    } finally {
+      await env.close();
+    }
+  });
+
   console.log(`\n全部 ${stepIndex} 组 UI 审查回归通过。`);
 }
 

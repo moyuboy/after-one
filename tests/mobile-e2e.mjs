@@ -684,7 +684,11 @@ async function main() {
   await step('桌面回归：海报式大数字与小票按钮保留，抽屉内嵌确认正常工作', async () => {
     const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
     try {
-      const context = await env.browser.newContext({ viewport: { width: 1440, height: 1000 } });
+      const context = await env.browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+        locale: 'zh-CN',
+        timezoneId: 'Asia/Shanghai',
+      });
       const page = await context.newPage();
       await page.addInitScript(({ t }) => {
         localStorage.setItem('after-one.session.v1', JSON.stringify({ token: t, playerId: 'moyu', pendingToken: null }));

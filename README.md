@@ -99,17 +99,21 @@ npm run check:css # 校验所有 TSX 引用的 CSS Modules 类名在 .module.css
 npm test          # Vitest：领域规则 / 对账展示 / 默认夜策略 / 邀请解析 / 同步状态机 / schema / 支线派生
 npm run test:api  # Node test：真实 handler + 内存 CloudBase 替身（含只改时间、周自动滚动、/api/play 互动、服务端对时）
 npm run build
+npm run test:quality # 工程门禁：test:all 覆盖所有套件、docs 与 dist 一致、字体子集脚本只产出被引用字体、文档命令存在等（需先 build）
 npm run test:e2e  # Playwright + Edge：生产版 dist 走双设备真实浏览器验收
 npm run test:mobile # 移动端专项：默认夜矩阵、只改时间、深色对比度、键盘压缩、草稿保护、返回手势、真实触摸滑动、头像不被裁切、未开账/封账带路
 npm run test:fun  # 互动玩法：预言封票与揭晓、贴纸、早睡契约、饭票/老虎机、周报、年鉴、跨周清零
 npm run test:fixes # 修复回归：预览与定稿周报、时钟偏差与减少动效、跨标签页封票提示、年鉴合法凭证口径
 npm run test:ui-review # UI 回归：大图灯箱、草稿确认焦点、复制失败文案、无障碍选图、跳转与时钟校准
-npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量文本扫描
-npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本地自动化套件
+npm run test:ui-r2 # 第二轮 UI 回归：主题共享状态、跨时区页脚年份、dialog 内剪贴板回退与焦点
+npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量文本扫描；先跑合成页面自检，发现任一低对比文本即非零退出
+npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本地自动化套件（含 test:quality 与对比度门禁）
 ```
 
 - `npm run test:api` 直接驱动生产用的 `server/src/app.js` 与 `store.js`，只把 CloudBase 的数据库/存储换成内存替身。
-- 本地浏览器测试（`test:e2e`、`test:mobile`、`test:fun`、`test:fixes`、`test:ui-review`、`test:contrast`）使用测试内生成的截图与本地内存 CloudBase 替身，不读取 `.private`、不访问真实云端；单独运行前需先 `npm run build`，`npm run test:all` 会自动构建并依次执行这些套件。
+- `npm run test:quality` 是不启动浏览器的工程门禁：校验 `test:all` 没有漏掉任何 `test:*` 套件、`build` 含 CSS 配对检查与 `tsc --noEmit`、`docs/index.html` 与刚构建的 `dist/index.html` 字节一致、本地测试不读取 `.private`、字体子集脚本只生成 CSS 实际引用的字体、README/EXTENDING 里的 `npm run` 命令真实存在，以及对比度门禁的违规→非零退出映射。
+- `npm run test:contrast` 内置一张合成页面的扫描器自检（16px 低对比必须被检出，正常文本与 24px 大字不得误报）；6 个真实页面/抽屉场景发现任一低于 WCAG 阈值的文本时以退出码 1 结束，不再只打印告警。
+- 本地浏览器测试（`test:e2e`、`test:mobile`、`test:fun`、`test:fixes`、`test:ui-review`、`test:ui-r2`、`test:contrast`）使用测试内生成的截图与本地内存 CloudBase 替身，不读取 `.private`、不访问真实云端；单独运行前需先 `npm run build`，`npm run test:all` 会自动构建并依次执行这些套件。
 - 所有账本状态/写入响应额外带 `serverNow`（服务端 UTC 时间）：前端用它校准周状态显示，缺失或格式不对不会污染快照。旧版服务端不返回该可选字段时兼容；离线缓存不保存该字段。
 - 读请求以发出时的快照代次作废过期回包：写入成功或更新快照之后，旧轮询的响应（含失败）不得覆盖状态、缓存或离线标记；换邀请函仍清除旧 token 的结果。
 - 支线时间字段只接受规范 UTC 时间（`YYYY-MM-DDTHH:mm:ss.sssZ`）；菜单、饭票禁止未知字段，客户端与服务端执行同一校验。
@@ -166,10 +170,11 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 │  ├─ init-cloud.cjs             # 初始化/重置云端账本、生成邀请 token、写入 .private/
 │  ├─ smoke-cloud.cjs            # 真云端 API：提交→取原图验 SHA→撤回
 │  ├─ smoke-ui-live.mjs          # 真线上页面 + 真云端：交凭证/看原图/撤回
-│  └─ subset-fonts.py            # 按页面实际用字重新子集化（新增文案生僻字后可选）
-├─ tests/                         # 浏览器 E2E（e2e / mobile / fun / fixes / ui-review）、对比度扫描与测试内截图生成
+│  ├─ sync-docs.mjs              # 把 dist/index.html 字节级同步到 docs/index.html
+│  └─ subset-fonts.py            # 按页面实际用字重建唯一被引用的 Fusion Pixel 子集（新增文案生僻字后可选）
+├─ tests/                         # 浏览器 E2E（e2e / mobile / fun / fixes / ui-review）、对比度门禁、工程门禁（round2-quality.test.mjs）与测试内截图生成
 ├─ docs/                         # GitHub Pages 发布目录（index.html）+ 设计/扩展文档和预览图
-├─ licenses/                     # Smiley Sans / Noto Serif SC / DM Mono 的 OFL 文本
+├─ licenses/                     # 字体 OFL 文本（当前构建只使用 FusionPixel-OFL.txt）
 └─ .private/                     # 邀请 token、分享链接、测试原图；绝不入库、绝不部署
 ```
 
@@ -213,7 +218,7 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 | `POST /api/update-time` | 只改已交记录的入睡时间；`{ playerId, nightDate, clock, baseRev }` 严格 CAS；保留 `evidence`（原图、SHA-256、原 `submittedAt`），只更新 `sleptAt` 与 `updatedAt` 并重算次数 |
 | `GET /api/evidence-url?evidenceId=ev_…` | 换取 10 分钟签名原图地址 |
 | `POST /api/delete` | 撤回本人当前局某夜凭证；`{ playerId, nightDate, baseRev }` 严格 CAS |
-| `POST /api/round/new` | 封账开新局；`{ baseRev }`。当前局无记录时拒绝 |
+| `POST /api/round/new` | 已停用的旧手动开新局入口，固定返回 400 `AUTO_WEEKLY`；现在由服务端在每周日 18:00 自动封账开新周 |
 | `POST /api/play` | 支线互动统一入口；`{ action: 'predict'\|'sticker'\|'goal'\|'menu'\|'redeem', playerId, roundId, baseRev, ... }` 严格 CAS。`predict`（pick）/`sticker`（sticker）/`goal`（goal 或 null）只在当前周开放期；`menu`（dish）只在当前周周末封账且有凭证时；`redeem` 在当前周封账或往期已归档周且有凭证时。任何 action 都不改 `records` 与计分字段，只改 `round.play` |
 | `POST /api/rotate` | 轮换邀请 token；`{ baseRev, newToken? }`。客户端先生成 `newToken` 并作为 `pendingToken` 落本机，再请求服务端；成功后旧 token 立刻 401。响应丢失时客户端用 `newToken` 探测恢复，不会出现“新 token 只在丢失的响应里” |
 
@@ -234,7 +239,7 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 
 ```powershell
 npm run build
-Copy-Item dist\index.html docs\index.html -Force
+npm run docs:sync   # 字节级同步 dist/index.html → docs/index.html；test:quality 会校验两者一致
 git add -A
 git commit -m "feat: ..."
 git push origin main
@@ -277,7 +282,7 @@ node scripts/smoke-ui-live.mjs              # 真实 GitHub Pages + 真实云端
 | --- | --- | --- | --- |
 | Fusion Pixel（缝合像素字体 12px） | 全站像素中文与英数字显示 | SIL OFL 1.1 | <https://github.com/TakWolf/fusion-pixel-font> |
 
-字体按页面实际用字子集化（约 30KB）后内联进单文件产物；OFL 全文在 [licenses/FusionPixel-OFL.txt](licenses/FusionPixel-OFL.txt)。如果后续新增文案包含子集外的字，可用 `fontTools.subset` 重新生成子集并构建。
+构建只使用 Fusion Pixel：`src/assets/fonts/fusion-pixel-12px.woff2` 按页面实际用字子集化（约 29KB）后内联进单文件产物；OFL 全文在 [licenses/FusionPixel-OFL.txt](licenses/FusionPixel-OFL.txt)。如果后续新增文案包含子集外的字，可把 Fusion Pixel 12px 比例版（简体中文）源文件 `fusion-pixel-12px-proportional-zh_hans.ttf` 放到 `.font-sources/`，运行 `python scripts/subset-fonts.py`（依赖 `fonttools` 与 `brotli`，也可用 `--source` 指定路径）重新生成唯一被引用的子集，然后重新构建。脚本不再生成未被引用的历史字体。
 
 ## 已知边界与后续路线
 

@@ -172,11 +172,9 @@ export function selectViewModel(data: LedgerData, now: Date): ViewModel {
   // 不能拿 currentNight 冒充周日；比分仍保留旧局只按 roundId 统计全部历史记录的兼容语义。
   const startNight = activeRound.startNight;
   const weekAnchor = startNight ?? weekStartNightAt(now);
-  const filteredRecords = startNight === null
-    ? data.records.filter((r) => r.roundId === activeRound.id)
-    : data.records.filter(
-        (r) => r.roundId === activeRound.id && isInWeek(r.nightDate, startNight),
-      );
+  // 与 selectRoundOptions / 周报 / 年鉴共用同一份比拼夜过滤，避免防御性非周日
+  // startNight 时「本周比分」把周五/周六旧记录算进来、而其他派生视图不算。
+  const filteredRecords = recordsForRound(data, activeRound);
   const tally = tallyRound({ ...data, records: filteredRecords }, activeRound.id);
   const settlement = settle(tally.late, tally.hasRecords);
 

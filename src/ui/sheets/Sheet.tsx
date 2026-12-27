@@ -259,6 +259,10 @@ export function Sheet({
       aria-labelledby={labelledBy}
       aria-modal="true"
       onCancel={(event) => {
+        // 只认对话框自身发出的 cancel（Esc / 系统返回）。<input type="file"> 的 cancel 事件
+        // （用户在原生日历/文件选择器里点取消、或选择器被系统收起）同样会冒泡，若不拦住，
+        // React 会把抽屉也当成「按了 Esc」：有草稿就弹“丢掉草稿”，没草稿直接关掉整张表单。
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         if (pendingConfirm) {
           resolveConfirm(false);

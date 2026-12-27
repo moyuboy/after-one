@@ -101,7 +101,7 @@ export function competingNightsOfWeek(startNight: string): readonly string[] {
 
 /** 给用户看的「什么时候恢复交凭证」提示。 */
 export function weekClosedMessage(startNight: string): string {
-  const openTime = `${formatMonthDayShort(startNight)}（周日）18:00`;
+  const openTime = `${formatMonthDayShort(addDays(startNight, 7))}（周日）18:00`;
   const closeTime = `${formatMonthDayShort(addDays(startNight, WEEK_COMPETING_NIGHTS))}（周五）18:00`;
   return `比拼只在周日至周四这 5 个夜进行；${closeTime} 封账后周末休息，${openTime} 起交新一周凭证。`;
 }

@@ -60,6 +60,14 @@ export function createBrowserSessionStorage(): SessionStorage {
         }),
       );
     },
+    watch(listener: () => void): () => void {
+      const onStorage = (event: StorageEvent) => {
+        // key === null 表示其他标签页执行了 localStorage.clear()。
+        if (event.key === null || event.key === SESSION_KEY) listener();
+      };
+      window.addEventListener('storage', onStorage);
+      return () => window.removeEventListener('storage', onStorage);
+    },
   };
 }
 

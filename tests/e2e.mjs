@@ -494,6 +494,7 @@ async function main() {
       isMobile: true,
       hasTouch: true,
       locale: 'zh-CN',
+      timezoneId: 'Asia/Shanghai',
     });
     const controlA = await attachApiMock(contextA, api.port);
     const pageA = await contextA.newPage();
@@ -504,6 +505,7 @@ async function main() {
       viewport: { width: 1440, height: 1000 },
       deviceScaleFactor: 1,
       locale: 'zh-CN',
+      timezoneId: 'Asia/Shanghai',
     });
     await contextB.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseUrl });
     await attachApiMock(contextB, api.port);
@@ -1155,6 +1157,7 @@ async function main() {
         isMobile: true,
         hasTouch: true,
         locale: 'zh-CN',
+        timezoneId: 'Asia/Shanghai',
       });
       await attachApiMock(contextC, api.port);
       const pageC = await contextC.newPage();

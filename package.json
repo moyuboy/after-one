@@ -7,18 +7,21 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "check:css": "node tests/check-css-modules.mjs",
+    "docs:sync": "node scripts/sync-docs.mjs",
     "build": "npm run check:css && tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:api": "node --test server/tests/api.test.cjs",
-    "test:all": "npm run build && npm run test && npm run test:api && npm run test:e2e && npm run test:mobile && npm run test:fun && npm run test:fixes && npm run test:ui-review && npm run test:contrast",
+    "test:all": "npm run build && npm run test && npm run test:api && npm run test:quality && npm run test:e2e && npm run test:mobile && npm run test:fun && npm run test:fixes && npm run test:ui-review && npm run test:ui-r2 && npm run test:contrast",
     "test:e2e": "node tests/e2e.mjs",
     "test:mobile": "node tests/mobile-e2e.mjs",
     "test:fun": "node tests/fun-e2e.mjs",
     "test:fixes": "node tests/fix-e2e.mjs",
     "test:ui-review": "node tests/ui-review-e2e.mjs",
-    "test:contrast": "node tests/contrast-audit.mjs"
+    "test:ui-r2": "node tests/round2-ui-e2e.mjs",
+    "test:contrast": "node tests/contrast-audit.mjs",
+    "test:quality": "node --test tests/round2-quality.test.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -104,6 +104,11 @@ export interface SessionData {
 export interface SessionStorage {
   read(): SessionData;
   write(session: SessionData): void;
+  /**
+   * 可选：订阅其他标签页对会话存储的变更（浏览器 storage 事件）。
+   * 单标签页/测试实现可以不提供，状态机仍会在收到 401 时从存储中恢复新 token。
+   */
+  watch?(listener: () => void): () => void;
 }
 
 export interface SnapshotCache {

@@ -20,7 +20,7 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 
 ### A. 只改外观 / 主题 / 动效
 - 动 `src/styles/tokens.css` 的变量、各 section/sheet 的 CSS Module；不动领域、存储与 API。
-- 新增文案/字号时若引入子集外的汉字，按 `scripts/subset-fonts.py` 顶部说明重新生成字体子集（可选，未做会退回系统字体，不会崩）。
+- 新增文案/字号时若引入子集外的汉字，按 `scripts/subset-fonts.py` 顶部说明，把 Fusion Pixel 12px 比例版（简体中文）源 TTF 放到 `.font-sources/` 后运行 `python scripts/subset-fonts.py`；脚本只生成当前构建唯一引用的 `fusion-pixel-12px.woff2`（可选，未做会退回系统字体，不会崩）。
 - 动效新加 `@keyframes` 时记得在 `prefers-reduced-motion: reduce` 下可用（全局会强制缩短，关键信息不能只靠动效传达）。
 - 视觉验收：`npm run test:all`（自动构建并跑本地自动化套件），看 `tests/screenshots/` 里的 390×844 与 1440×1000 关键状态。
 
@@ -101,12 +101,14 @@ CloudBase 默认网关：
 npm test               # 领域/状态机/schema/对账展示等
 npm run test:api       # handler+store+mockCloud
 npm run build          # check:css + tsc + Vite 单文件
+npm run test:quality   # test:all 覆盖、docs 与 dist 一致、字体脚本/文档命令等工程门禁（需先 build）
 npm run test:e2e       # 真实 Edge：双设备验收（手机 390 摸鱼 + 桌面 1440 Owen + 320 窄屏）
 npm run test:mobile    # 移动端专项（默认夜、草稿保护、滚动、抽屉等）
 npm run test:fun       # 互动玩法
 npm run test:fixes     # 修复回归
 npm run test:ui-review # 大图/确认层焦点、无邀请函轮换混淆、可访问性与时钟校准
-npm run test:contrast  # 对比度扫描
+npm run test:ui-r2     # 主题共享状态、跨时区页脚年份、对话框内剪贴板回退
+npm run test:contrast  # 对比度扫描：先自检扫描器，任一低对比文本即非零退出
 npm run test:all       # 先 build，再跑当前已接入的本地自动化套件（不含真实云端 smoke）
 node scripts/smoke-cloud.cjs   # 真实 CloudBase API 冒烟（会撤回测试记录）
 node scripts/smoke-ui-live.mjs # 真实线上页面冒烟（会撤回测试记录）
@@ -114,7 +116,7 @@ node scripts/smoke-ui-live.mjs # 真实线上页面冒烟（会撤回测试记�
 
 - 本地自动化测试不依赖 `.private`：截图由 `tests/mobile-probe.mjs` 在测试内生成，API 使用内存 MockCloud；不要给单测新增私有凭据/图片依赖。
 - 修改结算/时间/凭证门槛：三套测试都必须动；不能只改 UI 文案或只改单测。
-- 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前记得覆盖。改文案若引入子集外的字，按 `scripts/subset-fonts.py` 说明重做字体子集。
+- 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前运行 `npm run docs:sync` 覆盖，`test:quality` 会校验两者字节一致。改文案若引入子集外的字，按 `scripts/subset-fonts.py` 说明重做字体子集。
 - 修改服务端后必须 `tcb fn deploy ...` 再跑 `smoke-cloud.cjs` 或真线上验收。
 - 任何真实云端测试结束后，确认真实账本 `records=0`（可 `node scripts/init-cloud.cjs --force`），别把测试凭证留到两人的正式账本里。
 

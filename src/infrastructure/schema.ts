@@ -347,8 +347,10 @@ function parseRoundPlay(value: unknown): RoundPlay | null {
 }
 
 export function normalizeLedgerForCompare(data: LedgerData): LedgerData {
-  const roundIndex = new Map(data.rounds.map((round, index) => [round.id, index]));
   const rounds = [...data.rounds].sort((a, b) => a.number - b.number);
+  // 记录也要按规范化后的局顺序分组，而不是原始数组顺序，否则同一份账本
+  // 即使 rounds 只是顺序不同，也会得到两种「规范」记录顺序。
+  const roundIndex = new Map(rounds.map((round, index) => [round.id, index]));
   const records = [...data.records].sort((a, b) => {
     const roundDelta = (roundIndex.get(a.roundId) ?? 0) - (roundIndex.get(b.roundId) ?? 0);
     if (roundDelta !== 0) return roundDelta;

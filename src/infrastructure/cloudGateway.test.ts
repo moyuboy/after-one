@@ -53,6 +53,16 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
         // 响应体停在一半，不结束响应。
         return;
       }
+      if (url.startsWith('/round409/')) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, code: 'ROUND', error: '已进入新的一周，请刷新后交到当前这一周' }));
+        return;
+      }
+      if (url.startsWith('/bad-url/')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, url: '   ', expiresIn: 600 }));
+        return;
+      }
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: false, code: 'NOT_FOUND', error: '未知测试路径' }));
     });
@@ -110,5 +120,22 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
     } finally {
       abortSpy.mockRestore();
     }
+  });
+
+  it('HTTP 409 保留服务端 ROUND 细分，不一律改写成 CONFLICT', async () => {
+    const gateway = createCloudGateway(`${baseUrl}/round409`, { timeouts: { getState: 500 } });
+    const result = await withDeadline(gateway.getState(TOKEN), 2500, 'round409');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('ROUND');
+      expect(result.error.message).toBe('已进入新的一周，请刷新后交到当前这一周');
+    }
+  });
+
+  it('凭证原图链接为空字符串时按服务端错误处理，不返回坏地址', async () => {
+    const gateway = createCloudGateway(`${baseUrl}/bad-url`, { timeouts: { getEvidenceUrl: 500 } });
+    const result = await withDeadline(gateway.getEvidenceUrl(TOKEN, 'ev-1'), 2500, 'bad-url');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('SERVER');
   });
 });

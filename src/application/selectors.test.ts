@@ -219,4 +219,23 @@ describe('selectRoundOptions：现代周只计合法比拼夜，旧局保留兼�
       { id: 'a', number: 1, active: false, recordCount: 0, nightCount: 0 },
     ]);
   });
+
+  it('selectViewModel 的当前局统计与 recordsForRound 共用比拼夜口径（防御非周日 startNight）', () => {
+    const modernRound = makeRound({ id: 'modern', number: 1, startNight: '2026-12-23' }); // 周三：绕过 schema 的防御性输入
+    const records: SleepRecord[] = [
+      rec('modern', 'moyu', '2026-12-24', '23:30', 'thu-valid'),
+      rec('modern', 'moyu', '2026-12-25', '23:30', 'fri-excluded'),
+      rec('modern', 'owen', '2026-12-26', '23:30', 'sat-excluded'),
+    ];
+    const data = makeLedger({ rounds: [modernRound], activeRoundId: 'modern', records });
+    const now = beijingInstant('2026-12-26T12:00');
+    const vm = selectViewModel(data, now);
+
+    expect(recordsForRound(data, modernRound).map((record) => record.id)).toEqual(['thu-valid']);
+    expect(vm.tally.totalRecords).toBe(recordsForRound(data, modernRound).length);
+    expect(vm.tally.totalRecords).toBe(1);
+    expect(vm.tally.nights.map((night) => night.nightDate)).toEqual(['2026-12-24']);
+    expect(selectRoundOptions(data)[0].recordCount).toBe(vm.tally.totalRecords);
+    expect(selectYearbook(data).totalRecords).toBe(vm.tally.totalRecords);
+  });
 });

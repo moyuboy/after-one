@@ -5,7 +5,7 @@ import {
   otherPlayer,
   type PlayerId,
 } from './domain/model';
-import { addDays, formatNumericDate } from './domain/night';
+import { addDays, formatLocalDateTime, formatNumericDate } from './domain/night';
 import { selectDefaultNight } from './application/defaultNight';
 import { getBillCopy } from './application/billPresentation';
 import { selectViewModel } from './application/selectors';
@@ -269,6 +269,8 @@ function AppView() {
   const playerId = state.playerId;
   const roundLabel = formatRoundNumber(vm.activeRound.number);
   const dockBill = getBillCopy(vm.settlement, vm.week.status);
+  // 全站口径是北京时间：页脚年份不能取设备本地时区（跨年时非 UTC+8 设备会早/晚一年）。
+  const beijingYear = formatLocalDateTime(now).slice(0, 4);
   const defaultNightInfo = selectDefaultNight(data, playerId, now);
   const defaultOwnDone = Boolean(
     vm.tally.nights.find((night) => night.nightDate === defaultNightInfo.nightDate)?.records[playerId],
@@ -445,7 +447,7 @@ function AppView() {
           <a href="#ledger" className={styles.footerJumpLink}>▸ 翻夜账</a>
         </div>
         <div className={`container ${styles.footerBottom}`}>
-          <span>一点以后 · AFTER ONE · {now.getFullYear()} 起营业</span>
+          <span>一点以后 · AFTER ONE · {beijingYear} 起营业</span>
           <span>愿赌服输，也记得偶尔早点关灯。</span>
         </div>
       </footer>

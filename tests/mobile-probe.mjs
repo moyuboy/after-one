@@ -194,13 +194,16 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
   const browser = await chromium.launch({ executablePath: EDGE_PATH, headless: true });
   const baseUrl = `http://127.0.0.1:${port}/`;
 
-  async function newMobilePage({ width = 390, height = 844, playerId = 'moyu', invite = true } = {}) {
+  async function newMobilePage({ width = 390, height = 844, playerId = 'moyu', invite = true, timezoneId = 'Asia/Shanghai' } = {}) {
     const context = await browser.newContext({
       viewport: { width, height },
       deviceScaleFactor: 2,
       isMobile: true,
       hasTouch: true,
       locale: 'zh-CN',
+      // 账本口径固定为北京时间；测试默认也固定浏览器时区，避免在非 UTC+8 机器上出现环境相关差异。
+      // 需要专门验证“设备时区不是北京时间”的行为时，调用方可以显式传入 timezoneId。
+      timezoneId,
     });
     await context.addInitScript(({ token, playerId }) => {
       if (token && playerId) {

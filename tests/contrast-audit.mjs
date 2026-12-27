@@ -2,6 +2,7 @@
  * 全页文本对比度扫描：在指定主题（light / dark）下遍历所有可见文本节点，
  * 沿 DOM 向上求其真实背景色（支持 backgroundColor、rgba 合成与 linear-gradient 色标均值），
  * 输出对比度低于 WCAG 阈值（普通文本 4.5、大字/粗体 ≥18px 或 ≥14px 700 为 3.0）的元素。
+ * CLI 先跑合成页面自检，再扫描 6 个真实场景；任一场景发现违规即以退出码 1 结束。
  */
 import { launchMobileAudit } from './mobile-probe.mjs';
 
@@ -105,6 +106,52 @@ export async function scanContrast(page, label) {
   return items;
 }
 
+/**
+ * 门禁退出码：任一被扫描页面出现低于阈值的文本就返回 1。
+ * 抽成纯函数便于在 test:quality 中做确定性回归，避免 CLI 再次“只打印不失败”。
+ */
+export function contrastGateExitCode(scans) {
+  return scans.some((scan) => scan.items.length > 0) ? 1 : 0;
+}
+
+/**
+ * 扫描器自检：在同一浏览器里渲染一张合成页面，确认：
+ * - 16px 的 #9a9a9a/#fff（约 2.8:1）必须被检出；
+ * - 正常黑字与 24px 大字（3.0 阈值）不得误报。
+ * 如果扫描逻辑退化或门禁映射失效，这里会直接抛错使 test:contrast 失败。
+ */
+async function selfTestContrastScanner(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    locale: 'zh-CN',
+    timezoneId: 'Asia/Shanghai',
+  });
+  try {
+    const page = await context.newPage();
+    await page.setContent([
+      '<!doctype html><html><head><meta charset="utf-8"><style>',
+      'html,body{margin:0;background:#fff;color:#000}',
+      'p{margin:8px 0;font-family:sans-serif}',
+      '</style></head><body>',
+      '<p style="color:#9a9a9a;font-size:16px">低对比样本</p>',
+      '<p style="color:#000;font-size:16px">正常对比样本</p>',
+      '<p style="color:#8a8a8a;font-size:24px">大号弱对比样本</p>',
+      '</body></html>',
+    ].join(''));
+    const items = await scanContrast(page, '自检-合成页面');
+    const bad = items.find((item) => item.text.includes('低对比样本'));
+    if (!bad || items.length !== 1) {
+      throw new Error(`对比度扫描器自检失败：应只命中 1 处“低对比样本”，实际 ${items.length} 处：${JSON.stringify(items)}`);
+    }
+    if (contrastGateExitCode([{ label: '自检', items }]) !== 1 || contrastGateExitCode([{ label: '干净', items: [] }]) !== 0) {
+      throw new Error('对比度门禁退出码映射自检失败');
+    }
+    console.log('对比度扫描器自检通过：合成页面命中 1 处低对比，未误报正常文本/大字。');
+  } finally {
+    await context.close();
+  }
+}
+
 // CLI 自检：在首页（含双人记录）、深色/浅色下各跑一遍全页扫描
 if (process.argv[1] && process.argv[1].endsWith('contrast-audit.mjs')) {
   const env = await launchMobileAudit({
@@ -115,25 +162,27 @@ if (process.argv[1] && process.argv[1].endsWith('contrast-audit.mjs')) {
     ],
   });
   try {
+    await selfTestContrastScanner(env.browser);
     const { page, baseUrl } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
+    const scans = [];
     await page.goto(baseUrl);
     await page.locator('[data-testid="dock-evidence-cta"]').waitFor();
     await page.waitForTimeout(600);
-    await scanContrast(page, '浅色首页');
+    scans.push({ label: '浅色首页', items: await scanContrast(page, '浅色首页') });
     // 展开规则 + 滚动全页确保所有节点参与
     await page.getByRole('button', { name: /展开桌规三则/ }).click();
     await page.waitForTimeout(200);
-    await scanContrast(page, '浅色展开规则');
+    scans.push({ label: '浅色展开规则', items: await scanContrast(page, '浅色展开规则') });
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; });
     await page.waitForTimeout(200);
-    await scanContrast(page, '深色展开规则');
+    scans.push({ label: '深色展开规则', items: await scanContrast(page, '深色展开规则') });
 
     // 打开详情页再扫
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.locator('[data-testid="hero-view-screenshots-mobile"]').click();
     await page.locator('dialog[open]').waitFor();
     await page.waitForTimeout(600);
-    await scanContrast(page, '深色详情抽屉');
+    scans.push({ label: '深色详情抽屉', items: await scanContrast(page, '深色详情抽屉') });
 
     // 交凭证抽屉
     await page.keyboard.press('Escape');
@@ -141,14 +190,25 @@ if (process.argv[1] && process.argv[1].endsWith('contrast-audit.mjs')) {
     await page.locator('[data-testid="dock-evidence-cta"]').click();
     await page.locator('dialog[open]').waitFor();
     await page.waitForTimeout(300);
-    await scanContrast(page, '深色交凭证抽屉');
+    scans.push({ label: '深色交凭证抽屉', items: await scanContrast(page, '深色交凭证抽屉') });
 
     // 设置抽屉
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'hidden' });
     await page.locator('[data-testid="open-settings"]').click();
     await page.locator('dialog[open]').waitFor();
-    await scanContrast(page, '深色账本管理');
+    scans.push({ label: '深色账本管理', items: await scanContrast(page, '深色账本管理') });
+
+    const total = scans.reduce((sum, scan) => sum + scan.items.length, 0);
+    if (contrastGateExitCode(scans) !== 0) {
+      console.error(`\n对比度门禁失败：${scans.length} 个场景共发现 ${total} 处低对比文本（阈值见上）。`);
+      for (const scan of scans) {
+        if (scan.items.length) console.error(`  - ${scan.label}: ${scan.items.length} 处`);
+      }
+      process.exitCode = 1;
+    } else {
+      console.log(`\n对比度门禁通过：${scans.length} 个场景共 0 处低对比文本。`);
+    }
   } finally {
     await env.close();
   }
