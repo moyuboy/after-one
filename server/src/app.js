@@ -205,8 +205,18 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
     const knownRoutes = new Set(['/api/evidence', '/api/update-time', '/api/delete', '/api/round/new', '/api/rotate', '/api/play']);
     if (!knownRoutes.has(path)) return res(404, { ok: false, error: '接口不存在' });
 
-    // 凭证是二进制请求体（见 validateImageRequest），不经过 JSON 解析，也不受 100KB 文本限制。
+    // 交凭证：有截图走二进制请求体（不受 100KB 文本限制）；没截图时走同一路径的 JSON 正文，只记入睡时间。
     if (path === '/api/evidence') {
+      const contentType = String(getHeader(event.headers, 'content-type') || '').split(';')[0].trim().toLowerCase();
+      if (contentType === 'application/json') {
+        let body;
+        try {
+          body = parseJsonBody(event, config.maxJsonChars);
+        } catch (err) {
+          return res(err.status || 400, { ok: false, code: err.code || 'VALIDATION', error: err.message });
+        }
+        return handleEvidence(body, res, authTokenHash, null);
+      }
       const query = event.queryStringParameters || {};
       const payload = {
         playerId: getQueryString(query.playerId),
@@ -214,7 +224,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
         clock: getQueryString(query.clock),
         roundId: getQueryString(query.roundId),
       };
-      return handleEvidence(event, payload, query, res, authTokenHash);
+      return handleEvidence(payload, res, authTokenHash, { event, query });
     }
 
     let body;
@@ -231,7 +241,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
     if (path === '/api/rotate') return handleRotate(body, res);
     return res(404, { ok: false, error: '接口不存在' });
 
-    async function handleEvidence(requestEvent, payload, query, respond, tokenHashAtAuth) {
+    async function handleEvidence(payload, respond, tokenHashAtAuth, imageRequest) {
       if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
       const { playerId, nightDate } = validateSlot(payload);
       const clock = payload.clock;
@@ -265,28 +275,33 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       const preOldFileId = preExisting && preExisting.evidence
         ? (doc.evidenceFiles || {})[preExisting.evidence.id]
         : null;
-      if (preOldFileId && (doc.pendingDeletes || []).length >= MAX_PENDING_DELETES) {
+      if (imageRequest && preOldFileId && (doc.pendingDeletes || []).length >= MAX_PENDING_DELETES) {
         throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再换图或撤回。');
       }
 
-      // 夜与时段规则确认允许写入后，再解析校验图片二进制（避免非比拼夜上传无效文件时报错信息偏离主因）
-      const image = validateImageRequest(requestEvent, query);
-      const evidenceId = randomId('ev');
+      // 夜与时段规则确认允许写入后，有截图才解析校验二进制并上传。没截图不访问云存储。
+      let image = null;
+      let evidenceId = null;
+      let fileId = null;
+      if (imageRequest) {
+        image = validateImageRequest(imageRequest.event, imageRequest.query);
+        evidenceId = randomId('ev');
+        const cloudPath = `afterone/evidence/${evidenceId}.${image.kind.ext}`;
+        let uploaded;
+        try {
+          uploaded = await cloud.uploadFile({ cloudPath, fileContent: image.bytes });
+        } catch (err) {
+          console.error('AFTERONE_UPLOAD_ERROR', err && err.message);
+          throw httpError(502, 'SERVER', '截图上传失败，请检查网络后再试一次。');
+        }
+        if (!uploaded || !uploaded.fileID) {
+          throw httpError(502, 'SERVER', '截图上传失败，请检查网络后再试一次。');
+        }
+        fileId = uploaded.fileID;
+      }
       const newRecordId = randomId('rec');
-      const cloudPath = `afterone/evidence/${evidenceId}.${image.kind.ext}`;
-      let uploaded;
-      try {
-        uploaded = await cloud.uploadFile({ cloudPath, fileContent: image.bytes });
-      } catch (err) {
-        console.error('AFTERONE_UPLOAD_ERROR', err && err.message);
-        throw httpError(502, 'SERVER', '截图上传失败，请检查网络后再试一次。');
-      }
-      if (!uploaded || !uploaded.fileID) {
-        throw httpError(502, 'SERVER', '截图上传失败，请检查网络后再试一次。');
-      }
-      const fileId = uploaded.fileID;
       const submittedAt = nowDate.toISOString();
-      const sha = sha256Buffer(image.bytes);
+      const sha = image ? sha256Buffer(image.bytes) : null;
 
       let updated;
       try {
@@ -318,15 +333,17 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
             if (!existing && data.records.length >= config.maxRecords) {
               throw httpError(400, 'VALIDATION', '账本的记录数已达上限，请联系管理员处理');
             }
-            const evidence = {
-              id: evidenceId,
-              sha256: sha,
-              mime: image.kind.mime,
-              bytes: image.bytes.length,
-              width: image.width,
-              height: image.height,
-              submittedAt,
-            };
+            const evidence = image
+              ? {
+                  id: evidenceId,
+                  sha256: sha,
+                  mime: image.kind.mime,
+                  bytes: image.bytes.length,
+                  width: image.width,
+                  height: image.height,
+                  submittedAt,
+                }
+              : (existing?.evidence ?? null);
             const record = existing
               ? { ...existing, sleptAt, updatedAt: submittedAt, evidence }
               : {
@@ -337,9 +354,10 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
               (item) => !(item.roundId === round.id && item.playerId === playerId && item.nightDate === nightDate),
             );
             records.push(record);
-            const evidenceFiles = { ...(current.evidenceFiles || {}), [evidenceId]: fileId };
+            const evidenceFiles = { ...(current.evidenceFiles || {}) };
             const pendingDeletes = [...(current.pendingDeletes || [])];
-            if (existing) {
+            if (image) evidenceFiles[evidenceId] = fileId;
+            if (image && existing?.evidence) {
               delete evidenceFiles[existing.evidence.id];
               const oldFileId = (current.evidenceFiles || {})[existing.evidence.id];
               if (oldFileId) {
@@ -357,8 +375,10 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           },
         });
       } catch (err) {
-        const removed = await store.safeDeleteCloudFile(fileId);
-        if (!removed) console.error('AFTERONE_ORPHAN_EVIDENCE', evidenceId, fileId);
+        if (fileId) {
+          const removed = await store.safeDeleteCloudFile(fileId);
+          if (!removed) console.error('AFTERONE_ORPHAN_EVIDENCE', evidenceId, fileId);
+        }
         throw err;
       }
 
@@ -395,14 +415,15 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           );
           if (!target) throw httpError(404, 'NOT_FOUND', '这一晚本来就没有这位的凭证，可能已经被撤回');
           const evidenceFiles = { ...(current.evidenceFiles || {}) };
-          const fileId = evidenceFiles[target.evidence.id];
-          delete evidenceFiles[target.evidence.id];
+          const evidence = target.evidence ?? null;
+          const fileId = evidence ? evidenceFiles[evidence.id] : undefined;
+          if (evidence) delete evidenceFiles[evidence.id];
           const pendingDeletes = [...(current.pendingDeletes || [])];
           if (fileId) {
             if (pendingDeletes.length >= MAX_PENDING_DELETES) {
               throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再撤回。');
             }
-            pendingDeletes.push({ evidenceId: target.evidence.id, fileId, queuedAt: currentNow.toISOString() });
+            pendingDeletes.push({ evidenceId: evidence.id, fileId, queuedAt: currentNow.toISOString() });
           }
           return {
             data: {
@@ -452,7 +473,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
             (item) => item.roundId === round.id && item.playerId === playerId && item.nightDate === nightDate,
           );
           if (!target) {
-            throw httpError(404, 'NOT_FOUND', '这一夜还没有你的凭证。只改时间只能用于已交过的夜晚；请先交一张截图。');
+            throw httpError(404, 'NOT_FOUND', '这一夜还没有你的时间记录。只改时间只能用于已经入账的夜晚；请先记下入睡时间或凭证。');
           }
           return {
             data: {

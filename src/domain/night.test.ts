@@ -11,6 +11,7 @@ import {
   formatSubmittedAt,
   isNextDayClock,
   isSubmissionTimely,
+  recordSubmittedAt,
   isValidClockString,
   isValidDateString,
   isValidLocalDateTime,
@@ -110,5 +111,18 @@ describe('纯日历工具', () => {
     expect(isNextDayClock('17:59')).toBe(true);
     expect(sleepClockParts('2026-12-24T01:26')).toEqual({ clock: '01:26', nextDay: true });
     expect(sleepClockParts('2026-12-23T23:40')).toEqual({ clock: '23:40', nextDay: false });
+  });
+
+  it('记录交表时间：有图用证据提交时间，无图用首次记时 createdAt，仍按同一截止线判按时', () => {
+    const evidence = {
+      id: 'ev-photo', sha256: 'a'.repeat(64), mime: 'image/jpeg' as const,
+      bytes: 123, width: 100, height: 200, submittedAt: '2026-12-24T10:00:01.000Z',
+    };
+    const withPhoto = { evidence, createdAt: '2026-12-24T01:00:00.000Z' };
+    const withoutPhoto = { evidence: null, createdAt: '2026-12-24T10:00:00.000Z' };
+    expect(recordSubmittedAt(withPhoto)).toBe('2026-12-24T10:00:01.000Z');
+    expect(recordSubmittedAt(withoutPhoto)).toBe('2026-12-24T10:00:00.000Z');
+    expect(isSubmissionTimely('2026-12-23', recordSubmittedAt(withPhoto))).toBe(false);
+    expect(isSubmissionTimely('2026-12-23', recordSubmittedAt(withoutPhoto))).toBe(true);
   });
 });

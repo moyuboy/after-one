@@ -64,7 +64,7 @@ export function RulesSection() {
                 </div>
                 <h3 className={styles.ruleTitle}>周日至周四，<br />5 个夜比拼。</h3>
                 <p className={styles.ruleBody}>
-                  周一到周五要上班，所以周日晚上到周四晚上要早睡；这 5 个夜里凌晨 01:00 后入睡记过点 1 次。第二天白天（不晚于次日 18:00）上传 iPhone「屏幕使用时间」截图并确认入睡时间，有图才算凭证，晚交也能补盖「迟交」章。
+                  周一到周五要上班，所以周日晚上到周四晚上要早睡；这 5 个夜里凌晨 01:00 后入睡记过点 1 次。第二天白天（不晚于次日 18:00）记下入睡时间即可入账，iPhone「屏幕使用时间」截图选填，忘了也能交；晚交也能补盖「迟交」章。
                 </p>
                 <div className={styles.ruleFoot}>
                   <span className={styles.dotRule} aria-hidden="true" />
@@ -120,7 +120,7 @@ export function RulesSection() {
               <span className={styles.noteTape}>备注</span>
               <p>
                 <b>周末只展示本周结果 · 每周日 18:00 自动更新。</b>
-                周五 18:00 封账后进入周末休息期，周五晚、周六晚随便熬夜不记账；到下周日 18:00 自动封账留档上一周、开启下一周（第 N+1 周），上一周的凭证和截图在「全部记录」里随时回看。
+                周五 18:00 封账后进入周末休息期，周五晚、周六晚随便熬夜不记账；到下周日 18:00 自动封账留档上一周、开启下一周（第 N+1 周），上一周的时间记录和已留截图在「全部记录」里随时回看。
               </p>
             </aside>
           </>

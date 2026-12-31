@@ -443,7 +443,7 @@ describe('身份与提交凭证', () => {
     const saved = store.getState().snapshot?.data.records[0];
     expect(saved?.sleptAt).toBe('2026-12-24T00:50');
     expect(saved?.evidence).toEqual(originalEvidence);
-    expect(saved?.evidence.submittedAt).toBe(originalEvidence.submittedAt);
+    expect(saved?.evidence?.submittedAt).toBe(originalEvidence?.submittedAt);
   });
 
   it('只改时间遇 409：自动刷新并提示重试，不误写旧快照', async () => {
@@ -839,6 +839,44 @@ describe('缓存容错', () => {
     const { store } = makeStore({ token: TOKEN, cache });
     expect(store.getState().phase).toBe('loading');
     expect(parseLedgerDocument(invalid).ok).toBe(false);
+  });
+});
+
+describe('可选截图：提交只含时间的记录', () => {
+  it('submitEvidence 不传 image 时仍调用网关并接受 evidence=null 的新快照', async () => {
+    let received: EvidenceUpload | undefined;
+    const noPhotoData = makeLedger({
+      records: [makeRecord({
+        id: 'rec-no-photo',
+        roundId: 'r1',
+        playerId: 'moyu',
+        nightDate: '2026-12-23',
+        sleptAt: '2026-12-24T00:40',
+        evidence: null,
+      })],
+    });
+    const next = snapshotWith({ rev: 4, data: noPhotoData });
+    const gateway: LedgerGateway = {
+      ...makeGateway({ submitEvidence: async (_token, input) => {
+        received = input;
+        return ok(next);
+      } }).gateway,
+    };
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    const result = await store.submitEvidence('r1', '2026-12-23', '00:40', undefined);
+    expect(result.ok).toBe(true);
+    expect(received).toMatchObject({
+      roundId: 'r1',
+      playerId: 'moyu',
+      nightDate: '2026-12-23',
+      clock: '00:40',
+    });
+    expect(received?.image).toBeUndefined();
+    expect(store.getState()).toMatchObject({
+      snapshot: { rev: 4, data: { records: [{ evidence: null, sleptAt: '2026-12-24T00:40' }] } },
+    });
   });
 });
 

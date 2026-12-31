@@ -44,7 +44,7 @@ export interface EvidenceUpload {
   readonly playerId: PlayerId;
   readonly nightDate: string;
   readonly clock: string;
-  readonly image: {
+  readonly image?: {
     /** 压缩后的 JPEG 原始字节；走二进制请求体，避开网关 100KB 文本请求体限制。 */
     readonly bytes: ArrayBuffer;
     readonly width: number;

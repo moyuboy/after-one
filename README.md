@@ -17,7 +17,7 @@
 1. **一局就是一个自然工作周**：每周 **周日 18:00** 自动开启新一周（旧的一周自动封账留档，只读保存在「全部记录」里，无需手动点「开新一局」）。
 2. **比拼夜（共 5 夜）：周日、周一、周二、周三、周四**。因为周一到周五要上班，所以周日晚上到周四晚上要早睡，这 5 个夜里过了 01:00 就算过点。
 3. **周五晚、周六晚不纳入比拼**：周五 18:00（18:00 整仍算按时交）后本周封账，到下周日 18:00 前为周末休息期，关闭交凭证/改时间，首页只展示本周结果。
-4. **每个比拼夜各自交凭证**：第二天白天各交一张「屏幕使用时间」截图，并填本人确认的入睡时间；截止到次日 18:00（18:00 整算按时）。有图才算入账，不要替对方代交。
+4. **每个比拼夜各自记一笔**：第二天白天各填本人确认的入睡时间；「屏幕使用时间」截图**选填**，忘记截图也能只记时间入账，有图时一并保存与展示。截止到次日 18:00（18:00 整算按时），不要替对方代交。
 5. **一夜怎么算**：按北京时间（UTC+8），从 D 日 18:00 到 D+1 日 17:59 算 D 这一夜。
 6. **01:00 线**：01:00 整不算；01:01 起才算「过点」，按分钟记，不四舍五入。
 7. **谁买单**：过点次数更多的一方请客。次数一样（包括已开账的 0:0）按老规矩算摸鱼请。本周完全没交凭证时不讨债，显示「还没开张」。
@@ -106,6 +106,7 @@ npm run test:fun  # 互动玩法：预言封票与揭晓、贴纸、早睡契约
 npm run test:fixes # 修复回归：预览与定稿周报、时钟偏差与减少动效、跨标签页封票提示、年鉴合法凭证口径
 npm run test:ui-review # UI 回归：大图灯箱、草稿确认焦点、复制失败文案、无障碍选图、跳转与时钟校准
 npm run test:ui-r2 # 第二轮 UI 回归：主题共享状态、跨时区页脚年份、dialog 内剪贴板回退与焦点
+npm run test:optional-image # 可选截图专项：只交时间零上传、无图改时间/撤回、补图同记录挂证据、无图照常计分
 npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量文本扫描；先跑合成页面自检，发现任一低对比文本即非零退出
 npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本地自动化套件（含 test:quality 与对比度门禁）
 ```
@@ -113,7 +114,7 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 - `npm run test:api` 直接驱动生产用的 `server/src/app.js` 与 `store.js`，只把 CloudBase 的数据库/存储换成内存替身。
 - `npm run test:quality` 是不启动浏览器的工程门禁：校验 `test:all` 没有漏掉任何 `test:*` 套件、`build` 含 CSS 配对检查与 `tsc --noEmit`、`docs/index.html` 与刚构建的 `dist/index.html` 字节一致、本地测试不读取 `.private`、字体子集脚本只生成 CSS 实际引用的字体、README/EXTENDING 里的 `npm run` 命令真实存在，以及对比度门禁的违规→非零退出映射。
 - `npm run test:contrast` 内置一张合成页面的扫描器自检（16px 低对比必须被检出，正常文本与 24px 大字不得误报）；6 个真实页面/抽屉场景发现任一低于 WCAG 阈值的文本时以退出码 1 结束，不再只打印告警。
-- 本地浏览器测试（`test:e2e`、`test:mobile`、`test:fun`、`test:fixes`、`test:ui-review`、`test:ui-r2`、`test:contrast`）使用测试内生成的截图与本地内存 CloudBase 替身，不读取 `.private`、不访问真实云端；单独运行前需先 `npm run build`，`npm run test:all` 会自动构建并依次执行这些套件。
+- 本地浏览器测试（`test:e2e`、`test:mobile`、`test:fun`、`test:fixes`、`test:ui-review`、`test:ui-r2`、`test:optional-image`、`test:contrast`）使用测试内生成的截图与本地内存 CloudBase 替身，不读取 `.private`、不访问真实云端；单独运行前需先 `npm run build`，`npm run test:all` 会自动构建并依次执行这些套件。
 - 所有账本状态/写入响应额外带 `serverNow`（服务端 UTC 时间）：前端用它校准周状态显示，缺失或格式不对不会污染快照。旧版服务端不返回该可选字段时兼容；离线缓存不保存该字段。
 - 读请求以发出时的快照代次作废过期回包：写入成功或更新快照之后，旧轮询的响应（含失败）不得覆盖状态、缓存或离线标记；换邀请函仍清除旧 token 的结果。
 - 支线时间字段只接受规范 UTC 时间（`YYYY-MM-DDTHH:mm:ss.sssZ`）；菜单、饭票禁止未知字段，客户端与服务端执行同一校验。
@@ -129,7 +130,7 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 ├─ src/
 │  ├─ main.tsx / App.tsx         # 组装根：唯一 store、弹层与 toast、4.5s 轮询
 │  ├─ domain/                    # 纯函数，不碰 React/DOM/网络
-│  │  ├─ model.ts                # 玩家、局、记录、凭证类型；SleepRecord 必带 evidence
+│  │  ├─ model.ts                # 玩家、局、记录、凭证类型；SleepRecord.evidence 可为 null（无图）
 │  │  ├─ night.ts                # 北京时间墙上时间：夜归属、次日、截止、按时判定
 │  │  ├─ rules.ts                # HOUSE_RULE：18:00 开夜、01:00 整不算
 │  │  ├─ tally.ts                # 按局聚合：已入账夜、过点、待交
@@ -187,8 +188,8 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 | 视觉 | 采用视觉提案里的「一点以后 · 2 号桌小票」：把对赌寄在一张夜宵小票上。首屏巨幅 `01:00` + 右侧锯齿票，深色对账台 + 纸白待结账单，票根架替代通用数据卡片。 |
 | 时间口径 | 统一 **北京时间（UTC+8）固定墙上时间**，不依赖设备本地时区。`sleptAt` 存 `YYYY-MM-DDTHH:mm`，`nightDate` 落库但由单一函数派生并复验；不依赖 DST。 |
 | 结算 | `settle(late, hasRecords)`：空账 `payer=null`；否则 `late.moyu >= late.owen ? 'moyu' : 'owen'`。**次数多的人买单**不是“次数少的人赢”；平局归摸鱼。`billPresentation.ts` 只消费 Settlement，不重算；该规则同时被前端单测与浏览器 E2E 覆盖。 |
-| 凭证门槛 | 没有凭证就不存在记录（`SleepRecord.evidence` 必填）。草稿只活在提交表单里；服务端不接收“无图记录”。避免“先自报后补图”造成统计口径漂移。 |
-| 截图证据边界 | 屏幕使用时间只能说明手机亮屏到几点，无法证明真正睡着。因此文案明确区分「截图作凭证」与「本人确认入睡时间」，不做自动判读，也不把截图包装成测谎仪。 |
+| 可选截图与入账口径 | 一条记录由本人确认的入睡时间入账，截图选填：有图时 `SleepRecord.evidence` 为完整元数据，无图为 `null`；两种记录都按 `sleptAt` 计算过点与比分。没图以首次记时 `createdAt` 判按时，之后可只改时间，也可给同一条记录补图；补图不改记录 ID 与 `createdAt`。旧有图记录原样兼容。 |
+| 截图证据边界 | 屏幕使用时间只能说明手机亮屏到几点，无法证明真正睡着；而且有时会忘记截图。所以截图是可选的辅助凭证，不作为入账或计分的前置条件，不做自动判读，也不把截图包装成测谎仪。 |
 | 迟交 | 截止点是该夜次日 18:00（北京时间，18:00 整仍算按时）。晚于 18:00 仍可补，盖「迟交」章，次数照算；没交的夜不入账。原则是“有据可查”，不是用漏记占便宜。 |
 | 首发范围 | 两人固定、无账号体系、无第三方登录。用一条 256-bit 能力邀请链接共享账本，每台设备本地认领座位；按需求把“同性情侣日常记录”的暧昧感控制在“常客、同屋、2 号桌、老规矩”的克制程度。 |
 | 在线化（中途加入） | 收到用户“用屏幕使用时间截图作证据，每个人第二天白天上传”的新要求后，从纯本地版升级为“共享账本 + 各自上传”；保留本地只读缓存与离线提示作为弱网兜底，不引入离线写入冲突。 |
@@ -214,8 +215,9 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 | --- | --- |
 | `GET /health` | 无鉴权健康检查 |
 | `GET /api/state` | 读当前账本 + `rev` + `updatedAt`（不含 `tokenHash`/`fileId`） |
-| `POST /api/evidence?roundId=&playerId=&nightDate=&clock=&width=&height=` | 提交/重交凭证；`Content-Type: image/jpeg\|png\|webp` 原始二进制体；无 `baseRev`，CAS 冲突自动基于最新文档重试（最多 4 次） |
-| `POST /api/update-time` | 只改已交记录的入睡时间；`{ playerId, nightDate, clock, baseRev }` 严格 CAS；保留 `evidence`（原图、SHA-256、原 `submittedAt`），只更新 `sleptAt` 与 `updatedAt` 并重算次数 |
+| `POST /api/evidence?roundId=&playerId=&nightDate=&clock=&width=&height=` | 有截图：提交/重交记录，`Content-Type: image/jpeg\|png\|webp` 原始二进制体；无 `baseRev`，CAS 冲突自动基于最新文档重试（最多 4 次） |
+| `POST /api/evidence`（JSON） | **无截图只记时间**：`Content-Type: application/json`，`{ roundId, playerId, nightDate, clock }`；写入 `evidence:null`，不上传云文件；同一晚之后提交图片会给原记录补图 |
+| `POST /api/update-time` | 只改已入账记录的入睡时间；`{ playerId, nightDate, clock, baseRev }` 严格 CAS；保留已有 `evidence`（原图、SHA-256、原 `submittedAt`；无图仍为 `null`），只更新 `sleptAt` 与 `updatedAt` 并重算次数 |
 | `GET /api/evidence-url?evidenceId=ev_…` | 换取 10 分钟签名原图地址 |
 | `POST /api/delete` | 撤回本人当前局某夜凭证；`{ playerId, nightDate, baseRev }` 严格 CAS |
 | `POST /api/round/new` | 已停用的旧手动开新局入口，固定返回 400 `AUTO_WEEKLY`；现在由服务端在每周日 18:00 自动封账开新周 |
@@ -287,7 +289,7 @@ node scripts/smoke-ui-live.mjs              # 真实 GitHub Pages + 真实云端
 ## 已知边界与后续路线
 
 - **邀请链接即权限**：没有逐人独立账号；页面按本地座位区分“我的 / 对方的”，服务端无法阻止拿到同一链接的人改对方记录。若要强隔离，需要拆成两套角色 token 或账号体系，属于下一版。
-- **不自动识别截图**：第一版采用“截图作凭证 + 本人确认时间”，避免视觉模型把女生/男生截图里的总时长或柱状图读错而误判请客。后续若加 OCR，只做辅助预填，仍保留人工确认与原图对照。
+- **不自动识别截图**：采用“本人确认时间 + 可选截图辅助核对”，避免视觉模型把女生/男生截图里的总时长或柱状图读错而误判请客。后续若加 OCR，只做辅助预填，仍保留人工确认与原图对照。
 - **仅覆盖截图、不验证真实睡眠**：截图只证明设备使用，不证明真正入睡；“我放下手机后失眠到三点”这种事实需要两人自己认。
 - **没有推送提醒**：每天白天交凭证靠两个人自己记得；后续可加 PWA/本地通知或 Serverless 定时提醒，不要影响记分主链路。
 - **离线只能看**：离线缓存不含图片与临时 URL；离线时交凭证会保留表单内容并提示联网重试，不会偷偷排队导致冲突。

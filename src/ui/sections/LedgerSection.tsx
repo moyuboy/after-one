@@ -13,6 +13,7 @@ import {
   formatNumericDate,
   formatSubmittedAt,
   isSubmissionTimely,
+  recordSubmittedAt,
   sleepClockParts,
   weekdayLabel,
 } from '../../domain/night';
@@ -46,7 +47,7 @@ function MiniAvatar({ playerId }: { playerId: PlayerId }) {
 function recordAria(record: SleepRecord | undefined, canSubmit: boolean): string {
   if (!record) return canSubmit ? '还没交凭证' : '未交凭证';
   const clock = sleepClockParts(record.sleptAt);
-  return `${clock.nextDay ? '次日 ' : ''}${clock.clock}，${isLateNight(record.sleptAt) ? '过点一次' : '准点'}`;
+  return `${clock.nextDay ? '次日 ' : ''}${clock.clock}，${isLateNight(record.sleptAt) ? '过点一次' : '准点'}${record.evidence ? '' : '，未留截图'}`;
 }
 
 function Ticket({
@@ -106,7 +107,7 @@ function Ticket({
             }
             const clock = sleepClockParts(record.sleptAt);
             const late = isLateNight(record.sleptAt);
-            const timely = isSubmissionTimely(record.nightDate, record.evidence.submittedAt);
+            const timely = isSubmissionTimely(record.nightDate, recordSubmittedAt(record));
             return (
               <span key={id} className={styles.ticketRow}>
                 <span className={styles.ticketWho}>
@@ -118,6 +119,7 @@ function Ticket({
                   <b>{clock.clock}</b>
                   <em className={late ? styles.miniLate : styles.miniCalm}>{late ? '+1' : '准点'}</em>
                   {!timely && <i className={styles.miniLateFlag}>迟</i>}
+                  {!record.evidence && <span className={styles.ticketMissing}>没留图</span>}
                 </span>
               </span>
             );
@@ -182,9 +184,9 @@ function RecordNight({
                     {isLateNight(record.sleptAt) ? '过点 +1' : '准点'}
                   </em>
                   <span className={styles.recordSubmit}>
-                    {formatSubmittedAt(record.evidence.submittedAt)} 交
-                    <i className={isSubmissionTimely(night.nightDate, record.evidence.submittedAt) ? styles.onTimeMark : styles.lateMark}>
-                      {isSubmissionTimely(night.nightDate, record.evidence.submittedAt) ? '按时' : '迟交'}
+                    {formatSubmittedAt(recordSubmittedAt(record))} {record.evidence ? '交' : '记时'}
+                    <i className={isSubmissionTimely(night.nightDate, recordSubmittedAt(record)) ? styles.onTimeMark : styles.lateMark}>
+                      {isSubmissionTimely(night.nightDate, recordSubmittedAt(record)) ? '按时' : '迟交'}
                     </i>
                   </span>
                 </span>
@@ -253,10 +255,10 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
             <h2 id="ledger-title" className={`sectionTitle ${styles.title}`}>每一夜，都留着存档。</h2>
             <p className="sectionLead">
               {isNotStarted
-                ? '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。开账后每交一张凭证都会存进这里：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'
+              ? '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。开账后记下入睡时间就存进这里，截图选填：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'
                 : isWeekendClosed
-                  ? '本周已封账：点开存档卡可回看截图；周五晚、周六晚不纳入过点。下周日 18:00 自动开启新一周。'
-                  : '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。点一张存档卡看截图或交凭证：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'}
+                  ? '本周已封账：点开存档卡可回看记录与已留截图；周五晚、周六晚不纳入过点。下周日 18:00 自动开启新一周。'
+                  : '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。点开存档卡可看记录、补截图或记时间：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'}
             </p>
           </div>
 

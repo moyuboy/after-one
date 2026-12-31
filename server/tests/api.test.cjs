@@ -2607,3 +2607,147 @@ test('图片结构校验：拒绝无帧头/零尺寸 JPEG 与无 IDAT/非法 IHD
     assert.equal(s.cloud.files.size, 0, `${label} 不得上传云文件`);
   }
 });
+
+test('截图可选：JSON 只交时间即可入账，可改时间/撤回/之后补图，旧有图接口保持原样', async () => {
+  const textRequest = (overrides = {}) => ({
+    contentType: 'application/json',
+    rawBody: JSON.stringify({
+      roundId: 'round_initial',
+      playerId: 'moyu',
+      nightDate: '2026-12-23',
+      clock: '01:26',
+      ...overrides,
+    }),
+  });
+  const s = setup();
+  const created = await s.call('POST', '/api/evidence', textRequest());
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  assert.equal(created.body.rev, 2);
+  assert.equal(created.body.data.records.length, 1);
+  const noPhoto = created.body.data.records[0];
+  assert.equal(noPhoto.evidence, null, '没交图要明确保存 evidence=null');
+  assert.equal(noPhoto.sleptAt, '2026-12-24T01:26');
+  assert.equal(noPhoto.createdAt, BEIJING_1100.toISOString());
+  assert.equal(noPhoto.updatedAt, BEIJING_1100.toISOString());
+  assert.equal(s.cloud.uploadSeq, 0, '无图提交不得调用云存储上传');
+  assert.equal(s.cloud.files.size, 0);
+  assert.deepEqual(s.getDoc().evidenceFiles, {});
+  assert.deepEqual(s.getDoc().pendingDeletes, []);
+  assert.equal(validateLedgerData(created.body.data), null);
+  assert.equal(created.raw.includes('evidenceFiles'), false);
+  assert.equal('fileId' in (created.body.data.records[0].evidence || {}), false);
+
+  // 只改时间：仍保留 evidence=null 与首次记时 createdAt，入睡时间/过点按新值算。
+  const edited = await s.call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '00:40', baseRev: created.body.rev },
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  const editedRecord = edited.body.data.records[0];
+  assert.equal(editedRecord.evidence, null);
+  assert.equal(editedRecord.sleptAt, '2026-12-24T00:40');
+  assert.equal(editedRecord.createdAt, BEIJING_1100.toISOString());
+  assert.equal(s.cloud.uploadSeq, 0);
+  assert.equal(validateLedgerData(edited.body.data), null);
+
+  // 之后想起来还能补图：原记录身份/createdAt 不变，新证据挂上原记录并写入云文件。
+  s.setNow('2026-12-24T10:05:00.000Z'); // 周四 18:05 北京，仍开放，可补交昨夜
+  const attached = await s.call('POST', '/api/evidence', {
+    body: evidenceBody({ clock: '00:40', imageBuffer: fakeJpeg(1300, 0x68) }),
+  });
+  assert.equal(attached.status, 200, JSON.stringify(attached.body));
+  const withPhoto = attached.body.data.records[0];
+  assert.equal(attached.body.data.records.length, 1);
+  assert.equal(withPhoto.id, editedRecord.id);
+  assert.equal(withPhoto.createdAt, BEIJING_1100.toISOString());
+  assert.equal(withPhoto.updatedAt, '2026-12-24T10:05:00.000Z');
+  assert.equal(withPhoto.evidence.mime, 'image/jpeg');
+  assert.equal(withPhoto.evidence.submittedAt, '2026-12-24T10:05:00.000Z');
+  assert.equal(s.cloud.uploadSeq, 1);
+  assert.equal(Object.keys(s.getDoc().evidenceFiles).length, 1);
+  assert.equal(s.getDoc().pendingDeletes.length, 0, '无图记录补图没有旧图可删');
+  assert.equal(validateLedgerData(attached.body.data), null);
+
+  // 有图后仍可只改时间（JSON 时间更新会保留已有证据）；之后删记录才删对应云文件。
+  const editedAgain = await s.call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '00:45', baseRev: attached.body.rev },
+  });
+  assert.equal(editedAgain.status, 200);
+  assert.deepEqual(editedAgain.body.data.records[0].evidence, withPhoto.evidence);
+  assert.equal(editedAgain.body.data.records[0].sleptAt, '2026-12-24T00:45');
+  const removed = await s.call('POST', '/api/delete', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', baseRev: editedAgain.body.rev },
+  });
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.equal(removed.body.data.records.length, 0);
+  assert.deepEqual(s.getDoc().evidenceFiles, {});
+  assert.deepEqual(s.getDoc().pendingDeletes, []);
+  assert.equal(s.cloud.files.size, 0);
+});
+
+test('截图可选：无图记录改时间后可直接撤回；窗口/参数校验与有图路径一致且不产生孤儿', async () => {
+  const request = (overrides = {}) => ({
+    contentType: 'application/json',
+    rawBody: JSON.stringify({
+      roundId: 'round_initial', playerId: 'owen', nightDate: '2026-12-23', clock: '00:30', ...overrides,
+    }),
+  });
+  const s = setup();
+  const created = await s.call('POST', '/api/evidence', request());
+  assert.equal(created.status, 200);
+  assert.equal(created.body.data.records[0].evidence, null);
+  const edited = await s.call('POST', '/api/update-time', {
+    body: { playerId: 'owen', nightDate: '2026-12-23', clock: '00:50', baseRev: created.body.rev },
+  });
+  assert.equal(edited.status, 200);
+  const removed = await s.call('POST', '/api/delete', {
+    body: { playerId: 'owen', nightDate: '2026-12-23', baseRev: edited.body.rev },
+  });
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.equal(removed.body.data.records.length, 0);
+  assert.deepEqual(s.getDoc().evidenceFiles, {});
+  assert.deepEqual(s.getDoc().pendingDeletes, []);
+  assert.equal(s.cloud.uploadSeq, 0);
+  assert.equal(s.cloud.files.size, 0);
+
+  const beforeBad = docSnapshot(s);
+  const missingClock = await s.call('POST', '/api/evidence', request({ clock: '' }));
+  assert.equal(missingClock.status, 400);
+  assert.equal(missingClock.body.code, 'VALIDATION');
+  const wrongDate = await s.call('POST', '/api/evidence', request({ nightDate: '2026-12-24', clock: '10:00' }));
+  assert.equal(wrongDate.status, 400);
+  const malformedEvidence = [{ ...beforeBad.data.records[0], evidence: { id: 'only-id' } }];
+  assert.equal(typeof validateLedgerData({ ...beforeBad.data, records: malformedEvidence }), 'string');
+  assert.deepEqual(docSnapshot(s), beforeBad, '被拒的 JSON 提交不得改库');
+
+  s.setNow(FRIDAY_1801);
+  const closed = await s.call('POST', '/api/evidence', request());
+  assert.equal(closed.status, 400);
+  assert.equal(closed.body.code, 'WEEKEND_CLOSED');
+  assert.equal(s.getDoc().rev, beforeBad.rev, '封账后无图提交也不能写库或上传');
+  assert.equal(s.cloud.uploadSeq, 0);
+});
+
+test('截图可选：无图时间记录照常计入饭票与老虎机资格，不因缺少图片被漏算', async () => {
+  const s = setup();
+  const created = await s.call('POST', '/api/evidence', {
+    contentType: 'application/json',
+    rawBody: JSON.stringify({ roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-23', clock: '01:26' }),
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.body.data.records[0].evidence, null);
+  s.setNow(FRIDAY_1801);
+  const menu = await s.call('POST', '/api/play', {
+    body: { action: 'menu', playerId: 'owen', roundId: 'round_initial', baseRev: created.body.rev, dish: 'hotpot' },
+  });
+  assert.equal(menu.status, 200, JSON.stringify(menu.body));
+  assert.equal(menu.body.data.rounds[0].play.menu.pickedBy, 'owen');
+  assert.equal(menu.body.data.records[0].evidence, null, '支线写入不得给无图记录补造证据');
+  const redeemed = await s.call('POST', '/api/play', {
+    body: { action: 'redeem', playerId: 'moyu', roundId: 'round_initial', baseRev: menu.body.rev },
+  });
+  assert.equal(redeemed.status, 200, JSON.stringify(redeemed.body));
+  assert.equal(redeemed.body.data.rounds[0].play.meal.redeemedBy, 'moyu');
+  assert.equal(redeemed.body.data.records[0].evidence, null);
+  assert.equal(s.cloud.uploadSeq, 0);
+  assert.equal(validateLedgerData(redeemed.body.data), null);
+});

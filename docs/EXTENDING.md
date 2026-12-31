@@ -35,7 +35,7 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 1. `src/domain/model.ts` 类型；如字段影响统计，新增纯领域函数。
 2. `src/infrastructure/schema.ts` 校验（导入、缓存、API 回包共用）。
 3. `server/src/ledger.js` 对应校验（服务端是最终写入门）。
-4. 表单（`EvidenceSheet.tsx`）→ `ports.ts` 的 `EvidenceUpload` → `cloudGateway.ts` → `server/src/app.js`（query / 二进制元数据）。
+4. 表单（`EvidenceSheet.tsx`）→ `ports.ts` 的 `EvidenceUpload`（`image` 可选）→ `cloudGateway.ts` → `server/src/app.js`：有图走 query/二进制，无图走 JSON，只写入睡时间和 `evidence:null`。
 5. API `node --test`、前端 `vitest`、E2E 至少各加一条。
 6. 若旧账本没有新字段：当前 `schemaVersion=1` 无迁移，可以在 `schema.ts` 读取时给默认值，或提升 `SCHEMA_VERSION` 并在 `src/infrastructure/migrations.ts` 写 `n→n+1` 纯迁移，同时服务端 `ledger.js` 接收新版本。生产库只有一个文档，重置/迁移前先 `init-cloud.cjs --force` 或手工备份（注意当前未做含截图文件的导出）。
 
@@ -81,7 +81,7 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 - 服务端写入口是 `server/src/store.js`：所有状态变更通过 `mutate` → `where({_id, rev}).update(...)`。严格操作传 `baseRev`（删除、开局、轮换）；凭证上传不传 `baseRev`，CAS 冲突时基于最新文档重跑纯变换，最多 4 次，并且写入前复核 `tokenHash` 与鉴权时一致（防止轮换与在途上传竞态）。不要绕过 `store.mutate` 直接写 collection。
 - 轮换邀请函的 token 由前端 `generateInviteToken()` 先生成，作为 `pendingToken` 写进 session 后才请求服务端；若响应丢失，用新 token 探测 `/api/state` 判断是否已切换，旧 token 的 401 也优先采用本机 pending/更新的 session。改轮换流程时保留这层，不要把新 token 只放在响应里。
 - 多标签页下 `expireSession(failedToken)` 先看 sessionStorage 里是否有比 failedToken 更新的 token 或 pendingToken，有就采用并重新加载，绝不把另一个标签页刚写好的新邀请函清掉。
-- 凭证替换：同一 `(roundId, playerId, nightDate)` 的新证据复用旧记录 `id/createdAt`，新证据分配新 `evidenceId`；旧云文件进 `pendingDeletes`，由 `flushPendingDeletes` 清；上传/变更失败时必须删掉刚上传的新文件，避免孤儿。
+- 凭证替换与补图：同一 `(roundId, playerId, nightDate)` 复用旧记录 `id/createdAt`。记录可无图（`evidence:null`）；补图时分配新 `evidenceId` 挂到原记录，原记录无图则没有旧云文件/待删项；替换旧图才把旧文件放进 `pendingDeletes`，由 `flushPendingDeletes` 清。上传/变更失败时必须删掉刚上传的新文件，避免孤儿。
 - 前端“先落盘再显示成功”的次序同样重要：`acceptSnapshot` 验证后才写缓存、更新 UI；失败不提交，保留已填表单和图片。
 - 轮询 4.5 秒；`refresh` 内部合并并发请求；401 会清本地 token 与缓存回入席页；网络错误时如有缓存则显示离线横幅，不伪装成空账。
 - localStorage 键：`after-one.session.v1`（token + 本机座位）、`after-one.snapshot-cache.v1`（owner token + 账本元数据）；不存图片、不存临时 URL。改键名需考虑旧用户迁移（读取旧键后写入新键）。
@@ -92,7 +92,7 @@ CloudBase 默认网关：
 
 - 云函数**文本请求体最大 100KB**（含 JSON/base64）→ 超过直接 413 `EXCEED_MAX_PAYLOAD_SIZE`，函数都收不到。
 - **非文本请求体（如 image/jpeg）最大 6MB** → 凭证改走二进制。
-- 因此 `/api/evidence` 的元数据在 query，图片在原始 body。不要再把它改回 JSON+base64；如果将来新增其他文件上传，沿用同样模式并在服务端校验文件容器与大小。
+- 因此 `/api/evidence` **有图**时元数据在 query、图片在原始 body。不要再把有图上传改回 JSON+base64；**没图**时允许同一路径收 JSON `{roundId,playerId,nightDate,clock}`，不访问云存储。如果将来新增其他文件上传，沿用二进制模式并在服务端校验文件容器与大小。
 - 服务端云函数看到的二进制 body 会被网关以 base64 包装并置 `isBase64Encoded=true`；`requestBodyBytes(event)` 已处理 Buffer、原始字符串和 base64 字符串三种形态。本地 `node --test` 与 E2E mock 已覆盖。
 
 ## 6. 验收命令与门槛
@@ -108,6 +108,7 @@ npm run test:fun       # 互动玩法
 npm run test:fixes     # 修复回归
 npm run test:ui-review # 大图/确认层焦点、无邀请函轮换混淆、可访问性与时钟校准
 npm run test:ui-r2     # 主题共享状态、跨时区页脚年份、对话框内剪贴板回退
+npm run test:optional-image # 可选截图：无图入账、补图、改时间/撤回与无图计分
 npm run test:contrast  # 对比度扫描：先自检扫描器，任一低对比文本即非零退出
 npm run test:all       # 先 build，再跑当前已接入的本地自动化套件（不含真实云端 smoke）
 node scripts/smoke-cloud.cjs   # 真实 CloudBase API 冒烟（会撤回测试记录）
@@ -115,7 +116,7 @@ node scripts/smoke-ui-live.mjs # 真实线上页面冒烟（会撤回测试记�
 ```
 
 - 本地自动化测试不依赖 `.private`：截图由 `tests/mobile-probe.mjs` 在测试内生成，API 使用内存 MockCloud；不要给单测新增私有凭据/图片依赖。
-- 修改结算/时间/凭证门槛：三套测试都必须动；不能只改 UI 文案或只改单测。
+- 修改结算/时间/入账口径：三套测试都必须动；不能只改 UI 文案或只改单测。
 - 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前运行 `npm run docs:sync` 覆盖，`test:quality` 会校验两者字节一致。改文案若引入子集外的字，按 `scripts/subset-fonts.py` 说明重做字体子集。
 - 修改服务端后必须 `tcb fn deploy ...` 再跑 `smoke-cloud.cjs` 或真线上验收。
 - 任何真实云端测试结束后，确认真实账本 `records=0`（可 `node scripts/init-cloud.cjs --force`），别把测试凭证留到两人的正式账本里。

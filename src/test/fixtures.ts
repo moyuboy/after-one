@@ -53,7 +53,7 @@ export function makeRecord(
     id: baseId,
     createdAt: '2026-12-20T00:00:00.000Z',
     updatedAt: '2026-12-20T00:00:00.000Z',
-    evidence: evidence ?? makeEvidence(`ev-${baseId}`),
+    evidence: evidence === null ? null : evidence ?? makeEvidence(`ev-${baseId}`),
     ...rest,
   };
 }

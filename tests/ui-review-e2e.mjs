@@ -329,7 +329,8 @@ async function main() {
       assert.equal((await activeInfo(page)).text.includes('选一张屏幕使用时间截图'), true, '上传按钮应可键盘聚焦');
       const [chooser] = await Promise.all([
         page.waitForEvent('filechooser'),
-        page.keyboard.press('Enter'),
+        // 用 locator.press 在按键前重新确认目标按钮的焦点，避免轮询重渲染期间焦点丢失造成测试偶发失败。
+        upload.press('Enter'),
       ]);
       assert.ok(chooser, '中文按钮按 Enter 应触发文件选择');
       await chooser.setFiles({
@@ -337,7 +338,10 @@ async function main() {
         mimeType: 'image/png',
         buffer: makeTestScreenshotPng(),
       });
-      await waitUntil(async () => (await dialog.innerText()).includes('新图将替换旧截图'), '选图后的预览信息');
+      await waitUntil(async () => {
+        const text = await dialog.innerText();
+        return text.includes('新截图已选') && text.includes('随本次记录一起保存');
+      }, '选图后的预览信息');
       const preview = dialog.locator('[class*="fileChosen"] img');
       await preview.waitFor({ state: 'visible' });
       assert.ok((await preview.getAttribute('src'))?.startsWith('data:image/jpeg;base64,'), '选图后应生成 JPEG 预览');
@@ -418,7 +422,7 @@ async function main() {
 
         assert.equal(await dialog.locator('input[type="date"]').inputValue(), '2026-12-29', '默认夜应落在服务端当前可提交夜（12-29）');
         const dialogText = await dialog.innerText();
-        assert.ok(dialogText.includes('12月29日 · 周二 · 摸鱼 · 有图有时间才入账'), `默认夜摘要应按服务端窗口开放编辑：${dialogText.slice(0, 200)}`);
+      assert.ok(dialogText.includes('12月29日 · 周二 · 摸鱼 · 填好时间就能入账 · 截图选填'), `默认夜摘要应按服务端窗口开放编辑并说明截图可选：${dialogText.slice(0, 220)}`);
         assert.ok(!dialogText.includes('只读'), '默认夜不应误判为只读');
         assert.ok(!dialogText.includes('非比拼夜'), '默认夜不应误判为非比拼夜');
         assert.equal(await dialog.getByRole('button', { name: '昨夜 12.29' }).count(), 1, '快捷日期应按服务端今天（12-30）推算为昨夜 12.29');

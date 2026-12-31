@@ -109,7 +109,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
       kicker: 'NEW INVITATION / 换一张邀请函',
       title: '让旧邀请链接立即失效？',
       description:
-        '账本和截图不会丢。换新后，旧链接马上进不来；另一台设备要重新打开你发的新链接才能继续看账本、交凭证。',
+        '账本和已上传的截图不会丢。换新后，旧链接马上进不来；另一台设备要重新打开你发的新链接才能继续看账本、交凭证。',
       confirmLabel: '换新并让旧链接失效',
       cancelLabel: '先不换',
     });
@@ -188,7 +188,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
       <div className={styles.settingsIntro}>
         <span className={styles.introMark} aria-hidden="true">＊</span>
         <p>
-          这台设备只记住邀请函、你的座位和一份账本缓存；交凭证需要联网。截图存在受保护的云存储里，不公开展示，也不会进入浏览器缓存。
+          这台设备只记住邀请函、你的座位和一份账本缓存；交凭证需要联网。上传的截图存在受保护的云存储里，不公开展示，也不会进入浏览器缓存。
         </p>
       </div>
 

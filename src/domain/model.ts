@@ -45,7 +45,7 @@ export interface EvidenceMeta {
 }
 
 /**
- * 一条已入账的入睡记录：有图才算记录，没有「无凭证的记录」混进统计。
+ * 一条已入账的入睡记录：截图可选，有图时带 EvidenceMeta，没截图时为 null；两种都按入睡时间参与统计。
  * sleptAt 是按北京时间理解的当地墙上时间；换设备时区不会改写历史归属。
  */
 export interface SleepRecord {
@@ -56,7 +56,7 @@ export interface SleepRecord {
   readonly sleptAt: string;
   readonly createdAt: string;
   readonly updatedAt: string;
-  readonly evidence: EvidenceMeta;
+  readonly evidence: EvidenceMeta | null;
 }
 
 /** 一局对赌。startNight 为 null 表示第一局，可从任意过去夜晚补起。 */
@@ -105,7 +105,7 @@ export function findRecordByEvidence(
   data: LedgerData,
   evidenceId: string,
 ): SleepRecord | undefined {
-  return data.records.find((record) => record.evidence.id === evidenceId);
+  return data.records.find((record) => record.evidence?.id === evidenceId);
 }
 
 export function formatRoundNumber(roundNumber: number): string {

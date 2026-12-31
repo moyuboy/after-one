@@ -654,7 +654,8 @@
 
 .lateBadge,
 .calmBadge,
-.lateSubmitBadge {
+.lateSubmitBadge,
+.noPhotoBadge {
   display: inline-block;
   padding: 2px 6px;
   border: 0;
@@ -680,7 +681,8 @@
   color: #261c18;
 }
 
-:global(:root[data-theme='dark']) .lateSubmitBadge {
+:global(:root[data-theme='dark']) .lateSubmitBadge,
+:global(:root[data-theme='dark']) .noPhotoBadge {
   background: #3b375e;
   color: #f7e7c4;
 }

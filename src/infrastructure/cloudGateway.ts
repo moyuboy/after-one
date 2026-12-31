@@ -231,6 +231,19 @@ export function createCloudGateway(apiBase = API_BASE, options: CloudGatewayOpti
     },
 
     submitEvidence(token: string, input: EvidenceUpload): Promise<Result<RemoteSnapshot>> {
+      // 截图可选：忘记截图时走 JSON 文本请求，只提交入睡时间；有图仍走二进制以避开 100KB 文本上限。
+      if (!input.image) {
+        return stateRequest(token, '/api/evidence', {
+          method: 'POST',
+          timeoutMs: timeoutMs('submitEvidence'),
+          body: {
+            roundId: input.roundId,
+            playerId: input.playerId,
+            nightDate: input.nightDate,
+            clock: input.clock,
+          },
+        });
+      }
       // 元数据放 query，图片走 image/jpeg 二进制体：CloudBase 网关对文本请求体限制 100KB，
       // 对非文本请求体放宽到 6MB，这样截图不用为了过网关而压成看不清的小图。
       const params = new URLSearchParams({

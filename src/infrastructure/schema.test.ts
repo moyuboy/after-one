@@ -73,7 +73,6 @@ describe('云端账本结构校验（含凭证）', () => {
   });
 
   it.each([
-    ['没有凭证字段', (d: any) => { delete d.records[0].evidence; }],
     ['凭证编号为空', (d: any) => { d.records[0].evidence.id = ''; }],
     ['摘要不是 64 位小写十六进制', (d: any) => { d.records[0].evidence.sha256 = 'xyz'; }],
     ['图片类型不在白名单', (d: any) => { d.records[0].evidence.mime = 'image/heic'; }],
@@ -415,5 +414,43 @@ describe('normalizeLedgerForCompare 的规范顺序不受输入数组顺序影�
     expect(normalizedA).toEqual(normalizedB);
     expect(normalizedA.rounds.map((round) => round.id)).toEqual(['r1', 'r2']);
     expect(normalizedA.records.map((record) => record.roundId)).toEqual(['r1', 'r2']);
+  });
+});
+
+describe('屏幕使用时间截图可选（证据为 null）', () => {
+  it('有图与无图记录可同时合法存在，无图记录保留 null 并仍按入睡时间展示', () => {
+    const data: any = clone(validData());
+    data.records[1].evidence = null;
+    const result = parseLedgerDocument(data);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.records.find((record) => record.id === 'rec-1')?.evidence?.id).toBe('ev-1');
+    const noPhoto = result.value.records.find((record) => record.id === 'rec-2');
+    expect(noPhoto?.evidence).toBeNull();
+    expect(noPhoto?.sleptAt).toBe(data.records[1].sleptAt);
+    expect(noPhoto?.nightDate).toBe(data.records[1].nightDate);
+  });
+
+  it('旧式缺省 evidence 字段按无图 null 读入；null 无图记录不占用证据编号', () => {
+    const data: any = clone(validData());
+    delete data.records[0].evidence;
+    data.records[1].evidence = null;
+    const result = parseLedgerDocument(data);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.records.map((record) => record.evidence)).toEqual([null, null]);
+    expect(() => normalizeLedgerForCompare(result.value)).not.toThrow();
+  });
+
+  it.each([
+    ['空字符串', ''],
+    ['数字', 0],
+    ['数组', []],
+    ['空对象', {}],
+  ])('非 null 且畸形的 evidence（%s）仍拒绝', (_label, bad) => {
+    const data: any = clone(validData());
+    data.records[0].evidence = bad;
+    const result = parseLedgerDocument(data);
+    expect(result.ok).toBe(false);
   });
 });

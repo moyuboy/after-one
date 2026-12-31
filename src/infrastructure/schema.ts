@@ -190,11 +190,13 @@ export function parseLedgerDocument(raw: unknown): Result<LedgerData, AppError> 
     if (!isTimestamp(value.createdAt) || !isTimestamp(value.updatedAt)) {
       return fail('VALIDATION', `账本格式不对：${where}的记录时间戳无效。`);
     }
-    if (!isRecord(value.evidence) || !parseEvidence(value.evidence)) {
-      return fail('VALIDATION', `账本格式不对：${where}缺少有效的屏幕使用时间凭证。`);
+    const evidence = value.evidence === null || value.evidence === undefined
+      ? null
+      : parseEvidence(value.evidence);
+    if (value.evidence !== null && value.evidence !== undefined && !evidence) {
+      return fail('VALIDATION', `账本格式不对：${where}的屏幕使用时间凭证截图信息无效。`);
     }
-    const evidence = parseEvidence(value.evidence)!;
-    if (evidenceIds.has(evidence.id)) {
+    if (evidence && evidenceIds.has(evidence.id)) {
       return fail('VALIDATION', `账本格式不对：${where}的凭证编号重复了。`);
     }
 
@@ -205,7 +207,7 @@ export function parseLedgerDocument(raw: unknown): Result<LedgerData, AppError> 
 
     recordIds.add(value.id);
     uniqueKeys.add(key);
-    evidenceIds.add(evidence.id);
+    if (evidence) evidenceIds.add(evidence.id);
     records.push({
       id: value.id,
       roundId: value.roundId,

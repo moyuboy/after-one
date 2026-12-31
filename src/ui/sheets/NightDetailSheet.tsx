@@ -14,6 +14,7 @@ import {
   formatNumericDate,
   formatSubmittedAt,
   isSubmissionTimely,
+  recordSubmittedAt,
   sleepClockParts,
 } from '../../domain/night';
 import { isLateNight } from '../../domain/rules';
@@ -63,7 +64,8 @@ function PlayerEvidenceCard({
   const meta = PLAYER_META[playerId];
   const late = record ? isLateNight(record.sleptAt) : false;
   const clock = record ? sleepClockParts(record.sleptAt) : null;
-  const timely = record ? isSubmissionTimely(record.nightDate, record.evidence.submittedAt) : false;
+  const submittedAt = record ? recordSubmittedAt(record) : '';
+  const timely = record ? isSubmissionTimely(record.nightDate, submittedAt) : false;
 
   return (
     <article className={styles.detailCard} data-testid={`detail-card-${playerId}`}>
@@ -96,14 +98,22 @@ function PlayerEvidenceCard({
 
       {record ? (
         <>
-          <EvidenceImage
-            store={store}
-            evidenceId={record.evidence.id}
-            alt={`${meta.name} ${formatMonthDay(nightDate)}的屏幕使用时间凭证截图`}
-          />
+          {record.evidence ? (
+            <EvidenceImage
+              store={store}
+              evidenceId={record.evidence.id}
+              alt={`${meta.name} ${formatMonthDay(nightDate)}的屏幕使用时间凭证截图`}
+            />
+          ) : (
+            <div className={styles.detailEmptyCompact} data-testid={`detail-no-photo-${playerId}`}>
+              <IconCamera size={24} aria-hidden="true" />
+              <p>{isOwn ? '你这一夜没留截图。' : `${meta.name}这一夜没留截图。`}</p>
+              <small>只记了入睡时间，仍按这份时间入账。</small>
+            </div>
+          )}
           <p className={styles.detailCompactMeta}>
             <span className={timely ? styles.onTimeMark : styles.lateMark}>{timely ? '按时' : '迟交'}</span>
-            {' · '}{formatSubmittedAt(record.evidence.submittedAt)} 交
+            {' · '}{formatSubmittedAt(submittedAt)} {record.evidence ? '交' : '记时'}
           </p>
           <p className={styles.detailSrFacts}>
             <span className="visuallyHidden">本人确认入睡：{clock?.nextDay ? '次日 ' : '当天 '}{clock?.clock}，{late ? '过点一次' : '准点'}</span>
@@ -148,7 +158,7 @@ function NightDetailContent({
     const approved = await confirm({
       kicker: 'TEAR OFF / 撤回自己的凭证',
       title: '撤回这一夜的凭证？',
-      description: `${formatMonthDay(nightDate)}这一夜，${PLAYER_META[playerId].name}的截图、入睡时间与次数会一起移除。${PLAYER_META[playerId === 'moyu' ? 'owen' : 'moyu'].name}交的那张不受影响。`,
+      description: `${formatMonthDay(nightDate)}这一夜，${PLAYER_META[playerId].name}的${ownRecord.evidence ? '截图、' : ''}入睡时间与次数会一起移除。${PLAYER_META[playerId === 'moyu' ? 'owen' : 'moyu'].name}交的那条不受影响。`,
       confirmLabel: '确认撤回',
       cancelLabel: '留着',
       tone: 'danger',
@@ -231,13 +241,13 @@ function NightDetailContent({
             )}
           </div>
           <p className={styles.footerHint}>
-            {deleting ? '正在撤回…' : '只能改自己座位的凭证；点缩略图看原图。'}
+              {deleting ? '正在撤回…' : '只能改自己座位的时间与截图；有图可点缩略图看原图。'}
           </p>
         </div>
       ) : (
         <p className={styles.detailFootNote}>
           {readOnly
-            ? '往期封账周仅留档；点缩略图可查看原图。截图临时地址约 10 分钟失效，重开即可刷新。'
+            ? '往期封账周仅留档；有截图可点缩略图查看原图，临时地址约 10 分钟失效，重开即可刷新。'
             : weekClosed
               ? '本周已封账，只展示结果；每周日 18:00 自动开启新一周。'
               : '这一夜不在本周比拼夜（周日到周四）内，只读留档；点缩略图可查看原图。'}

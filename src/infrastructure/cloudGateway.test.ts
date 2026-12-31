@@ -34,6 +34,7 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
   let server: Server;
   let baseUrl = '';
   const openSockets = new Set<Socket>();
+  const evidenceRequests: Array<{ url: string; contentType: string; body: Buffer }> = [];
 
   beforeAll(async () => {
     server = createServer((req, res) => {
@@ -61,6 +62,20 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
       if (url.startsWith('/bad-url/')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, url: '   ', expiresIn: 600 }));
+        return;
+      }
+      if (url.startsWith('/evidence/')) {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          evidenceRequests.push({
+            url,
+            contentType: String(req.headers['content-type'] || ''),
+            body: Buffer.concat(chunks),
+          });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(snapshotBody(5)));
+        });
         return;
       }
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -137,5 +152,32 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
     const result = await withDeadline(gateway.getEvidenceUrl(TOKEN, 'ev-1'), 2500, 'bad-url');
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('SERVER');
+  });
+
+  it('无截图时 submitEvidence 发 JSON 正文且不带图片字段；有截图时仍走 image/jpeg 二进制体', async () => {
+    evidenceRequests.length = 0;
+    const gateway = createCloudGateway(`${baseUrl}/evidence`, { timeouts: { submitEvidence: 1000 } });
+    const noPhoto = await withDeadline(gateway.submitEvidence(TOKEN, {
+      roundId: 'r1', playerId: 'moyu', nightDate: '2026-12-23', clock: '00:40',
+    }), 2500, 'evidence-text-only');
+    expect(noPhoto.ok).toBe(true);
+    expect(evidenceRequests).toHaveLength(1);
+    expect(evidenceRequests[0].url).toBe('/evidence/api/evidence');
+    expect(evidenceRequests[0].contentType).toBe('application/json');
+    expect(JSON.parse(evidenceRequests[0].body.toString('utf8'))).toEqual({
+      roundId: 'r1', playerId: 'moyu', nightDate: '2026-12-23', clock: '00:40',
+    });
+
+    const bytes = new Uint8Array([0xff, 0xd8, 1, 2, 3, 4, 0xff, 0xd9]);
+    const withPhoto = await withDeadline(gateway.submitEvidence(TOKEN, {
+      roundId: 'r1', playerId: 'moyu', nightDate: '2026-12-23', clock: '00:40',
+      image: { bytes: bytes.buffer, width: 1170, height: 2532 },
+    }), 2500, 'evidence-with-photo');
+    expect(withPhoto.ok).toBe(true);
+    expect(evidenceRequests).toHaveLength(2);
+    expect(evidenceRequests[1].url).toContain('/evidence/api/evidence?roundId=r1');
+    expect(evidenceRequests[1].url).toContain('width=1170');
+    expect(evidenceRequests[1].contentType).toBe('image/jpeg');
+    expect([...evidenceRequests[1].body]).toEqual([...bytes]);
   });
 });

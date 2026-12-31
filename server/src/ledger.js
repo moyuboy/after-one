@@ -8,7 +8,7 @@ const { validateRoundPlay } = require('./play');
  * 服务端账本规则（与前端 src/domain 保持同一套口径）：
  * - 夜：北京时间 D 日 18:00 → D+1 日 17:59；入睡时刻为 YYYY-MM-DDTHH:mm 墙上时间。
  * - 过点：次日 01:00 整不算，严格晚于 01:00 才算。
- * - 有图才算记录：每条记录必须附带完整凭证元数据。
+ * - 截图可选：有图时校验完整凭证元数据，无图时 evidence 为 null；两者都按入睡时间入账。
  * - 截止：该夜次日 18:00（北京时间）前提交为“按时”，晚交仍可补但会标迟交。
  */
 
@@ -165,14 +165,17 @@ function validateLedgerData(data) {
     if (!round) return '记录指向不存在的一局';
     if (round.startNight !== null && record.nightDate < round.startNight) return '记录早于该局起始夜';
     if (!isTimestamp(record.createdAt) || !isTimestamp(record.updatedAt)) return '记录时间戳无效';
-    const evidenceError = validateEvidence(record.evidence);
-    if (evidenceError) return evidenceError;
-    if (evidenceIds.has(record.evidence.id)) return '凭证编号重复';
+    const evidence = record.evidence ?? null;
+    if (evidence !== null) {
+      const evidenceError = validateEvidence(evidence);
+      if (evidenceError) return evidenceError;
+      if (evidenceIds.has(evidence.id)) return '凭证编号重复';
+    }
     const key = `${record.roundId}|${record.playerId}|${record.nightDate}`;
     if (keys.has(key)) return '同一局同一人同一夜出现多次';
     ids.add(record.id);
     keys.add(key);
-    evidenceIds.add(record.evidence.id);
+    if (evidence !== null) evidenceIds.add(evidence.id);
   }
   return null;
 }

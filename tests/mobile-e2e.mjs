@@ -128,7 +128,7 @@ async function uploadSample(page) {
   const start = Date.now();
   while (Date.now() - start < 12_000) {
     const txt = await page.locator('dialog[open]').innerText();
-    if (txt.includes('新图将替换旧截图') || txt.includes('不用新图')) return;
+    if (txt.includes('新截图已选') && txt.includes('随本次记录一起保存')) return;
     await sleep(120);
   }
   throw new Error('截图压缩就绪超时');

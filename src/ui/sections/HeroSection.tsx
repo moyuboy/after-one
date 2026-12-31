@@ -12,6 +12,7 @@ import {
   formatDateWithWeekday,
   formatNumericDate,
   isSubmissionTimely,
+  recordSubmittedAt,
   sleepClockParts,
   weekdayLabel,
 } from '../../domain/night';
@@ -90,7 +91,7 @@ function ReceiptRow({
 
   const clock = sleepClockParts(record.sleptAt);
   const late = isLateNight(record.sleptAt);
-  const timely = isSubmissionTimely(record.nightDate, record.evidence.submittedAt);
+  const timely = isSubmissionTimely(record.nightDate, recordSubmittedAt(record));
   return (
     <div className={styles.row}>
       <span className={styles.rowWho}>
@@ -108,6 +109,7 @@ function ReceiptRow({
           {late ? '过点 +1' : '准点'}
         </span>
         {!timely && <span className={styles.lateSubmitBadge}>迟交</span>}
+        {!record.evidence && <span className={styles.noPhotoBadge}>没留图</span>}
       </span>
     </div>
   );
@@ -189,12 +191,12 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
           <div className={styles.desktopHeroDetails}>
             <p className={styles.heroLead}>
-              摸鱼和 Owen 的入睡时间，都存进这张卡带。周日至周四共 5 个夜比拼早睡，周五晚、周六晚熬夜不算；第二天白天各交一张<span className={styles.nowrap}>「屏幕使用时间」</span>截图再确认时间，周日 18:00 自动开新一周。
+              摸鱼和 Owen 的入睡时间，都存进这张卡带。周日至周四共 5 个夜比拼早睡，周五晚、周六晚熬夜不算；第二天白天记下入睡时间，<span className={styles.nowrap}>「屏幕使用时间」</span>截图选填，忘了也能入账。周日 18:00 自动开新一周。
             </p>
 
             <div className={styles.heroSteps} aria-label="玩法分三步">
               <span><b>01</b> 周日~周四比拼</span>
-              <span><b>02</b> 白天交图、签时间</span>
+              <span><b>02</b> 记下时间，截图选填</span>
               <span><b>03</b> 多熬的人请客</span>
             </div>
 
@@ -314,7 +316,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                   {anyRecord && (
                     <button type="button" className={styles.peekBtn} onClick={() => onOpenNight(receiptNight)}>
                       <IconImage size={16} aria-hidden="true" />
-                      <span>{partnerRecord ? '查看双方截图' : '查看已交截图'} ▶</span>
+                      <span>{partnerRecord ? '查看双方记录' : '查看已交记录'} ▶</span>
                     </button>
                   )}
                 </div>
@@ -350,7 +352,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       data-testid="hero-view-screenshots-mobile"
                     >
                       <IconImage size={16} aria-hidden="true" />
-                      <span>{isWeekOpen ? '看截图 ▶' : '看这晚截图 ▶'}</span>
+                      <span>{isWeekOpen ? '看记录 ▶' : '看这晚记录 ▶'}</span>
                     </button>
                   )}
                   {offline && (
@@ -360,12 +362,12 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       onClick={() => onOpenNight(vm.currentNight)}
                     >
                       <IconImage size={16} aria-hidden="true" />
-                      <span>离线看凭证 ▶</span>
+                      <span>离线看时间记录 ▶</span>
                     </button>
                   )}
                 </div>
 
-                <p className={styles.saveFoot}>有图才算凭证 · 过 01:00 才算加餐</p>
+                <p className={styles.saveFoot}>截图选填 · 过 01:00 才算加餐</p>
               </div>
             </aside>
           </div>
@@ -389,7 +391,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
             </summary>
             <div className={styles.mobileAboutBody}>
               <p>
-                周日~周四 5 夜比拼，周五晚、周六晚不计入过点；周五 18:00 封账，周日 18:00 自动开新周。第二天白天交一张「屏幕使用时间」截图，再确认这一夜几点睡，01:00 整不算，01:01 起算过点。
+              周日~周四 5 夜比拼，周五晚、周六晚不计入过点；周五 18:00 封账，周日 18:00 自动开新周。第二天白天记下这一夜几点睡，「屏幕使用时间」截图选填；01:00 整不算，01:01 起算过点。
               </p>
               <p>
                 过点次数更多的一方请吃饭；平局（含开账后的 0:0）按老规矩算摸鱼请。不晚于次日 18:00 交算按时，晚交能补，记「迟交」。

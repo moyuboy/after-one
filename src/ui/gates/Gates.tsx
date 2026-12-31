@@ -64,12 +64,12 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
             <span className={styles.marked}>一张夜账。</span>
           </h1>
           <p className={styles.lead}>
-            摸鱼和 Owen 的 2 号桌：每周日~周四比拼早睡，周五晚周六晚熬夜不计。凌晨 01:01 起算过点，次数多的人请吃饭，平局摸鱼请；每周日 18:00 自动开新一周，第二天白天交屏幕使用时间截图并确认时间。
+            摸鱼和 Owen 的 2 号桌：每周日~周四比拼早睡，周五晚周六晚熬夜不计。凌晨 01:01 起算过点，次数多的人请吃饭，平局摸鱼请；每周日 18:00 自动开新一周，第二天白天记下入睡时间，截图选填、忘了也能入账。
           </p>
           <p className={styles.mobileRuleLine}>周日至周四 5 夜比拼 · 01:01 起算过点 · 平局摸鱼请 · 周末休息</p>
           <ul className={styles.facts} aria-label="2号桌的三条规矩">
             <li><b>01</b><span>周日至周四 5 夜比拼早睡；周五 18:00 封账，周日 18:00 自动开新周。</span></li>
-            <li><b>02</b><span>01:00 整不算、01:01 起算过点；次日 18:00 前交截图算按时，有图才算凭证。</span></li>
+            <li><b>02</b><span>01:00 整不算、01:01 起算过点；次日 18:00 前记下入睡时间算按时。截图选填，忘了也能只记时间。</span></li>
             <li><b>03</b><span>次数多的人请客，平局（含 0:0）摸鱼请；周五晚、周六晚熬夜不计数。</span></li>
           </ul>
           <div className={styles.sceneDesktop} aria-hidden="true">

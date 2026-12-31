@@ -21,6 +21,7 @@ import {
   isFutureSleep,
   isSubmissionTimely,
   isValidClockString,
+  recordSubmittedAt,
   resolveSleptAt,
   sleepClockParts,
 } from '../../domain/night';
@@ -46,7 +47,7 @@ export interface SavedEvidenceInfo {
   timely: boolean;
   updated: boolean;
   bothDone: boolean;
-  /** true 表示这次只改了时间、保留了原截图与原提交时间。 */
+  /** true 表示这次只改了时间、保留了原截图（如有）与原提交时间。 */
   timeOnly?: boolean;
 }
 
@@ -258,10 +259,6 @@ function EvidenceSheetForm({
       showError('先填一个入睡时间。可以点下面的快捷时间，或手动选到分钟。', 'time');
       return;
     }
-    if (!existing && !image) {
-      showError('还差一张「屏幕使用时间」截图。选好截图和入睡时间就能入账。', 'image');
-      return;
-    }
     const sleptAt = resolveSleptAt(nightDate, normalizedClock);
     if (isFutureSleep(sleptAt, now)) {
       showError(`这个时间还没到（现在是北京时间 ${clockNow}），不能提前签字。`, 'time');
@@ -276,7 +273,7 @@ function EvidenceSheetForm({
     const hadExisting = existing !== undefined;
     const bothDone = otherRecord !== undefined;
 
-    // 分支 A：只改时间，保留原截图与原提交时间（不会把按时交变成迟交）
+    // 分支 A：只改时间，保留原截图（如有）与原记录时间（不会把按时交变成迟交）
     if (existing && !image) {
       if (timeUnchanged) {
         setSubmitting(false);
@@ -295,7 +292,7 @@ function EvidenceSheetForm({
       }
       const latest = store.getState().snapshot?.data;
       const saved = latest ? selectNightRecords(latest, round.id, nightDate)[playerId] : undefined;
-      const timely = saved ? isSubmissionTimely(nightDate, saved.evidence.submittedAt) : true;
+      const timely = saved ? isSubmissionTimely(nightDate, recordSubmittedAt(saved)) : true;
       setSubmitting(false);
       onSaved({
         nightDate,
@@ -310,23 +307,19 @@ function EvidenceSheetForm({
       return;
     }
 
-    // 分支 B：首次交凭证或更换截图重交
-    if (!image) {
-      setSubmitting(false);
-      showError('请重新选一张截图再提交。', 'image');
-      return;
-    }
-    const result = await store.submitEvidence(round.id, nightDate, normalizedClock, {
-      bytes: image.bytes,
-      width: image.width,
-      height: image.height,
-    });
+    // 分支 B：首次记时间、更换截图、或给无图记录补图。截图可选，没图就只写时间。
+    const result = await store.submitEvidence(
+      round.id,
+      nightDate,
+      normalizedClock,
+      image ? { bytes: image.bytes, width: image.width, height: image.height } : undefined,
+    );
 
     if (!result.ok) {
       setSubmitting(false);
       setFormError(
         result.error.code === 'NETWORK'
-          ? '没交上：现在连不上账本。图片和时间都还在，联网后再点一次。'
+          ? `没交上：现在连不上账本。${image ? '图片和时间都还在' : '时间还在'}，联网后再点一次。`
           : result.error.message,
       );
       return;
@@ -334,7 +327,7 @@ function EvidenceSheetForm({
 
     const latest = store.getState().snapshot?.data;
     const saved = latest ? selectNightRecords(latest, round.id, nightDate)[playerId] : undefined;
-    const timely = saved ? isSubmissionTimely(nightDate, saved.evidence.submittedAt) : true;
+    const timely = saved ? isSubmissionTimely(nightDate, recordSubmittedAt(saved)) : true;
     setSubmitting(false);
     onSaved({
       nightDate,
@@ -351,9 +344,9 @@ function EvidenceSheetForm({
   async function handleDelete() {
     if (!canEditNight || submitting || processing || !existing) return;
     const approved = await confirm({
-      kicker: 'TEAR OFF / 撤回凭证',
-      title: '撤回这张凭证？',
-      description: `${formatMonthDay(nightDate)}这一夜，${meta.name}的截图、入睡时间与次数会一起移除；对方交的那张不受影响。`,
+      kicker: 'TEAR OFF / 撤回记录',
+      title: existing.evidence ? '撤回这张凭证？' : '撤回这条时间记录？',
+      description: `${formatMonthDay(nightDate)}这一夜，${meta.name}的${existing.evidence ? '截图、' : ''}入睡时间与次数会一起移除；对方交的那条不受影响。`,
       confirmLabel: '确认撤回',
       cancelLabel: '留着',
       tone: 'danger',
@@ -384,7 +377,9 @@ function EvidenceSheetForm({
         : timeChangedOnly
           ? '保存新时间'
           : existing
-            ? '换图重交这张凭证'
+            ? existing.evidence
+              ? '换图重交这张凭证'
+              : '补上截图并保存'
             : '交凭证，记下这一夜';
 
   return (
@@ -405,7 +400,7 @@ function EvidenceSheetForm({
             {canEditNight
               ? existing
                 ? '已入账，可只改时间'
-                : '有图有时间才入账'
+                : '填好时间就能入账 · 截图选填'
               : !vm.canSubmit
                 ? vm.week.status === 'weekend_closed'
                   ? '只读查看 · 封账期不改凭证'
@@ -459,7 +454,7 @@ function EvidenceSheetForm({
         <div className={styles.closedWeekFoot}>
           <p>
             {vm.week.status === 'weekend_closed'
-              ? '本周凭证已经定格，不能再交、改或撤回；夜账里仍可回看每一夜的截图。'
+              ? '本周凭证已经定格，不能再交、改或撤回；夜账里仍可回看每一夜的记录与已留截图。'
               : '开账前没有可填的内容，也还不讨债。到点后再来交第一张凭证，先睡个好觉。'}
           </p>
           <button type="button" className="btn btn--primary" onClick={closeSheet}>
@@ -625,7 +620,7 @@ function EvidenceSheetForm({
             {previewSleptAt && previewParts && !previewFuture && (
               <p className={styles.timePreview}>
                 {previewParts.nextDay ? `次日 ${previewParts.clock}` : `当天 ${previewParts.clock}`}
-                {timeChangedOnly ? ' · 只改时间，保留原图和原提交时间' : ''}
+                {timeChangedOnly ? ` · 只改时间，${existing?.evidence ? '保留原图和原提交时间' : '保留原记录时间'}` : ''}
               </p>
             )}
           </div>
@@ -633,8 +628,14 @@ function EvidenceSheetForm({
 
         <section className={styles.uploadBlock} ref={uploadWrapRef}>
           <div className={styles.blockHead}>
-            <span className={styles.fieldLabel}>{existing && !image ? '原截图已保留' : '屏幕使用时间截图'}</span>
-            <span className={styles.blockHint}>{existing && !image ? '改时间不重算提交时间' : '不晚于次日 18:00 交算按时'}</span>
+            <span className={styles.fieldLabel}>
+              {image ? '新截图已选' : existing?.evidence ? '原截图已保留' : '屏幕使用时间截图（选填）'}
+            </span>
+            <span className={styles.blockHint}>
+              {image
+                ? existing?.evidence ? '保存后将替换原截图' : '随本次记录一起保存'
+                : existing?.evidence ? '改时间不重算提交时间' : existing ? '可不传图，直接保存时间' : '忘了截图也能记时间'}
+            </span>
           </div>
 
           <input
@@ -656,7 +657,9 @@ function EvidenceSheetForm({
               </div>
               <div className={styles.fileInfo}>
                 <p className={styles.fileName}>{image.originalName || '屏幕使用时间截图'}</p>
-                <p className={styles.fileMeta}>{formatBytes(image.byteLength)} · 新图将替换旧截图</p>
+                <p className={styles.fileMeta}>
+                  {formatBytes(image.byteLength)} · {existing?.evidence ? '新图将替换旧截图' : existing ? '补上这张截图' : '随本次记录一起保存'}
+                </p>
                 <div className={styles.fileActions}>
                   <button
                     type="button"
@@ -675,14 +678,14 @@ function EvidenceSheetForm({
                       disabled={!vm.canSubmit || processing || submitting}
                       onClick={() => setImage(null)}
                     >
-                      不用新图，只改时间
+                      {existing.evidence ? '不用新图，只改时间' : '暂不选图，只记时间'}
                       <span className={styles.btnGlyph} aria-hidden="true">▶</span>
                     </button>
                   )}
                 </div>
               </div>
             </div>
-          ) : existing ? (
+          ) : existing?.evidence ? (
             <div className={styles.keepImageBar}>
               <span className={styles.keepImageText}>已交截图保留不动；想换截图就点右边。</span>
               <button
@@ -696,6 +699,24 @@ function EvidenceSheetForm({
                 <span className={styles.btnGlyph} aria-hidden="true">▶</span>
               </button>
             </div>
+          ) : existing ? (
+            <button
+              type="button"
+              className={`${styles.uploadBox}${imageError || errorTarget === 'image' ? ` ${styles.uploadBoxError}` : ''}`}
+              disabled={!vm.canSubmit || processing || submitting}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <span className={styles.uploadIcon} aria-hidden="true">
+                {processing ? <i className={styles.spinnerDark} /> : <IconCamera size={22} />}
+              </span>
+              <span className={styles.uploadText}>
+                <b>{processing ? '正在压缩截图…' : '补一张截图（选填）'}</b>
+                <small>没留图也可以直接保存时间；之后想补再选一张。</small>
+              </span>
+              <span className={styles.uploadActionTag} aria-hidden="true">
+                {processing ? '压缩中…' : '选图 ▶'}
+              </span>
+            </button>
           ) : (
             <button
               type="button"
@@ -707,11 +728,11 @@ function EvidenceSheetForm({
                 {processing ? <i className={styles.spinnerDark} /> : <IconCamera size={22} />}
               </span>
               <span className={styles.uploadText}>
-                <b>{processing ? '正在压缩截图…' : '选一张屏幕使用时间截图'}</b>
-                <small>iPhone 设置 → 屏幕使用时间 · 支持 PNG / JPG / HEIC</small>
+                <b>{processing ? '正在压缩截图…' : '选一张屏幕使用时间截图（选填）'}</b>
+                <small>忘了截图也没关系，直接填时间也能入账。支持 PNG / JPG / HEIC</small>
               </span>
               <span className={styles.uploadActionTag} aria-hidden="true">
-                {processing ? '压缩中…' : '点这选图 ▶'}
+                {processing ? '压缩中…' : '点这选图（可选）▶'}
               </span>
             </button>
           )}
@@ -720,7 +741,9 @@ function EvidenceSheetForm({
             <p className={styles.inlineError} role="alert">{imageError}</p>
           )}
           {!image && (
-            <p className={styles.privacyNote}>＊ 截图只在 2 号桌内查看；可先裁掉不想让对方看到的通知。</p>
+            <p className={styles.privacyNote}>
+              {existing ? '＊ 截图选填；有图存在受保护的云存储里，只在 2 号桌内查看。' : '＊ 没截图也能直接入账；有图更清楚，只在 2 号桌内查看，可先裁掉不想让对方看到的通知。'}
+            </p>
           )}
         </section>
         </fieldset>

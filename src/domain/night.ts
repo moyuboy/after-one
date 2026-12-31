@@ -4,6 +4,8 @@
  * 这样两个人在不同设备、甚至出门旅行时，记的仍是同一张桌子上的时间。
  */
 
+import type { SleepRecord } from './model';
+
 export const NIGHT_OPEN_HOUR = 18;
 export const LEDGER_UTC_OFFSET_MINUTES = 8 * 60;
 export const LEDGER_TIMEZONE_LABEL = '北京时间';
@@ -111,6 +113,14 @@ export function isSubmissionTimely(nightDate: string, submittedAtIso: string): b
   const submitted = Date.parse(submittedAtIso);
   if (Number.isNaN(submitted)) return false;
   return submitted <= nightDeadlineInstant(nightDate).getTime();
+}
+
+/**
+ * 记录的交表时间：有截图看截图提交时间；没截图时以首次记下时间的 createdAt 为准。
+ * 之后只改时间不会改写这个值；补传截图会更新为证据提交时间。
+ */
+export function recordSubmittedAt(record: Pick<SleepRecord, 'evidence' | 'createdAt'>): string {
+  return record.evidence?.submittedAt ?? record.createdAt;
 }
 
 export function formatMonthDay(dateString: string): string {
