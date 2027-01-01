@@ -1,7 +1,7 @@
 import { type LedgerData, type PlayerId } from '../domain/model';
 import { addDays, currentNightDate, formatLocalDateTime } from '../domain/night';
 import { getWeekInfo, maxNightForWeek, minNightForWeek, weekStartNightAt } from '../domain/week';
-import { selectNightRecords } from './selectors';
+import { selectMissedNights, selectNightRecords } from './selectors';
 
 /** 与 EvidenceSheet 及服务端 config.minBackfillNight 保持一致的最早补记夜。 */
 export const MIN_BACKFILL_NIGHT = '2025-01-01';
@@ -75,4 +75,21 @@ export function selectDefaultNight(data: LedgerData, playerId: PlayerId, now: Da
     isPendingLastNight,
     reason,
   };
+}
+
+/**
+ * 周末封账期补交遗漏夜的入口：返回当前局本人最晚的一个遗漏比拼夜；不可补交或没有遗漏时返回 null。
+ * - 仅当 active round 的周状态为 weekend_closed 才可补交（开放期走正常交/改，not_started 不可交）；
+ * - 旧局 startNight 为 null 时无法确定周起点，返回 null（与 selectMissedNights 一致）。
+ */
+export function selectBackfillNight(
+  data: LedgerData,
+  playerId: PlayerId,
+  now: Date,
+): string | null {
+  const activeRound = data.rounds.find((round) => round.id === data.activeRoundId);
+  if (!activeRound || activeRound.startNight === null) return null;
+  if (getWeekInfo(activeRound.startNight, now).status !== 'weekend_closed') return null;
+  const missed = selectMissedNights(data, activeRound, playerId);
+  return missed.length > 0 ? missed[missed.length - 1] : null;
 }

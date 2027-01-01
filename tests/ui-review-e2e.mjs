@@ -158,8 +158,8 @@ async function main() {
     try {
       const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
-      await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
-      await openDialog(page, page.locator('[data-testid="dock-evidence-cta"]'));
+      await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
+      await openDialog(page, page.locator('[data-testid="hero-evidence-mobile"]'));
       const dialog = page.locator('dialog[open]');
       const confirm = page.locator('dialog[open] [role="alertdialog"]');
       await dialog.locator('input[type="time"]').fill('01:40');
@@ -210,13 +210,13 @@ async function main() {
       assert.equal(await dialog.locator('input[type="time"]').inputValue(), '01:40');
       assert.equal((await activeInfo(page)).label, '关闭交凭证弹层', '继续填写后焦点应回到原触发键');
 
-      // 丢弃草稿并合上：整张 Sheet 关闭后，焦点回到打开它的底栏按钮
+      // 丢弃草稿并合上：整张 Sheet 关闭后，焦点回到打开它的首屏主 CTA
       await dialog.getByRole('button', { name: '关闭交凭证弹层' }).click();
       await confirm.waitFor({ state: 'visible' });
       await confirm.getByRole('button', { name: '丢掉草稿并合上' }).click();
       await page.locator('dialog[open]').waitFor({ state: 'hidden' });
       await page.waitForTimeout(120);
-      assert.equal((await activeInfo(page)).testid, 'dock-evidence-cta', '丢弃并关闭抽屉后焦点应回到底栏 CTA');
+      assert.equal((await activeInfo(page)).testid, 'hero-evidence-mobile', '丢弃并关闭抽屉后焦点应回到首屏主 CTA');
       assert.deepEqual(errors, []);
     } finally {
       await env.close();
@@ -300,8 +300,8 @@ async function main() {
     try {
       const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
-      await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
-      await openDialog(page, page.locator('[data-testid="dock-evidence-cta"]'));
+      await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
+      await openDialog(page, page.locator('[data-testid="hero-evidence-mobile"]'));
       const dialog = page.locator('dialog[open]');
 
       // 换到还没有记录的一夜，走“选一张屏幕使用时间截图”主上传入口（无草稿，不触发换夜确认）
@@ -351,7 +351,7 @@ async function main() {
     }
   });
 
-  await step('跳过链接：首 Tab 出现并聚焦 main；390/320 快捷跳转热区均 ≥44px 且无横向溢出', async () => {
+  await step('跳过链接：首 Tab 出现并聚焦 main；390/320 底部分类标签热区均 ≥44px 且无横向溢出', async () => {
     const env = await launchMobileAudit({ clockIso: THU_CLOCK, seedRecords: OPEN_RECORDS });
     try {
       for (const [width, height] of [[390, 844], [320, 568]]) {
@@ -361,11 +361,14 @@ async function main() {
         const layout = await page.evaluate(() => ({
           width: window.innerWidth,
           scrollWidth: document.documentElement.scrollWidth,
-          quickHeights: [...document.querySelectorAll('nav[aria-label="快捷跳转"] a')].map((el) => el.getBoundingClientRect().height),
+          tabRects: [...document.querySelectorAll('[data-testid="bottom-tabbar"] [role="tab"]')].map((el) => {
+            const rect = el.getBoundingClientRect();
+            return { w: rect.width, h: rect.height };
+          }),
         }));
         assert.ok(layout.scrollWidth <= layout.width + 1, `${width}px 首页横向溢出：${layout.scrollWidth}/${layout.width}`);
-        assert.equal(layout.quickHeights.length, 3, `${width}px 应有 3 个快捷跳转`);
-        assert.ok(layout.quickHeights.every((h) => h >= 44 - 0.5), `${width}px 快捷跳转热区应 ≥44px：${layout.quickHeights}`);
+        assert.equal(layout.tabRects.length, 5, `${width}px 应有 5 个底部分类标签`);
+        assert.ok(layout.tabRects.every((r) => r.w >= 44 - 0.5 && r.h >= 44 - 0.5), `${width}px 底部分类标签热区应 ≥44px：${JSON.stringify(layout.tabRects)}`);
 
         if (width === 390) {
           const skip = page.locator('a[href="#main-content"]');
@@ -412,10 +415,10 @@ async function main() {
         assert.ok((await page.evaluate(() => new Date().toISOString())).startsWith('2027-01-04T02:00:'), '浏览器时钟应处于被拨快状态');
         await waitUntil(
           async () => (await page.locator('[data-testid="week-status-banner"]').count()) === 0
-            && (await page.locator('[data-testid="dock-evidence-cta"]').isEnabled()),
+            && (await page.locator('[data-testid="hero-evidence-mobile"]').isEnabled()),
           '服务端校准后应处于开放周',
         );
-        await page.locator('[data-testid="dock-evidence-cta"]').click();
+        await page.locator('[data-testid="hero-evidence-mobile"]').click();
         const dialog = page.locator('dialog[open]');
         await dialog.waitFor({ state: 'visible' });
         await page.waitForTimeout(150);
@@ -451,8 +454,8 @@ async function main() {
       try {
         const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
         await page.goto(baseUrl);
-        await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
-        await page.locator('[data-testid="dock-evidence-cta"]').click();
+        await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
+        await page.locator('[data-testid="hero-evidence-mobile"]').click();
         const dialog = page.locator('dialog[open]');
         await dialog.waitFor({ state: 'visible' });
         await page.waitForTimeout(150);
@@ -475,12 +478,12 @@ async function main() {
         const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
         await page.clock.setSystemTime(localAhead);
         await page.goto(baseUrl);
-        await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
+        await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
         await waitUntil(
           async () => (await page.locator('[data-testid="week-status-banner"]').count()) === 0,
           '服务端周四凌晨仍应处于开放周',
         );
-        await page.locator('[data-testid="dock-evidence-cta"]').click();
+        await page.locator('[data-testid="hero-evidence-mobile"]').click();
         const dialog = page.locator('dialog[open]');
         await dialog.waitFor({ state: 'visible' });
         await page.waitForTimeout(150);

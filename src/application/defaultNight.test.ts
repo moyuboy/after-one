@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectDefaultNight } from './defaultNight';
+import { selectBackfillNight, selectDefaultNight } from './defaultNight';
 import { makeLedger, makeRecord, makeRound } from '../test/fixtures';
 import type { LedgerData, PlayerId } from '../domain/model';
 import { currentNightDate } from '../domain/night';
@@ -234,6 +234,48 @@ describe('默认夜选择：贴合自然工作周（周日~周四比拼，周五
         expect(getWeekInfo(WEEK_START, beijingInstant(wall)).isOpen).toBe(true);
       }
     }
+  });
+});
+
+describe('selectBackfillNight：周末补交遗漏夜的入口', () => {
+  const nights = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'];
+
+  it('周末封账期返回本人最晚的遗漏夜；开放期、未开账返回 null', () => {
+    const data = ledgerOfWeek({
+      records: [
+        makeRecord({ roundId: 'r1', playerId: 'moyu', nightDate: '2026-12-20', sleptAt: '2026-12-20T23:30' }),
+        makeRecord({ roundId: 'r1', playerId: 'moyu', nightDate: '2026-12-22', sleptAt: '2026-12-22T23:30' }),
+      ],
+    });
+    // 遗漏 12-21、12-23、12-24 → 最晚 12-24；owen 一晚都没交 → 同样取最晚 12-24。
+    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
+    expect(selectBackfillNight(data, 'owen', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
+    // 开放期（含周五 18:00 整）与未开账都不可走补交入口。
+    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-21T19:30'))).toBeNull();
+    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-25T18:00'))).toBeNull();
+    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-20T17:59'))).toBeNull();
+  });
+
+  it('全部交齐返回 null；旧局 startNight=null 返回 null，不崩溃', () => {
+    const full = ledgerOfWeek({
+      records: nights.map((nightDate) =>
+        makeRecord({
+          roundId: 'r1',
+          playerId: 'moyu',
+          nightDate,
+          sleptAt: `${nightDate}T23:30`,
+        }),
+      ),
+    });
+    expect(selectBackfillNight(full, 'moyu', beijingInstant('2026-12-26T12:00'))).toBeNull();
+    expect(selectBackfillNight(full, 'owen', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
+
+    const legacy = makeLedger({
+      rounds: [makeRound({ id: 'legacy', number: 1, startNight: null })],
+      activeRoundId: 'legacy',
+      records: [],
+    });
+    expect(selectBackfillNight(legacy, 'moyu', beijingInstant('2026-12-26T12:00'))).toBeNull();
   });
 });
 

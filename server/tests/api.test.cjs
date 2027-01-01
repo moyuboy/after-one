@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const { MockCloud } = require('./mockCloud.cjs');
 const { createHandler } = require('../src/app');
 const { CONFIG } = require('../src/config');
-const { createInitialData, ensureWeeklyRounds, validateLedgerData } = require('../src/ledger');
+const {
+  createInitialData, ensureWeeklyRounds, validateLedgerData, isSubmissionTimely,
+} = require('../src/ledger');
 const { weekStartNightAt, weekdayOfDate } = require('../src/week');
 const { sha256 } = require('../src/http');
 const { MAX_PENDING_DELETES, MAX_DELETES_PER_REQUEST } = require('../src/store');
@@ -854,7 +856,7 @@ test('跨多周未打开只新建一个当前周、startNight 为当前周周日
   assert.equal(getDoc().data.rounds.length, 2);
 });
 
-test('交凭证窗口边界：周五 17:59 与周五 18:00 整可交周四夜，18:00:01 与 18:01 拒绝 WEEKEND_CLOSED', async () => {
+test('交凭证窗口边界：周五 17:59 与 18:00 整可交周四夜；18:00:01 起仅可补交遗漏，已有记录重交仍拒 WEEKEND_CLOSED', async () => {
   const s1 = setup({ now: '2026-12-25T09:59:00.000Z' }); // 周五 17:59:00 北京
   const at1759 = await s1.call('POST', '/api/evidence', {
     body: evidenceBody({ nightDate: '2026-12-24', clock: '01:00' }),
@@ -872,23 +874,35 @@ test('交凭证窗口边界：周五 17:59 与周五 18:00 整可交周四夜，
   const revAtClose = s2.getDoc().rev;
 
   s2.setNow('2026-12-25T10:00:01.000Z'); // 周五 18:00:01 北京
+  // 新规则：周末封账期可为本人尚未入账的比拼夜补交一条（owen 的 12-24 夜尚未入账）
+  const uploadsBeforeWeekend = s2.cloud.uploadSeq;
   const at180001 = await s2.call('POST', '/api/evidence', {
     body: evidenceBody({ playerId: 'owen', nightDate: '2026-12-24', clock: '01:02' }),
   });
-  assert.equal(at180001.status, 400);
-  assert.equal(at180001.body.code, 'WEEKEND_CLOSED');
-  assert.match(at180001.body.error, /封账/);
-  assert.equal(s2.getDoc().rev, revAtClose);
-  assert.equal(s2.getDoc().data.records.length, 1);
-  assert.equal(s2.cloud.files.size, 1, '被拒请求在上传前即拦截，不产生孤儿云文件');
+  assert.equal(at180001.status, 200, JSON.stringify(at180001.body));
+  assert.equal(s2.getDoc().rev, revAtClose + 1);
+  assert.equal(s2.getDoc().data.records.length, 2);
+  const weekendRecord = at180001.body.data.records.find((r) => r.playerId === 'owen' && r.nightDate === '2026-12-24');
+  assert.ok(weekendRecord, '周末补交记录应入账');
+  assert.equal(weekendRecord.evidence.submittedAt, '2026-12-25T10:00:01.000Z');
+  assert.equal(isSubmissionTimely('2026-12-24', weekendRecord.evidence.submittedAt), false, '周末补交由提交时间判定为迟交');
+  assert.equal(s2.cloud.files.size, 2, '补交成功上传一张新图');
+  const revAfterMakeup = s2.getDoc().rev;
+  const snapshotAfterMakeup = JSON.stringify(s2.getDoc());
 
   s2.setNow('2026-12-25T10:01:00.000Z'); // 周五 18:01 北京
+  // 已有记录仍不可重交：moyu 的 12-24 夜已入账，周末重交必须拒绝且不产生孤儿文件
   const at1801 = await s2.call('POST', '/api/evidence', {
-    body: evidenceBody({ playerId: 'owen', nightDate: '2026-12-24', clock: '01:02' }),
+    body: evidenceBody({ playerId: 'moyu', nightDate: '2026-12-24', clock: '01:03' }),
   });
   assert.equal(at1801.status, 400);
   assert.equal(at1801.body.code, 'WEEKEND_CLOSED');
-  assert.equal(s2.getDoc().data.records.length, 1);
+  assert.match(at1801.body.error, /周末可补交遗漏/);
+  assert.match(at1801.body.error, /已有记录不能修改/);
+  assert.equal(s2.getDoc().rev, revAfterMakeup);
+  assert.equal(JSON.stringify(s2.getDoc()), snapshotAfterMakeup);
+  assert.equal(s2.cloud.uploadSeq, uploadsBeforeWeekend + 1, '被拒重交在上传前即拦截，不产生孤儿云文件');
+  assert.equal(s2.cloud.files.size, 2);
 });
 
 test('非比拼夜：周五夜与周六夜在开放期拒绝 NON_COMPETING_NIGHT，在周末封账期拒绝 WEEKEND_CLOSED', async () => {
@@ -916,7 +930,7 @@ test('非比拼夜：周五夜与周六夜在开放期拒绝 NON_COMPETING_NIGHT
 
   // 周末封账期交周五夜/周六夜返回 WEEKEND_CLOSED
   const weekend = setup({ now: '2026-12-26T03:00:00.000Z' }); // 周六 11:00 北京
-  for (const nightDate of ['2026-12-25', '2026-12-26', '2026-12-24']) {
+  for (const nightDate of ['2026-12-25', '2026-12-26']) {
     const res = await weekend.call('POST', '/api/evidence', {
       body: evidenceBody({ nightDate, clock: '01:30' }),
     });
@@ -1146,6 +1160,7 @@ test('所有 action 的通用参数校验：playerId、roundId、baseRev 非法�
     { action: 'goal', goal: 'zero-late' },
     { action: 'menu', dish: 'hotpot' },
     { action: 'redeem' },
+    { action: 'dine', restaurant: '海底捞', dinedAt: '2026-12-25T19:30' },
   ];
   const invalidCommon = [
     ['playerId 非玩家', { playerId: 'stranger' }],
@@ -2720,7 +2735,8 @@ test('截图可选：无图记录改时间后可直接撤回；窗口/参数校�
   assert.deepEqual(docSnapshot(s), beforeBad, '被拒的 JSON 提交不得改库');
 
   s.setNow(FRIDAY_1801);
-  const closed = await s.call('POST', '/api/evidence', request());
+  // 12-23 夜已被撤回、属于“遗漏的比拼夜”，按新规则周末可补交；这里改用周五夜验证周末封账期拒绝路径
+  const closed = await s.call('POST', '/api/evidence', request({ nightDate: '2026-12-25', clock: '01:30' }));
   assert.equal(closed.status, 400);
   assert.equal(closed.body.code, 'WEEKEND_CLOSED');
   assert.equal(s.getDoc().rev, beforeBad.rev, '封账后无图提交也不能写库或上传');
@@ -2750,4 +2766,628 @@ test('截图可选：无图时间记录照常计入饭票与老虎机资格，�
   assert.equal(redeemed.body.data.records[0].evidence, null);
   assert.equal(s.cloud.uploadSeq, 0);
   assert.equal(validateLedgerData(redeemed.body.data), null);
+});
+
+test('周末补交遗漏：有图/无图均可为本人未入账的比拼夜补一条，按提交时间迟交，已有记录仍不可改/重交/撤回', async () => {
+  const s = setup(); // 周四 11:00 北京时间，开放期
+  // 先给 owen 入账 12-22 夜（有图），留给周末验证“已有记录不能重交/改/撤回”
+  const owenOpen = await s.call('POST', '/api/evidence', {
+    body: evidenceBody({ playerId: 'owen', nightDate: '2026-12-22', clock: '01:10' }),
+  });
+  assert.equal(owenOpen.status, 200, JSON.stringify(owenOpen.body));
+  const revBeforeWeekend = owenOpen.body.rev;
+
+  s.setNow(FRIDAY_1801); // 周五 18:01，weekend_closed
+  // 有图补交：moyu 12-23 夜（周三，比拼夜，本人尚未入账）
+  const withPhoto = await s.call('POST', '/api/evidence', {
+    body: evidenceBody({ playerId: 'moyu', nightDate: '2026-12-23', clock: '01:26' }),
+  });
+  assert.equal(withPhoto.status, 200, JSON.stringify(withPhoto.body));
+  assert.equal(withPhoto.body.rev, revBeforeWeekend + 1);
+  const photoRecord = withPhoto.body.data.records.find((r) => r.playerId === 'moyu' && r.nightDate === '2026-12-23');
+  assert.ok(photoRecord, '补交记录应入账到当前活动周');
+  assert.equal(photoRecord.roundId, 'round_initial');
+  assert.equal(photoRecord.createdAt, FRIDAY_1801);
+  assert.equal(photoRecord.updatedAt, FRIDAY_1801);
+  assert.equal(photoRecord.evidence.submittedAt, FRIDAY_1801);
+  assert.equal(isSubmissionTimely(photoRecord.nightDate, photoRecord.evidence.submittedAt), false, '周末补交按提交时间盖迟交');
+  assert.equal('late' in photoRecord, false, '不写新规则统计字段');
+  assert.equal(validateLedgerData(withPhoto.body.data), null);
+
+  // 无图补交（JSON）：moyu 12-22 夜（周二，尚未入账）
+  const noPhoto = await s.call('POST', '/api/evidence', {
+    contentType: 'application/json',
+    rawBody: JSON.stringify({
+      roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-22', clock: '00:40',
+    }),
+  });
+  assert.equal(noPhoto.status, 200, JSON.stringify(noPhoto.body));
+  const plainRecord = noPhoto.body.data.records.find((r) => r.playerId === 'moyu' && r.nightDate === '2026-12-22');
+  assert.ok(plainRecord);
+  assert.equal(plainRecord.evidence, null);
+  assert.equal(plainRecord.createdAt, FRIDAY_1801);
+  assert.equal(isSubmissionTimely(plainRecord.nightDate, plainRecord.createdAt), false, '无图补交同样按提交时间盖迟交');
+  assert.equal('late' in plainRecord, false);
+  assert.equal(validateLedgerData(noPhoto.body.data), null);
+
+  // 两条补交都进入原周（不新增 round、不出现重复记录），供比分/全勤/契约/年鉴等现有派生照常读取
+  assert.equal(noPhoto.body.data.records.length, 3);
+  assert.equal(noPhoto.body.data.rounds.length, 1);
+  assert.equal(noPhoto.body.data.activeRoundId, 'round_initial');
+  const docAt = docSnapshot(s);
+  const revAfterMakeups = docAt.rev;
+  const uploadsAfterMakeups = s.cloud.uploadSeq;
+
+  // 已有记录：有图重交 / 无图重交 / 改时间 / 撤回 在周末仍一律拒绝且不改库、不新增上传
+  const resubmitWithPhoto = await s.call('POST', '/api/evidence', {
+    body: evidenceBody({ playerId: 'owen', nightDate: '2026-12-22', clock: '02:00' }),
+  });
+  assert.equal(resubmitWithPhoto.status, 400, JSON.stringify(resubmitWithPhoto.body));
+  assert.equal(resubmitWithPhoto.body.code, 'WEEKEND_CLOSED');
+  assert.match(resubmitWithPhoto.body.error, /周末可补交遗漏/);
+  assert.match(resubmitWithPhoto.body.error, /已有记录不能修改/);
+
+  const resubmitNoPhoto = await s.call('POST', '/api/evidence', {
+    contentType: 'application/json',
+    rawBody: JSON.stringify({
+      roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-22', clock: '00:50',
+    }),
+  });
+  assert.equal(resubmitNoPhoto.status, 400, JSON.stringify(resubmitNoPhoto.body));
+  assert.equal(resubmitNoPhoto.body.code, 'WEEKEND_CLOSED');
+
+  const updateTime = await s.call('POST', '/api/update-time', {
+    body: { playerId: 'moyu', nightDate: '2026-12-23', clock: '00:30', baseRev: revAfterMakeups },
+  });
+  assert.equal(updateTime.status, 400, JSON.stringify(updateTime.body));
+  assert.equal(updateTime.body.code, 'WEEKEND_CLOSED');
+  assert.match(updateTime.body.error, /周末可补交遗漏/);
+  assert.match(updateTime.body.error, /已有记录不能修改/);
+
+  const removed = await s.call('POST', '/api/delete', {
+    body: { playerId: 'owen', nightDate: '2026-12-22', baseRev: revAfterMakeups },
+  });
+  assert.equal(removed.status, 400, JSON.stringify(removed.body));
+  assert.equal(removed.body.code, 'WEEKEND_CLOSED');
+  assert.match(removed.body.error, /周末可补交遗漏/);
+
+  assert.deepEqual(docSnapshot(s), docAt, '周末对已有记录的重交/改时间/撤回都不得改库');
+  assert.equal(s.cloud.uploadSeq, uploadsAfterMakeups, '被拒重交不得上传新图');
+  assert.equal(s.cloud.files.size, 2, '云文件数不变：owen 原图 + moyu 补交图');
+  assert.equal(s.getDoc().pendingDeletes.length, 0);
+});
+
+test('周末补交边界：周五/周六夜、未来夜、非当前周、未开账周与归档周仍拒绝且不写库', async () => {
+  // 周六 11:00 北京，weekend_closed；周五/周六夜不是比拼夜，下一周周日与上一周周四也不属于当前活动周
+  const weekend = setup({ now: '2026-12-26T03:00:00.000Z' });
+  const weekendBefore = docSnapshot(weekend);
+  for (const nightDate of ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-17']) {
+    const res = await weekend.call('POST', '/api/evidence', {
+      body: evidenceBody({ nightDate, clock: '01:30' }),
+    });
+    assert.equal(res.status, 400, `${nightDate}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.code, 'WEEKEND_CLOSED', nightDate);
+  }
+  const nonCompeting = await weekend.call('POST', '/api/evidence', {
+    body: evidenceBody({ nightDate: '2026-12-25', clock: '01:30' }),
+  });
+  assert.match(nonCompeting.body.error, /周五晚和周六晚不纳入比拼/);
+  assert.deepEqual(docSnapshot(weekend), weekendBefore, '被拒补交不得改库');
+  assert.equal(weekend.cloud.uploadSeq, 0);
+  assert.equal(weekend.cloud.files.size, 0);
+
+  // 开放期未来夜照旧拒绝（周四 11:00，周四夜尚未结束）
+  const open = setup();
+  const future = await open.call('POST', '/api/evidence', {
+    body: evidenceBody({ nightDate: '2026-12-24', clock: '01:30' }),
+  });
+  assert.equal(future.status, 400, JSON.stringify(future.body));
+  assert.equal(future.body.code, 'VALIDATION');
+  assert.match(future.body.error, /还没到/);
+  assert.equal(open.getDoc().rev, 1);
+
+  // 未开账周周末也不能提前补交
+  const notStarted = setup({ now: FRIDAY_1801, startNight: '2026-12-27' });
+  const early = await notStarted.call('POST', '/api/evidence', {
+    body: evidenceBody({ nightDate: '2026-12-27', clock: '18:00' }),
+  });
+  assert.equal(early.status, 400, JSON.stringify(early.body));
+  assert.equal(early.body.code, 'ROUND_NOT_STARTED');
+  assert.equal(notStarted.getDoc().rev, 1);
+
+  // 归档周：新周已开账后，上一周遗漏的比拼夜不能补交（旧 roundId → 409 ROUND，新 roundId → NON_COMPETING_NIGHT）
+  const archived = setup();
+  archived.setNow(NEXT_SUNDAY_1805);
+  const rolled = await archived.call('GET', '/api/state');
+  assert.equal(rolled.status, 200, JSON.stringify(rolled.body));
+  const oldRound = rolled.body.data.rounds.find((r) => r.id === 'round_initial');
+  const newRoundId = rolled.body.data.activeRoundId;
+  assert.notEqual(newRoundId, 'round_initial');
+  assert.ok(oldRound.closedAt !== null);
+  const beforeArchived = docSnapshot(archived);
+  const staleRound = await archived.call('POST', '/api/evidence', {
+    body: evidenceBody({ roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-24', clock: '01:10' }),
+  });
+  assert.equal(staleRound.status, 409, JSON.stringify(staleRound.body));
+  assert.equal(staleRound.body.code, 'ROUND');
+  const wrongWeek = await archived.call('POST', '/api/evidence', {
+    body: evidenceBody({ roundId: newRoundId, playerId: 'moyu', nightDate: '2026-12-24', clock: '01:10' }),
+  });
+  assert.equal(wrongWeek.status, 400, JSON.stringify(wrongWeek.body));
+  assert.equal(wrongWeek.body.code, 'NON_COMPETING_NIGHT');
+  assert.deepEqual(docSnapshot(archived), beforeArchived, '归档周不可补交，失败事务不残留切周半成品');
+  assert.equal(archived.cloud.uploadSeq, 0);
+});
+
+test('周末补交并发：同玩家同夜只成功一条并清理失败方新图；不同夜并发都入账', async () => {
+  const s = setup();
+  s.setNow(FRIDAY_1801);
+  const before = docSnapshot(s);
+  assert.equal(before.data.records.length, 0);
+  const [a, b] = await Promise.all([
+    s.call('POST', '/api/evidence', { body: evidenceBody({ playerId: 'moyu', nightDate: '2026-12-23', clock: '01:20' }) }),
+    s.call('POST', '/api/evidence', { body: evidenceBody({ playerId: 'moyu', nightDate: '2026-12-23', clock: '01:30' }) }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort((x, y) => x - y), [200, 400], JSON.stringify([a.body, b.body]));
+  const loser = a.status === 400 ? a : b;
+  assert.equal(loser.body.code, 'WEEKEND_CLOSED');
+  assert.match(loser.body.error, /已有记录不能修改/);
+  const doc = s.getDoc();
+  assert.equal(doc.data.records.filter((r) => r.playerId === 'moyu' && r.nightDate === '2026-12-23').length, 1, '同夜只允许一条记录');
+  assert.equal(doc.data.records.length, 1);
+  assert.equal(doc.rev, before.rev + 1, '失败方不得推进版本');
+  assert.equal(s.cloud.files.size, 1, '失败方已上传的新图必须清理，只留成功方一张');
+  assert.equal(Object.keys(doc.evidenceFiles).length, 1);
+  assert.equal(doc.pendingDeletes.length, 0, '周末补交不产生待删队列残留');
+  assert.equal(validateLedgerData(doc.data), null);
+  const kept = doc.data.records[0];
+  assert.ok(doc.evidenceFiles[kept.evidence.id], '成功记录对应的云文件仍在');
+
+  // 串行再补同一夜仍被拒（已有记录）
+  const again = await s.call('POST', '/api/evidence', {
+    contentType: 'application/json',
+    rawBody: JSON.stringify({ roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-23', clock: '01:40' }),
+  });
+  assert.equal(again.status, 400, JSON.stringify(again.body));
+  assert.equal(again.body.code, 'WEEKEND_CLOSED');
+  assert.equal(s.getDoc().rev, before.rev + 1);
+  assert.equal(s.cloud.files.size, 1);
+
+  // 不同夜的并发补交：CAS 重试后两条都应入账，不因周末规则被误拒
+  const multi = setup();
+  multi.setNow(FRIDAY_1801);
+  const [x, y] = await Promise.all([
+    multi.call('POST', '/api/evidence', { body: evidenceBody({ playerId: 'moyu', nightDate: '2026-12-23', clock: '01:20' }) }),
+    multi.call('POST', '/api/evidence', { body: evidenceBody({ playerId: 'owen', nightDate: '2026-12-22', clock: '01:10' }) }),
+  ]);
+  assert.deepEqual([x.status, y.status], [200, 200], JSON.stringify([x.body, y.body]));
+  assert.equal(multi.getDoc().data.records.length, 2);
+  assert.equal(multi.cloud.files.size, 2);
+  assert.equal(validateLedgerData(multi.getDoc().data), null);
+
+  // 双方同一夜各自补交：各自只有“本人未入账”判断，互不冲突，两条都入账
+  const both = setup();
+  both.setNow(FRIDAY_1801);
+  const [p, q] = await Promise.all([
+    both.call('POST', '/api/evidence', { body: evidenceBody({ playerId: 'moyu', nightDate: '2026-12-22', clock: '01:10' }) }),
+    both.call('POST', '/api/evidence', { body: evidenceBody({ playerId: 'owen', nightDate: '2026-12-22', clock: '01:20' }) }),
+  ]);
+  assert.deepEqual([p.status, q.status], [200, 200], JSON.stringify([p.body, q.body]));
+  assert.equal(both.getDoc().data.records.length, 2);
+  assert.equal(both.cloud.files.size, 2);
+  assert.equal(validateLedgerData(both.getDoc().data), null);
+
+  // 无图（JSON）并发补交同一夜：同样只成功一条，不产生重复记录
+  const jsonRace = setup();
+  jsonRace.setNow(FRIDAY_1801);
+  const jsonRequest = (clock) => jsonRace.call('POST', '/api/evidence', {
+    contentType: 'application/json',
+    rawBody: JSON.stringify({ roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-23', clock }),
+  });
+  const [c, d] = await Promise.all([jsonRequest('01:20'), jsonRequest('01:30')]);
+  assert.deepEqual([c.status, d.status].sort((x, y) => x - y), [200, 400], JSON.stringify([c.body, d.body]));
+  assert.equal((c.status === 400 ? c : d).body.code, 'WEEKEND_CLOSED');
+  assert.equal(jsonRace.getDoc().data.records.length, 1);
+  assert.equal(jsonRace.getDoc().rev, 2);
+  assert.equal(jsonRace.cloud.uploadSeq, 0);
+  assert.equal(validateLedgerData(jsonRace.getDoc().data), null);
+});
+
+test('validateRoundPlay / validateLedgerData：请客记录 restaurant + dinedAt 旧饭票兼容、新字段严格成对校验', () => {
+  const iso = '2026-12-25T10:01:00.000Z';
+  const oldMeal = { redeemedAt: iso, redeemedBy: 'moyu' };
+  const validMeals = [
+    oldMeal,
+    { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30' },
+    { ...oldMeal, restaurant: `  ${'A'}${'B'.repeat(39)}  `, dinedAt: '2026-12-20T18:00' },
+    { ...oldMeal, restaurant: '🍲'.repeat(40), dinedAt: '1970-01-01T00:00' },
+    { ...oldMeal, restaurant: '🍲'.repeat(40), dinedAt: '2999-12-31T23:59' },
+    { ...oldMeal, restaurant: ' 烧烤 ', dinedAt: '2026-02-28T12:00' },
+  ];
+  for (const meal of validMeals) {
+    const play = { meal };
+    const snapshot = JSON.stringify(play);
+    assert.equal(validateRoundPlay(play), null, `应接受：${JSON.stringify(meal)}`);
+    assert.equal(validateLedgerData(ledgerWithPlay(play)), null, `validateLedgerData 应接受：${JSON.stringify(meal)}`);
+    assert.equal(JSON.stringify(play), snapshot, '校验不得改写入参（不 trim、不补字段）');
+  }
+
+  const invalidMeals = [
+    ['只填餐厅', { ...oldMeal, restaurant: '海底捞' }],
+    ['只填时间', { ...oldMeal, dinedAt: '2026-12-25T19:30' }],
+    ['两者显式 undefined', { ...oldMeal, restaurant: undefined, dinedAt: undefined }],
+    ['餐厅为空串', { ...oldMeal, restaurant: '', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅全空白', { ...oldMeal, restaurant: '   \t  ', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅 41 字符', { ...oldMeal, restaurant: 'a'.repeat(41), dinedAt: '2026-12-25T19:30' }],
+    ['餐厅 trim 后 41 字符', { ...oldMeal, restaurant: `  ${'a'.repeat(41)}  `, dinedAt: '2026-12-25T19:30' }],
+    ['餐厅 41 个 emoji', { ...oldMeal, restaurant: '🍲'.repeat(41), dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含换行', { ...oldMeal, restaurant: '海底\n捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含回车', { ...oldMeal, restaurant: '海底\r捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含制表', { ...oldMeal, restaurant: '海底\t捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含 NUL', { ...oldMeal, restaurant: '海底\u0000捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含 DEL', { ...oldMeal, restaurant: '海底\u007f捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含 C1 控制字符', { ...oldMeal, restaurant: '海底\u0085捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含行分隔符', { ...oldMeal, restaurant: '海底\u2028捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅含段分隔符', { ...oldMeal, restaurant: '海底\u2029捞', dinedAt: '2026-12-25T19:30' }],
+    ['餐厅非字符串', { ...oldMeal, restaurant: 123, dinedAt: '2026-12-25T19:30' }],
+    ['餐厅为 null', { ...oldMeal, restaurant: null, dinedAt: '2026-12-25T19:30' }],
+    ['时间缺分钟', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19' }],
+    ['时间带秒', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30:00' }],
+    ['时间带 Z', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30Z' }],
+    ['时间带偏移', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30+08:00' }],
+    ['时间用空格分隔', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25 19:30' }],
+    ['时间不存在的日期 2-30', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-02-30T19:30' }],
+    ['时间非闰年 2-29', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-02-29T19:30' }],
+    ['时间非法月份', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-13-01T19:30' }],
+    ['时间 24:00', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T24:00' }],
+    ['时间 19:60', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:60' }],
+    ['时间年份过小', { ...oldMeal, restaurant: '海底捞', dinedAt: '1969-12-31T23:59' }],
+    ['时间非字符串', { ...oldMeal, restaurant: '海底捞', dinedAt: 20261225 }],
+    ['额外未知字段', { ...oldMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30', extra: true }],
+  ];
+  for (const [label, meal] of invalidMeals) {
+    const play = { meal };
+    let playError;
+    let ledgerError;
+    try {
+      playError = validateRoundPlay(play);
+      ledgerError = validateLedgerData(ledgerWithPlay(play));
+    } catch (err) {
+      assert.fail(`${label}：校验不应抛异常（${err.message}）`);
+    }
+    assert.equal(typeof playError, 'string', `${label} 应被 validateRoundPlay 拒绝`);
+    assert.equal(typeof ledgerError, 'string', `${label} 应被 validateLedgerData 拒绝`);
+    assert.match(ledgerError, /互动数据/, `${label} 的拒绝原因应指向互动数据：${ledgerError}`);
+  }
+});
+
+test('dine：必须先兑现饭票；当前周封账兑现后可记录/覆盖餐厅与时间，只改 meal 两字段与版本，不碰计分', async () => {
+  // 开放期已有凭证、尚未兑现：dine 拒绝且不改库
+  const s = await setupWithRecord({
+    extraEvidence: [evidenceBody({ playerId: 'owen', nightDate: '2026-12-22', clock: '00:50' })],
+  });
+  // 先写一些其它 play 字段，确认 dine 不动它们
+  let res = await currentPlay(s, { action: 'predict', pick: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  res = await currentPlay(s, { action: 'sticker', sticker: 'early-sleep' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  res = await currentPlay(s, { action: 'goal', goal: 'zero-late' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const before = docSnapshot(s);
+  const unredeemed = await currentPlay(s, {
+    action: 'dine', restaurant: '海底捞', dinedAt: '2026-12-24T19:30',
+  });
+  assert.equal(unredeemed.status, 400, JSON.stringify(unredeemed.body));
+  assert.equal(unredeemed.body.code, 'VALIDATION');
+  assert.match(unredeemed.body.error, /饭票/);
+  assert.deepEqual(docSnapshot(s), before, '未兑现不得改库');
+
+  // 空账周：封账后 redeem 被拒，dine 也拒绝（无饭票可记）
+  const empty = setup();
+  empty.setNow(FRIDAY_1801);
+  const emptyBefore = docSnapshot(empty);
+  const emptyRedeem = await currentPlay(empty, { action: 'redeem' });
+  assert.equal(emptyRedeem.status, 400, JSON.stringify(emptyRedeem.body));
+  const emptyDine = await currentPlay(empty, { action: 'dine', restaurant: '海底捞', dinedAt: '2026-12-25T19:30' });
+  assert.equal(emptyDine.status, 400, JSON.stringify(emptyDine.body));
+  assert.equal(emptyDine.body.code, 'VALIDATION');
+  assert.deepEqual(docSnapshot(empty), emptyBefore, '空账未兑现不得改库');
+
+  // 正常流程：周五 18:01 封账期兑现饭票，再由另一人补记（首尾空白被 trim）
+  s.setNow(FRIDAY_1801);
+  res = await currentPlay(s, { action: 'redeem', playerId: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.rounds[0].play.meal, { redeemedAt: FRIDAY_1801, redeemedBy: 'owen' });
+
+  const beforeDine = docSnapshot(s);
+  const saved = await currentPlay(s, {
+    action: 'dine', playerId: 'moyu', restaurant: '  海底捞  ', dinedAt: '2026-12-25T19:30',
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.ok, true);
+  assert.equal(saved.body.rev, beforeDine.rev + 1);
+  assert.equal(saved.body.updatedAt, s.getDoc().updatedAt);
+  assert.equal(typeof saved.body.updatedAt, 'string');
+  const savedPlay = saved.body.data.rounds[0].play;
+  assert.deepEqual(savedPlay.meal, {
+    redeemedAt: FRIDAY_1801, redeemedBy: 'owen', restaurant: '海底捞', dinedAt: '2026-12-25T19:30',
+  });
+  assert.deepEqual(savedPlay.predictions, beforeDine.data.rounds[0].play.predictions);
+  assert.deepEqual(savedPlay.stickers, beforeDine.data.rounds[0].play.stickers);
+  assert.deepEqual(savedPlay.goals, beforeDine.data.rounds[0].play.goals);
+  assert.deepEqual(saved.body.data.records, beforeDine.data.records, 'dine 不得碰 records');
+  const { play: savedPlayField, ...savedScoringRound } = saved.body.data.rounds[0];
+  const { play: beforePlayField, ...beforeScoringRound } = beforeDine.data.rounds[0];
+  assert.ok(savedPlayField && beforePlayField);
+  assert.deepEqual(savedScoringRound, beforeScoringRound, 'round 的计分/归档字段不变');
+  assert.equal(saved.raw.includes('tokenHash'), false);
+  assert.equal(saved.raw.includes('evidenceFiles'), false);
+  assert.equal(validateLedgerData(saved.body.data), null);
+
+  // 覆盖纠正：另一人可改餐厅和时间，redeemedAt/redeemedBy 保持首次兑现
+  const overridden = await currentPlay(s, {
+    action: 'dine', playerId: 'owen', restaurant: '烧烤', dinedAt: '2026-12-24T20:00',
+  });
+  assert.equal(overridden.status, 200, JSON.stringify(overridden.body));
+  assert.equal(overridden.body.rev, saved.body.rev + 1);
+  assert.deepEqual(overridden.body.data.rounds[0].play.meal, {
+    redeemedAt: FRIDAY_1801, redeemedBy: 'owen', restaurant: '烧烤', dinedAt: '2026-12-24T20:00',
+  });
+  assert.deepEqual(overridden.body.data.records, beforeDine.data.records);
+
+  // 重复同值：正常成功并只推进版本，数据不变
+  const repeated = await currentPlay(s, {
+    action: 'dine', playerId: 'owen', restaurant: '烧烤', dinedAt: '2026-12-24T20:00',
+  });
+  assert.equal(repeated.status, 200, JSON.stringify(repeated.body));
+  assert.equal(repeated.body.rev, overridden.body.rev + 1);
+  assert.deepEqual(repeated.body.data, overridden.body.data);
+
+  // 重复兑现（幂等）不得抹掉或覆盖已记录的餐厅与时间
+  const redeemAgain = await currentPlay(s, { action: 'redeem', playerId: 'moyu' });
+  assert.equal(redeemAgain.status, 200, JSON.stringify(redeemAgain.body));
+  assert.equal(redeemAgain.body.rev, repeated.body.rev + 1);
+  assert.deepEqual(redeemAgain.body.data.rounds[0].play.meal, overridden.body.data.rounds[0].play.meal);
+  assert.equal(validateLedgerData(redeemAgain.body.data), null);
+});
+
+test('dine：旧饭票无字段兼容读取/重复兑现；当前周开放、未开账与归档周都可补记或修改', async () => {
+  const oldMeal = { redeemedAt: '2026-12-24T10:00:00.000Z', redeemedBy: 'owen' };
+  // (1) 开放期当前周：直接带旧式 meal 的账本
+  const openData = createInitialData(BEIJING_1100, 'round_initial');
+  openData.records = [{
+    id: 'rec_old_plain', roundId: 'round_initial', playerId: 'moyu', nightDate: '2026-12-22',
+    sleptAt: '2026-12-23T00:40', createdAt: '2026-12-24T02:00:00.000Z', updatedAt: '2026-12-24T02:00:00.000Z',
+    evidence: null,
+  }];
+  openData.rounds[0].play = { predictions: { moyu: 'owen' }, meal: oldMeal };
+  const open = setup({ data: openData });
+  const read = await open.call('GET', '/api/state');
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.deepEqual(read.body.data.rounds[0].play.meal, oldMeal, '旧 meal 无 restaurant/dinedAt 仍可读取');
+  assert.equal(validateLedgerData(read.body.data), null);
+  open.setNow(FRIDAY_1801); // 封账期重复兑现：旧 meal 必须原样保留，不凭空补字段
+  const openRedeem = await currentPlay(open, { action: 'redeem', playerId: 'moyu' });
+  assert.equal(openRedeem.status, 200, JSON.stringify(openRedeem.body));
+  assert.deepEqual(openRedeem.body.data.rounds[0].play.meal, oldMeal, '重复兑现保留旧 meal 原样，不凭空补字段');
+  open.setNow(BEIJING_1100); // 回到开放期，meal 已存在即可补记（不要求封账）
+  const openDine = await currentPlay(open, {
+    action: 'dine', restaurant: '拉面', dinedAt: '2026-12-24T12:30',
+  });
+  assert.equal(openDine.status, 200, JSON.stringify(openDine.body));
+  assert.deepEqual(openDine.body.data.rounds[0].play.meal, {
+    ...oldMeal, restaurant: '拉面', dinedAt: '2026-12-24T12:30',
+  });
+  assert.deepEqual(openDine.body.data.rounds[0].play.predictions, { moyu: 'owen' });
+
+  // (2) 未开账的当前周（startNight 在未来）：meal 已存在时仍可补记
+  const futureData = createInitialData(new Date('2026-12-25T03:00:00.000Z'), 'round_initial', '2026-12-27');
+  futureData.rounds[0].play = { meal: oldMeal };
+  const future = setup({ now: '2026-12-25T03:00:00.000Z', startNight: '2026-12-27', data: futureData });
+  const futureState = await future.call('GET', '/api/state');
+  assert.equal(futureState.status, 200, JSON.stringify(futureState.body));
+  assert.equal(futureState.body.data.activeRoundId, 'round_initial');
+  const futureDine = await currentPlay(future, {
+    action: 'dine', restaurant: '未来餐厅', dinedAt: '2026-12-27T19:00',
+  });
+  assert.equal(futureDine.status, 200, JSON.stringify(futureDine.body));
+  assert.equal(future.getDoc().data.rounds[0].play.meal.restaurant, '未来餐厅');
+
+  // (3) 归档周：周末封账期兑现后跨周归档，归档后仍可补记/修改，且不动当前周
+  const s = await setupWithRecord();
+  s.setNow(FRIDAY_1801);
+  let res = await currentPlay(s, { action: 'redeem', playerId: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const roundId = 'round_initial';
+  s.setNow(NEXT_SUNDAY_1805);
+  const rolled = await s.call('GET', '/api/state');
+  assert.equal(rolled.status, 200, JSON.stringify(rolled.body));
+  assert.notEqual(rolled.body.data.activeRoundId, roundId);
+  assert.ok(rolled.body.data.rounds.find((r) => r.id === roundId).closedAt !== null);
+  const beforeArchivedDine = docSnapshot(s);
+  const archivedDine = await s.call('POST', '/api/play', {
+    body: {
+      action: 'dine', playerId: 'moyu', roundId, baseRev: rolled.body.rev,
+      restaurant: ' 火锅 ', dinedAt: '2026-12-25T20:00',
+    },
+  });
+  assert.equal(archivedDine.status, 200, JSON.stringify(archivedDine.body));
+  const oldRound = archivedDine.body.data.rounds.find((r) => r.id === roundId);
+  const activeRound = archivedDine.body.data.rounds.find((r) => r.id === rolled.body.data.activeRoundId);
+  assert.deepEqual(oldRound.play.meal, {
+    redeemedAt: FRIDAY_1801, redeemedBy: 'owen', restaurant: '火锅', dinedAt: '2026-12-25T20:00',
+  });
+  assert.equal(archivedDine.body.data.records.length, beforeArchivedDine.data.records.length);
+  assert.deepEqual(archivedDine.body.data.records, beforeArchivedDine.data.records);
+  assert.deepEqual(activeRound, rolled.body.data.rounds.find((r) => r.id === rolled.body.data.activeRoundId), '归档周写入不得改动当前周');
+  assert.equal(validateLedgerData(archivedDine.body.data), null);
+  const archivedEdit = await s.call('POST', '/api/play', {
+    body: {
+      action: 'dine', playerId: 'owen', roundId, baseRev: archivedDine.body.rev,
+      restaurant: '火锅二号店', dinedAt: '2026-12-25T21:15',
+    },
+  });
+  assert.equal(archivedEdit.status, 200, JSON.stringify(archivedEdit.body));
+  assert.deepEqual(archivedEdit.body.data.rounds.find((r) => r.id === roundId).play.meal, {
+    redeemedAt: FRIDAY_1801, redeemedBy: 'owen', restaurant: '火锅二号店', dinedAt: '2026-12-25T21:15',
+  });
+
+  // (4) 归档的未兑现/空账周：目标周存在但没有 meal → 400 VALIDATION，不改库
+  const empty = setup();
+  empty.setNow(NEXT_SUNDAY_1805);
+  const emptyRolled = await empty.call('GET', '/api/state');
+  assert.equal(emptyRolled.status, 200, JSON.stringify(emptyRolled.body));
+  const emptyOldId = 'round_initial';
+  assert.ok(emptyRolled.body.data.rounds.find((r) => r.id === emptyOldId).closedAt !== null);
+  const emptyBefore = docSnapshot(empty);
+  const emptyArchivedDine = await empty.call('POST', '/api/play', {
+    body: {
+      action: 'dine', playerId: 'moyu', roundId: emptyOldId, baseRev: emptyRolled.body.rev,
+      restaurant: '海底捞', dinedAt: '2026-12-25T19:30',
+    },
+  });
+  assert.equal(emptyArchivedDine.status, 400, JSON.stringify(emptyArchivedDine.body));
+  assert.equal(emptyArchivedDine.body.code, 'VALIDATION');
+  assert.ok(!Object.hasOwn(empty.getDoc().data.rounds.find((r) => r.id === emptyOldId), 'play'));
+  assert.deepEqual(docSnapshot(empty), emptyBefore);
+});
+
+test('dine：餐厅/时间白名单、鉴权、roundId、baseRev 与并发 CAS 冲突均不改库；同版本并发只成功一个', async () => {
+  const s = await setupWithRecord({ now: FRIDAY_1801 });
+  let res = await currentPlay(s, { action: 'redeem', playerId: 'owen' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const cooked = docSnapshot(s);
+  const valid = { action: 'dine', restaurant: '海底捞', dinedAt: '2026-12-25T19:30' };
+
+  const badExtras = [
+    ['缺 restaurant', { dinedAt: '2026-12-25T19:30' }],
+    ['缺 dinedAt', { restaurant: '海底捞' }],
+    ['restaurant 为空串', { restaurant: '', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 全空白', { restaurant: '   ', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 41 字符', { restaurant: 'a'.repeat(41), dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 41 个 emoji', { restaurant: '🍲'.repeat(41), dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 含换行', { restaurant: '海底\n捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 含控制字符', { restaurant: '海底\u0007捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 非字符串', { restaurant: 42, dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 为 null', { restaurant: null, dinedAt: '2026-12-25T19:30' }],
+    ['dinedAt 带秒', { restaurant: '海底捞', dinedAt: '2026-12-25T19:30:00' }],
+    ['dinedAt 带时区', { restaurant: '海底捞', dinedAt: '2026-12-25T19:30+08:00' }],
+    ['dinedAt 不存在的日期', { restaurant: '海底捞', dinedAt: '2026-02-30T19:30' }],
+    ['dinedAt 24:00', { restaurant: '海底捞', dinedAt: '2026-12-25T24:00' }],
+    ['dinedAt 19:60', { restaurant: '海底捞', dinedAt: '2026-12-25T19:60' }],
+    ['dinedAt 非字符串', { restaurant: '海底捞', dinedAt: 20261225 }],
+    ['dinedAt 为 null', { restaurant: '海底捞', dinedAt: null }],
+  ];
+  for (const [label, extra] of badExtras) {
+    const bad = await currentPlay(s, { action: 'dine', ...extra });
+    assert.equal(bad.status, 400, `${label}: ${JSON.stringify(bad.body)}`);
+    assert.equal(bad.body.ok, false, label);
+    assert.equal(bad.body.code, 'VALIDATION', label);
+    assert.deepEqual(docSnapshot(s), cooked, `${label} 不得改库`);
+  }
+
+  // 合法输入但夹带 redeemedAt/redeemedBy/records/meal 等字段：只写白名单两字段，其余忽略
+  const beforeOverride = docSnapshot(s);
+  const overrideAttempt = await currentPlay(s, {
+    action: 'dine', restaurant: '海底捞', dinedAt: '2026-12-25T19:30',
+    redeemedAt: '2020-01-01T00:00:00.000Z', redeemedBy: 'moyu', records: [], meal: { hacked: true },
+  });
+  assert.equal(overrideAttempt.status, 200, JSON.stringify(overrideAttempt.body));
+  assert.deepEqual(overrideAttempt.body.data.rounds[0].play.meal, {
+    redeemedAt: FRIDAY_1801, redeemedBy: 'owen', restaurant: '海底捞', dinedAt: '2026-12-25T19:30',
+  });
+  assert.deepEqual(overrideAttempt.body.data.records, beforeOverride.data.records);
+  assert.equal(overrideAttempt.body.rev, beforeOverride.rev + 1);
+
+  // 40 个 emoji 按 Unicode 码点计合法（不是按 UTF-16 长度 80 拒）
+  const emojiDine = await currentPlay(s, {
+    action: 'dine', restaurant: '🍲'.repeat(40), dinedAt: '2026-12-25T18:00',
+  });
+  assert.equal(emojiDine.status, 200, JSON.stringify(emojiDine.body));
+  assert.equal(emojiDine.body.data.rounds[0].play.meal.restaurant, '🍲'.repeat(40));
+  assert.equal(Array.from(emojiDine.body.data.rounds[0].play.meal.restaurant).length, 40);
+  const afterEmoji = docSnapshot(s);
+
+  // 鉴权：无 token / 错 token 均 401 且不改库
+  for (const [label, token] of [['无 token', ''], ['错 token', 'WrongToken_wrong_wrong_wrong_wrong_0123456789']]) {
+    const denied = await s.call('POST', '/api/play', {
+      token,
+      body: { ...valid, playerId: 'moyu', roundId: 'round_initial', baseRev: s.getDoc().rev },
+    });
+    assert.equal(denied.status, 401, `${label}: ${JSON.stringify(denied.body)}`);
+    assert.equal(denied.body.code, 'UNAUTHORIZED', label);
+    assert.deepEqual(docSnapshot(s), afterEmoji, `${label} 不得改库`);
+  }
+
+  // roundId 不存在 → 404 NOT_FOUND；缺/非法 baseRev → 400 VALIDATION；过期 baseRev → 409 CONFLICT
+  const revNow = s.getDoc().rev;
+  const beforeBadRefs = docSnapshot(s);
+  const missingRound = await s.call('POST', '/api/play', {
+    body: { ...valid, playerId: 'moyu', roundId: 'round_ghost', baseRev: revNow },
+  });
+  assert.equal(missingRound.status, 404, JSON.stringify(missingRound.body));
+  assert.equal(missingRound.body.code, 'NOT_FOUND');
+  for (const baseRev of [undefined, 0, -1, '2', 2.5, null]) {
+    const badRevRes = await s.call('POST', '/api/play', {
+      body: { ...valid, playerId: 'moyu', roundId: 'round_initial', baseRev },
+    });
+    assert.equal(badRevRes.status, 400, `${String(baseRev)}: ${JSON.stringify(badRevRes.body)}`);
+    assert.equal(badRevRes.body.code, 'VALIDATION');
+  }
+  const stale = await s.call('POST', '/api/play', {
+    body: { ...valid, playerId: 'moyu', roundId: 'round_initial', baseRev: revNow - 1 },
+  });
+  assert.equal(stale.status, 409, JSON.stringify(stale.body));
+  assert.equal(stale.body.code, 'CONFLICT');
+  assert.deepEqual(docSnapshot(s), beforeBadRefs, '失败的 dine 不得改库');
+
+  // 并发：同一 baseRev 两次不同餐厅/时间 → 恰好一个 200、一个 409，只落库赢家，rev 只 +1
+  const concBase = s.getDoc().rev;
+  const [a, b] = await Promise.all([
+    s.call('POST', '/api/play', {
+      body: {
+        action: 'dine', playerId: 'moyu', roundId: 'round_initial', baseRev: concBase,
+        restaurant: '甲餐厅', dinedAt: '2026-12-25T21:00',
+      },
+    }),
+    s.call('POST', '/api/play', {
+      body: {
+        action: 'dine', playerId: 'owen', roundId: 'round_initial', baseRev: concBase,
+        restaurant: '乙餐厅', dinedAt: '2026-12-25T22:00',
+      },
+    }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort((x, y) => x - y), [200, 409], JSON.stringify([a.body, b.body]));
+  const winner = a.status === 200 ? a : b;
+  const loser = a.status === 200 ? b : a;
+  assert.equal(loser.body.code, 'CONFLICT');
+  assert.equal(s.getDoc().rev, concBase + 1);
+  const meal = s.getDoc().data.rounds[0].play.meal;
+  assert.equal(meal.restaurant, winner.body.data.rounds[0].play.meal.restaurant);
+  assert.equal(meal.dinedAt, winner.body.data.rounds[0].play.meal.dinedAt);
+  assert.ok(['甲餐厅', '乙餐厅'].includes(meal.restaurant));
+  assert.equal(meal.redeemedBy, 'owen', '并发冲突不得改 redeemedBy');
+  assert.equal(validateLedgerData(s.getDoc().data), null);
+
+  // 轮换邀请函后旧 token 立即失效，新 token 的 dine 正常成功
+  const rotated = await s.call('POST', '/api/rotate', { body: { baseRev: s.getDoc().rev } });
+  assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
+  const afterRotate = docSnapshot(s);
+  const oldTokenDine = await s.call('POST', '/api/play', {
+    body: { ...valid, playerId: 'moyu', roundId: 'round_initial', baseRev: rotated.body.rev },
+  });
+  assert.equal(oldTokenDine.status, 401, JSON.stringify(oldTokenDine.body));
+  assert.equal(oldTokenDine.body.code, 'UNAUTHORIZED');
+  assert.deepEqual(docSnapshot(s), afterRotate);
+  const newTokenDine = await s.call('POST', '/api/play', {
+    token: rotated.body.token,
+    body: {
+      ...valid, playerId: 'moyu', roundId: 'round_initial', baseRev: rotated.body.rev,
+      dinedAt: '2026-12-25T20:00',
+    },
+  });
+  assert.equal(newTokenDine.status, 200, JSON.stringify(newTokenDine.body));
+  assert.equal(newTokenDine.body.data.rounds[0].play.meal.dinedAt, '2026-12-25T20:00');
+  assert.equal(newTokenDine.body.data.rounds[0].play.meal.redeemedBy, 'owen');
+  assert.equal(validateLedgerData(newTokenDine.body.data), null);
 });

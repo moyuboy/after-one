@@ -58,8 +58,30 @@ export interface ViewModel {
   readonly weekNights: readonly string[];
   /** 本周是否允许提交凭证（open 且非离线） */
   readonly canSubmit: boolean;
+  /** 周末封账期是否允许补交遗漏夜（仅 active round 的 week.status === 'weekend_closed'） */
+  readonly canBackfill: boolean;
   /** 给用户的短提示（例如「周末封账休息中」「12.27 周日 18:00 开账」「本周交凭证开放中」） */
   readonly weekStatusLabel: string;
+}
+
+/**
+ * 某一周 Sunday~Thursday 5 个比拼夜中，本人尚无记录的日期（升序）。
+ * 现代周按 round.startNight 计算；旧局 startNight 为 null 时没有固定周起点，返回空数组（安全兼容）。
+ * 只按 roundId + playerId 判断是否已有记录，不区分是否有截图；旧周记录不会混入。
+ */
+export function selectMissedNights(
+  data: LedgerData,
+  round: Round,
+  playerId: PlayerId,
+): readonly string[] {
+  if (round.startNight === null) return [];
+  const recorded = new Set<string>();
+  for (const record of data.records) {
+    if (record.roundId === round.id && record.playerId === playerId) {
+      recorded.add(record.nightDate);
+    }
+  }
+  return competingNightsOfWeek(round.startNight).filter((nightDate) => !recorded.has(nightDate));
 }
 
 export function selectNightRecords(
@@ -207,6 +229,7 @@ export function selectViewModel(data: LedgerData, now: Date): ViewModel {
     submitMaxNight: maxNight,
     weekNights: competingNightsOfWeek(weekAnchor),
     canSubmit: week.isOpen,
+    canBackfill: week.status === 'weekend_closed',
     weekStatusLabel,
   };
 }

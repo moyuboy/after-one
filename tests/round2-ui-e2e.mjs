@@ -296,7 +296,7 @@ async function main() {
     try {
       const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       const dialog = page.locator('dialog[open]');
       await dialog.waitFor({ state: 'visible' });
       await page.waitForTimeout(150);

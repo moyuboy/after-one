@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import { createCloudGateway } from './cloudGateway';
-import { makeLedger } from '../test/fixtures';
+import { makeLedger, makeRound } from '../test/fixtures';
 
 const TOKEN = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v';
 
@@ -35,6 +35,7 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
   let baseUrl = '';
   const openSockets = new Set<Socket>();
   const evidenceRequests: Array<{ url: string; contentType: string; body: Buffer }> = [];
+  const playRequests: Array<{ url: string; contentType: string; body: Buffer }> = [];
 
   beforeAll(async () => {
     server = createServer((req, res) => {
@@ -75,6 +76,39 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
           });
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(snapshotBody(5)));
+        });
+        return;
+      }
+      if (url.startsWith('/play/')) {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          playRequests.push({
+            url,
+            contentType: String(req.headers['content-type'] || ''),
+            body: Buffer.concat(chunks),
+          });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            ok: true,
+            rev: 5,
+            updatedAt: '2026-12-25T00:00:00.000Z',
+            data: makeLedger({
+              rounds: [makeRound({
+                id: 'r1',
+                number: 1,
+                startNight: '2026-12-20',
+                play: {
+                  meal: {
+                    redeemedAt: '2026-12-25T10:00:00.000Z',
+                    redeemedBy: 'moyu',
+                    restaurant: '海底捞',
+                    dinedAt: '2026-12-25T19:30',
+                  },
+                },
+              })],
+            }),
+          }));
         });
         return;
       }
@@ -179,5 +213,33 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
     expect(evidenceRequests[1].url).toContain('width=1170');
     expect(evidenceRequests[1].contentType).toBe('image/jpeg');
     expect([...evidenceRequests[1].body]).toEqual([...bytes]);
+  });
+
+  it('请客记录走 /api/play 的 dine 动作：请求体带 restaurant/dinedAt，回包新 meal 通过校验并保留', async () => {
+    playRequests.length = 0;
+    const gateway = createCloudGateway(`${baseUrl}/play`, { timeouts: { play: 1000 } });
+    const input = {
+      action: 'dine' as const,
+      playerId: 'moyu' as const,
+      roundId: 'r1',
+      baseRev: 4,
+      restaurant: '海底捞',
+      dinedAt: '2026-12-25T19:30',
+    };
+    const result = await withDeadline(gateway.play(TOKEN, input), 2500, 'play-dine');
+    expect(result.ok).toBe(true);
+    expect(playRequests).toHaveLength(1);
+    expect(playRequests[0].url).toBe('/play/api/play');
+    expect(playRequests[0].contentType).toBe('application/json');
+    expect(JSON.parse(playRequests[0].body.toString('utf8'))).toEqual(input);
+    if (result.ok) {
+      expect(result.value.rev).toBe(5);
+      expect(result.value.data.rounds[0].play?.meal).toMatchObject({
+        redeemedAt: '2026-12-25T10:00:00.000Z',
+        redeemedBy: 'moyu',
+        restaurant: '海底捞',
+        dinedAt: '2026-12-25T19:30',
+      });
+    }
   });
 });

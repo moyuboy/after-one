@@ -17,6 +17,8 @@ import {
 } from '../domain/night';
 import {
   isDishId,
+  isValidDinedAt,
+  isValidRestaurantName,
   isGoalId,
   isStickerId,
   type DishId,
@@ -269,7 +271,7 @@ function parseRoundPlay(value: unknown): RoundPlay | null {
   if (!isRecord(value)) return null;
   const allowedKeys = new Set(['predictions', 'stickers', 'goals', 'menu', 'meal']);
   const menuKeys = new Set(['dish', 'pickedBy', 'pickedAt']);
-  const mealKeys = new Set(['redeemedAt', 'redeemedBy']);
+  const mealKeys = new Set(['redeemedAt', 'redeemedBy', 'restaurant', 'dinedAt']);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return null;
 
   let predictions: Partial<Record<PlayerId, PlayerId>> | undefined;
@@ -333,7 +335,27 @@ function parseRoundPlay(value: unknown): RoundPlay | null {
       isPlayTimestamp(value.meal.redeemedAt) &&
       isPlayerId(value.meal.redeemedBy)
     ) {
-      meal = { redeemedAt: value.meal.redeemedAt, redeemedBy: value.meal.redeemedBy };
+      // 请客记录（restaurant/dinedAt）是后加的可选字段：旧饭票两字段都缺省仍合法；
+      // 只要出现其中一个，就必须两个都合法，不能只写一半。
+      const hasRestaurant = Object.prototype.hasOwnProperty.call(value.meal, 'restaurant');
+      const hasDinedAt = Object.prototype.hasOwnProperty.call(value.meal, 'dinedAt');
+      if (hasRestaurant !== hasDinedAt) return null;
+      if (hasRestaurant) {
+        if (
+          !isValidRestaurantName(value.meal.restaurant) ||
+          !isValidDinedAt(value.meal.dinedAt)
+        ) {
+          return null;
+        }
+        meal = {
+          redeemedAt: value.meal.redeemedAt,
+          redeemedBy: value.meal.redeemedBy,
+          restaurant: value.meal.restaurant.trim(),
+          dinedAt: value.meal.dinedAt,
+        };
+      } else {
+        meal = { redeemedAt: value.meal.redeemedAt, redeemedBy: value.meal.redeemedBy };
+      }
     } else {
       return null;
     }

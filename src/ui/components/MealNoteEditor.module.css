@@ -1,0 +1,433 @@
+/* =========================================================
+ * 请客记录：饭票存根上的「餐厅 + 用餐时间」
+ * 方角 0、2px 硬像素边、硬偏移阴影（blur 恒为 0）；输入框字号 16px（iOS 聚焦不放大）。
+ * 两种纸面：
+ *  - .onPaper：首页饭票是固定米白纸面（深色主题也不反色），局部锁回浅色配色；
+ *  - .onTheme：年鉴票卡跟随当前主题，深浅两套均由 tokens 提供高对比色。
+ * ========================================================= */
+
+.note {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 10px;
+  padding: 7px 10px 10px 11px;
+  border: 2px solid var(--mn-line);
+  border-left: 5px solid var(--mn-accent);
+  border-radius: 0;
+  background: var(--mn-bg);
+  color: var(--mn-ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* —— 跟随主题（年鉴抽屉） —— */
+.onTheme {
+  --mn-bg: #fff9eb;
+  --mn-ink: #261c18;
+  --mn-soft: #5a4032;
+  --mn-line: #261c18;
+  --mn-field-bg: #fff2d6;
+  --mn-accent: #d97724;
+  --mn-shadow-color: #261c18;
+  --mn-focus: #1d6fb8;
+  --mn-btn-bg: #fff9eb;
+  --mn-btn-hover: #ffe3a3;
+  --mn-btn-fg: #261c18;
+  --mn-ok-bg: #d8f3dc;
+  --mn-ok-fg: #1f5c3a;
+  --mn-ok-line: #7fbf94;
+  --mn-err-bg: #ffe1d8;
+  --mn-err-fg: #9c2828;
+  --mn-err-line: #e2a698;
+  --mn-off-bg: #ffe9a8;
+  --mn-off-fg: #5a3b00;
+  --mn-off-line: #d9b552;
+  --mn-disabled-bg: #efe5d2;
+  --mn-disabled-fg: #3d2b23;
+  --mn-disabled-line: #8f7658;
+}
+
+:global(:root[data-theme='dark']) .onTheme {
+  --mn-bg: #2e2c52;
+  --mn-ink: #f7e7c4;
+  --mn-soft: #bfb6d9;
+  --mn-line: #8f88b8;
+  --mn-field-bg: #232240;
+  --mn-accent: #ffc928;
+  --mn-shadow-color: #090812;
+  --mn-focus: #6ecbf5;
+  --mn-btn-bg: #2e2c52;
+  --mn-btn-hover: #3d3a68;
+  --mn-btn-fg: #f7e7c4;
+  --mn-ok-bg: #1f3b2e;
+  --mn-ok-fg: #7be09c;
+  --mn-ok-line: #356348;
+  --mn-err-bg: #4b2030;
+  --mn-err-fg: #ff9a82;
+  --mn-err-line: #7a3547;
+  --mn-off-bg: #4a3a14;
+  --mn-off-fg: #ffe08a;
+  --mn-off-line: #7a6326;
+  --mn-disabled-bg: #2a2848;
+  --mn-disabled-fg: #e8e0f5;
+  --mn-disabled-line: #77719c;
+}
+
+/* —— 固定米白纸面（首页饭票存根） —— */
+.onPaper {
+  --mn-bg: #fff9eb;
+  --mn-ink: #261c18;
+  --mn-soft: #5a4032;
+  --mn-line: #261c18;
+  --mn-field-bg: #fff2d6;
+  --mn-accent: #d97724;
+  --mn-shadow-color: #261c18;
+  --mn-focus: #1d6fb8;
+  --mn-btn-bg: #fff9eb;
+  --mn-btn-hover: #ffe3a3;
+  --mn-btn-fg: #261c18;
+  --mn-ok-bg: #d8f3dc;
+  --mn-ok-fg: #1f5c3a;
+  --mn-ok-line: #7fbf94;
+  --mn-err-bg: #ffe1d8;
+  --mn-err-fg: #9c2828;
+  --mn-err-line: #e2a698;
+  --mn-off-bg: #ffe9a8;
+  --mn-off-fg: #5a3b00;
+  --mn-off-line: #d9b552;
+  --mn-disabled-bg: #efe5d2;
+  --mn-disabled-fg: #3d2b23;
+  --mn-disabled-line: #8f7658;
+}
+
+/* —— 头部：标题 + 记一下 / 改一下 —— */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--mn-ink);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.titleMark {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  background: var(--mn-accent);
+  box-shadow: 1px 1px 0 var(--mn-shadow-color);
+}
+
+.editBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 6px 12px;
+  border: 2px solid var(--mn-line);
+  border-radius: 0;
+  background: var(--mn-btn-bg);
+  box-shadow: 2px 2px 0 var(--mn-shadow-color);
+  color: var(--mn-btn-fg);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.editBtn:hover {
+  background: var(--mn-btn-hover);
+}
+
+.editBtn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--mn-shadow-color);
+}
+
+.editBtn:focus-visible,
+.cancelBtn:focus-visible,
+.saveBtn:focus-visible {
+  outline: 3px solid var(--mn-focus);
+  outline-offset: 2px;
+}
+
+/* —— 只读态：餐厅 + 用餐时间 —— */
+.viewWrap {
+  min-width: 0;
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 5px 0 0;
+  min-width: 0;
+}
+
+.viewRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 2px;
+  margin: 0;
+  min-width: 0;
+}
+
+.viewLabel {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--mn-soft);
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.viewValue {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--mn-ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.empty {
+  margin: 4px 0 0;
+  color: var(--mn-soft);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.saved {
+  margin: 7px 0 0;
+  padding: 4px 8px;
+  border: 1px solid var(--mn-ok-line);
+  border-radius: 0;
+  background: var(--mn-ok-bg);
+  color: var(--mn-ok-fg);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* —— 编辑态表单 —— */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 7px;
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--mn-ink);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 46px;
+  min-height: 46px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 2px solid var(--mn-line);
+  border-radius: 0;
+  background-color: var(--mn-field-bg);
+  box-shadow: none;
+  color: var(--mn-ink);
+  font-family: var(--font-mono);
+  font-size: 16px; /* 移动端 ≥16px：iOS 聚焦时不放大页面 */
+  line-height: 1.35;
+  color-scheme: light;
+}
+
+.input::placeholder {
+  color: var(--mn-soft);
+  opacity: 1;
+}
+
+.input::-webkit-calendar-picker-indicator {
+  opacity: 1;
+  cursor: pointer;
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--mn-focus);
+  outline-offset: 2px;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--mn-err-fg);
+  box-shadow: 2px 2px 0 var(--mn-err-fg);
+}
+
+.input:disabled {
+  border-color: var(--mn-disabled-line);
+  background-color: var(--mn-disabled-bg);
+  color: var(--mn-disabled-fg);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+:global(:root[data-theme='dark']) .onTheme .input {
+  color-scheme: dark;
+}
+
+.offline,
+.error {
+  margin: 0;
+  border-radius: 0;
+  font-weight: 700;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.offline {
+  padding: 5px 8px;
+  border: 1px solid var(--mn-off-line);
+  background: var(--mn-off-bg);
+  color: var(--mn-off-fg);
+  font-size: 12px;
+}
+
+.error {
+  padding: 5px 8px;
+  border: 2px solid var(--mn-err-line);
+  background: var(--mn-err-bg);
+  color: var(--mn-err-fg);
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 1px;
+}
+
+.cancelBtn,
+.saveBtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 2px solid var(--mn-line);
+  border-radius: 0;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cancelBtn {
+  flex: 0 0 auto;
+  min-width: 76px;
+  background: var(--mn-btn-bg);
+  box-shadow: 2px 2px 0 var(--mn-shadow-color);
+  color: var(--mn-btn-fg);
+}
+
+.cancelBtn:hover:not(:disabled) {
+  background: var(--mn-btn-hover);
+}
+
+.cancelBtn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--mn-shadow-color);
+}
+
+/* 主行动：砖红实色 + 米白字（#fff9eb on #c9321e ≈ 5.05:1），深浅主题都在用 */
+.saveBtn {
+  flex: 1 1 120px;
+  border-color: #261c18;
+  background: #c9321e;
+  box-shadow: 2px 2px 0 #261c18;
+  color: #fff9eb;
+}
+
+.saveBtn:hover:not(:disabled) {
+  background: #b32b1a;
+}
+
+.saveBtn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #261c18;
+}
+
+.cancelBtn:disabled,
+.saveBtn:disabled {
+  border-color: var(--mn-disabled-line);
+  background: var(--mn-disabled-bg);
+  box-shadow: 1px 1px 0 var(--mn-disabled-line);
+  color: var(--mn-disabled-fg);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editBtn:active,
+  .cancelBtn:active:not(:disabled),
+  .saveBtn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* 极窄（<340px）时两个按钮各占一行，保证「保存记录」不被压扁。 */
+@media (max-width: 339px) {
+  .cancelBtn,
+  .saveBtn {
+    flex: 1 1 100%;
+  }
+}

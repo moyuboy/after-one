@@ -1,4 +1,5 @@
 import type { PlayerId } from './model';
+import { isValidLocalDateTime } from './night';
 
 /**
  * 同桌互动（支线玩法）的纯数据定义。
@@ -49,6 +50,30 @@ export const STICKER_IDS: readonly StickerId[] = STICKER_CHOICES.map((item) => i
 export const GOAL_IDS: readonly GoalId[] = GOAL_CHOICES.map((item) => item.id);
 export const DISH_IDS: readonly DishId[] = DISH_CHOICES.map((item) => item.id);
 
+/** 请客记录里餐厅名的最大长度（按 Unicode 码点计，trim 后计算）。 */
+export const RESTAURANT_MAX_LENGTH = 40;
+/** 就餐时间的规范写法：北京时间墙上时间，精确到分钟。 */
+export const DINED_AT_FORMAT = 'YYYY-MM-DDTHH:mm';
+
+const RESTAURANT_FORBIDDEN_RE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+
+/**
+ * 餐厅名是否合法：先 trim，再要求 1..40 个 Unicode 字符，且不含控制字符/换行。
+ * 存库与比较时使用 trim 后的值（见 parseRoundPlay）。
+ */
+export function isValidRestaurantName(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || RESTAURANT_FORBIDDEN_RE.test(trimmed)) return false;
+  const length = Array.from(trimmed).length;
+  return length >= 1 && length <= RESTAURANT_MAX_LENGTH;
+}
+
+/** 就餐时间是否合法：必须是真实存在的日历时间，严格 `YYYY-MM-DDTHH:mm`（北京时间墙上时间）。 */
+export function isValidDinedAt(value: unknown): value is string {
+  return isValidLocalDateTime(value);
+}
+
 export interface MenuPick {
   readonly dish: DishId;
   readonly pickedBy: PlayerId;
@@ -58,6 +83,10 @@ export interface MenuPick {
 export interface MealTicketState {
   readonly redeemedAt: string;
   readonly redeemedBy: PlayerId;
+  /** 请客记录：餐厅名（trim 后 1..40 个 Unicode 字符）；旧饭票可缺省。 */
+  readonly restaurant?: string;
+  /** 请客记录：就餐时间（北京时间墙上时间 `YYYY-MM-DDTHH:mm`）；旧饭票可缺省。 */
+  readonly dinedAt?: string;
 }
 
 /** 一周的互动记录；所有子字段都是可选的，缺省即未参与。 */

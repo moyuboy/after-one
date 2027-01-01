@@ -1102,6 +1102,8 @@ describe('selectYearbook', () => {
         totalLate: 1,
         redeemedAt: null,
         redeemedBy: null,
+        restaurant: null,
+        dinedAt: null,
       },
       {
         roundId: 'r2',
@@ -1111,6 +1113,8 @@ describe('selectYearbook', () => {
         totalLate: 2,
         redeemedAt: '2026-12-29T10:00:00.000Z',
         redeemedBy: 'owen',
+        restaurant: null,
+        dinedAt: null,
       },
       {
         roundId: 'r1',
@@ -1120,6 +1124,8 @@ describe('selectYearbook', () => {
         totalLate: 1,
         redeemedAt: null,
         redeemedBy: null,
+        restaurant: null,
+        dinedAt: null,
       },
     ]);
     // r4 无记录，不出票
@@ -1151,6 +1157,66 @@ describe('selectYearbook', () => {
     expect(yearbook.pendingMealCount).toBe(2);
     expect(yearbook.redeemedMealCount).toBe(0);
     expect(yearbook.tickets.map((ticket) => ticket.roundNumber)).toEqual([2, 1]);
+  });
+
+  it('tickets：新请客记录映射 restaurant/dinedAt；旧票缺省为 null，排序仍按 roundNumber 倒序', () => {
+    const withDine = weekRound({
+      id: 'r1',
+      number: 1,
+      startNight: '2026-12-20',
+      closedAt: '2026-12-25T12:00:00.000Z',
+      play: {
+        meal: {
+          redeemedAt: '2026-12-26T10:00:00.000Z',
+          redeemedBy: 'moyu',
+          restaurant: '海底捞（万象城店）',
+          dinedAt: '2026-12-26T19:30',
+        },
+      },
+    });
+    const legacyMeal = weekRound({
+      id: 'r2',
+      number: 2,
+      startNight: '2026-12-27',
+      closedAt: '2027-01-01T12:00:00.000Z',
+      play: { meal: { redeemedAt: '2027-01-02T10:00:00.000Z', redeemedBy: 'owen' } },
+    });
+    const noPlay = weekRound({ id: 'r3', number: 3, startNight: '2027-01-03' });
+    const data = makeLedger({
+      rounds: [noPlay, withDine, legacyMeal],
+      activeRoundId: 'r3',
+      records: [
+        rec('r1', 'moyu', '2026-12-20', '23:30'),
+        rec('r2', 'moyu', '2026-12-27', '01:10'),
+        rec('r2', 'owen', '2026-12-27', '01:20'),
+        rec('r3', 'moyu', '2027-01-03', '23:00'),
+      ],
+    });
+    const yearbook = selectYearbook(data);
+    expect(yearbook.tickets.map((ticket) => ticket.roundId)).toEqual(['r3', 'r2', 'r1']);
+    expect(yearbook.tickets[2]).toMatchObject({
+      roundId: 'r1',
+      restaurant: '海底捞（万象城店）',
+      dinedAt: '2026-12-26T19:30',
+      redeemedAt: '2026-12-26T10:00:00.000Z',
+      redeemedBy: 'moyu',
+    });
+    expect(yearbook.tickets[1]).toMatchObject({
+      roundId: 'r2',
+      restaurant: null,
+      dinedAt: null,
+      redeemedAt: '2027-01-02T10:00:00.000Z',
+      redeemedBy: 'owen',
+    });
+    expect(yearbook.tickets[0]).toMatchObject({
+      roundId: 'r3',
+      restaurant: null,
+      dinedAt: null,
+      redeemedAt: null,
+      redeemedBy: null,
+    });
+    expect(yearbook.redeemedMealCount).toBe(2);
+    expect(yearbook.pendingMealCount).toBe(1);
   });
 
   describe('徽章逐枚边界', () => {

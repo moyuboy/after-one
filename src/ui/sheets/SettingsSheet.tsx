@@ -328,8 +328,8 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
             </p>
             <ul className={styles.weekRhythmRules}>
               <li>① 周一到周五要上班，所以周日、周一、周二、周三、周四晚上熬夜算过点</li>
-              <li>② 周五晚、周六晚不纳入比拼，周五 18:00 封账后周末只展示结果</li>
-              <li>③ 每周日 18:00 自动开启新一周，旧周记录自动留在「全部记录」里只读查看</li>
+              <li>② 周五晚、周六晚不纳入比拼；周五 18:00 封账后已有记录只读，本人还没入账的比拼夜可在周日 18:00 前补交</li>
+              <li>③ 每周日 18:00 自动开启新一周，旧周记录自动留档只读；补交只新增缺失的比拼夜，不改已有记录</li>
             </ul>
           </div>
         </section>

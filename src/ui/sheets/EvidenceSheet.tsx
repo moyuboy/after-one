@@ -153,10 +153,14 @@ function EvidenceSheetForm({
       isCompetingWeekday(day) &&
       isNightInCompetingWeek(day, vm.week.startNight),
   );
-  const nightLocked = !vm.canSubmit || submitting || processing;
-  // 无论 lockNight 与否都校验该夜属于本周比拼夜且在开放区间内，非开放窗口一律只读。
+  // 周末封账后只允许给尚未入账的比拼夜新增补交；已有记录依旧只读，不能改、重交或撤回。
+  const backfillMode = !vm.canSubmit && vm.canBackfill;
+  const backfillAllowed = backfillMode && !existing;
+  const formAvailable = vm.canSubmit || backfillAllowed;
+  const nightLocked = !formAvailable || submitting || processing;
+  // 无论 lockNight 与否都校验该夜属于本周比拼夜且在开放区间内，非开放窗口只读（周末遗漏夜除外）。
   const canEditNight =
-    vm.canSubmit &&
+    formAvailable &&
     isCompetingWeekday(nightDate) &&
     isNightInCompetingWeek(nightDate, vm.week.startNight) &&
     nightDate >= minNight &&
@@ -189,6 +193,14 @@ function EvidenceSheetForm({
       setFormError('这一夜不在本周可记的范围内，换一个日期吧。');
       setErrorTarget('date');
       return;
+    }
+    if (backfillMode) {
+      const nextExisting = selectNightRecords(store.getState().snapshot?.data ?? data, round.id, nextNight)[playerId];
+      if (nextExisting) {
+        setFormError('这一夜已有记录，周末不能修改；只能补交还没入账的比拼夜。');
+        setErrorTarget('date');
+        return;
+      }
     }
     if (isDirty) {
       const approved = await confirm({
@@ -241,7 +253,7 @@ function EvidenceSheetForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!vm.canSubmit || !canEditNight) return;
+    if (!formAvailable || !canEditNight) return;
     if (submitting || processing) return;
     setFormError(null);
     setErrorTarget(null);
@@ -370,8 +382,8 @@ function EvidenceSheetForm({
         ? '周末已封账 · 只看结果'
         : '尚未开账 · 周日 18:00 开'
       : '非比拼夜 · 只看结果'
-    : submitting
-      ? timeChangedOnly ? '正在保存时间…' : '正在交凭证…'
+      : submitting
+      ? timeChangedOnly ? '正在保存时间…' : backfillAllowed ? '正在补交…' : '正在交凭证…'
       : processing
         ? '正在处理截图…'
         : timeChangedOnly
@@ -380,14 +392,18 @@ function EvidenceSheetForm({
             ? existing.evidence
               ? '换图重交这张凭证'
               : '补上截图并保存'
-            : '交凭证，记下这一夜';
+            : backfillAllowed
+              ? '补交这一夜'
+              : '交凭证，记下这一夜';
 
   return (
     <>
       <div className={styles.sheetHeader}>
         <div>
           <h2 id="evidence-sheet-title" className={styles.sheetTitle}>
-            {!vm.canSubmit
+            {backfillAllowed
+              ? '补交遗漏'
+              : !vm.canSubmit
               ? vm.week.status === 'weekend_closed'
                 ? '本周已封账'
                 : '新一周还没开账'
@@ -400,7 +416,9 @@ function EvidenceSheetForm({
             {canEditNight
               ? existing
                 ? '已入账，可只改时间'
-                : '填好时间就能入账 · 截图选填'
+                : backfillAllowed
+                  ? '周末补交 · 尚未入账 · 截图选填'
+                  : '填好时间就能入账 · 截图选填'
               : !vm.canSubmit
                 ? vm.week.status === 'weekend_closed'
                   ? '只读查看 · 封账期不改凭证'
@@ -413,7 +431,7 @@ function EvidenceSheetForm({
         </button>
       </div>
 
-      {!vm.canSubmit && (
+      {!formAvailable && (
         <section
           className={`${styles.weekNoticeCard} ${
             vm.week.status === 'weekend_closed' ? styles.weekNoticeCardClosed : styles.weekNoticeCardPending
@@ -450,7 +468,21 @@ function EvidenceSheetForm({
         </section>
       )}
 
-      {!vm.canSubmit ? (
+      {backfillAllowed && (
+        <section
+          className={`${styles.weekNoticeCard} ${styles.weekNoticeCardClosed}`}
+          role="status"
+          data-testid="evidence-backfill-notice"
+        >
+          <p className={styles.weekNoticeTitle}>周末可补交遗漏 · 已有记录不能改</p>
+          <p className={styles.weekNoticeText}>
+            这一夜你还没有入账，可以在本周日 18:00 前补记时间（截图选填）。补交只新增这一条，不会改动已交记录；会按实际时间标为「迟交」，照常计入本周比分与全勤。
+          </p>
+          <p className={styles.weekNoticeMeta}>已有记录的夜晚仍只读；周五、周六不纳入比拼，也不能补交往日归档周。</p>
+        </section>
+      )}
+
+      {!formAvailable ? (
         <div className={styles.closedWeekFoot}>
           <p>
             {vm.week.status === 'weekend_closed'
@@ -464,7 +496,7 @@ function EvidenceSheetForm({
       ) : (
       <>
       <form className={styles.form} id="evidence-form" onSubmit={handleSubmit} noValidate>
-        <fieldset className={styles.formFields} disabled={!vm.canSubmit} aria-disabled={!vm.canSubmit}>
+        <fieldset className={styles.formFields} disabled={!formAvailable} aria-disabled={!formAvailable}>
         <section className={styles.dateBlock} aria-label="选择夜晚">
           <div className={styles.blockHead}>
             <label className={styles.fieldLabel} htmlFor="evidence-night">哪一夜的小票</label>
@@ -517,7 +549,7 @@ function EvidenceSheetForm({
                         type="button"
                         className={styles.weekNightChip}
                         aria-pressed={nightDate === day}
-                        disabled={!vm.canSubmit || day > maxNight || day < minNight || submitting || processing}
+                        disabled={!formAvailable || day > maxNight || day < minNight || submitting || processing}
                         onClick={() => void changeNight(day)}
                       >
                         {WEEKDAY_NAMES[weekdayOfDate(day)]} {formatNumericDate(day)}
@@ -532,7 +564,11 @@ function EvidenceSheetForm({
             {!canEditNight
               ? vm.canSubmit
                 ? '这一夜不在本周比拼夜（周日到周四）范围内，只读展示。'
-                : '交凭证窗口当前关闭，这里只读展示当晚内容。'
+                : vm.canBackfill
+                  ? '周末补交只开放给尚未入账的比拼夜；这一夜已有记录，只读查看。'
+                  : '交凭证窗口当前关闭，这里只读展示当晚内容。'
+              : backfillAllowed
+                ? '补交这一夜 · 仅新增尚未入账的记录，不改已有记录'
               : lockNight
                 ? '改这一夜；要换夜可合上后点其他夜的小票。'
                 : isCurrentNight
@@ -570,7 +606,7 @@ function EvidenceSheetForm({
                   data-testid={`time-input-${playerId}`}
                   value={clock}
                   step={60}
-                  disabled={!vm.canSubmit || submitting}
+                  disabled={!formAvailable || submitting}
                   onChange={(event) => {
                     setClock(event.target.value);
                     if (formError) setFormError(null);
@@ -586,7 +622,7 @@ function EvidenceSheetForm({
                   <button
                     type="button"
                     className={`${styles.clockChip} ${clock === clockNow ? styles.clockChipActive : ''}`}
-                    disabled={!vm.canSubmit || submitting}
+                    disabled={!formAvailable || submitting}
                     onClick={() => {
                       setClock(clockNow);
                       setFormError(null);
@@ -604,7 +640,7 @@ function EvidenceSheetForm({
                     key={value}
                     type="button"
                     className={`${styles.clockChip}${active ? ` ${styles.clockChipActive}` : ''}`}
-                    disabled={!vm.canSubmit || submitting}
+                    disabled={!formAvailable || submitting}
                     onClick={() => {
                       setClock(value);
                       setFormError(null);
@@ -644,7 +680,7 @@ function EvidenceSheetForm({
             type="file"
             accept="image/*"
             className={styles.hiddenFile}
-            disabled={!vm.canSubmit || submitting}
+            disabled={!formAvailable || submitting}
             onChange={(event) => void handleFile(event)}
             tabIndex={-1}
             aria-hidden="true"
@@ -664,7 +700,7 @@ function EvidenceSheetForm({
                   <button
                     type="button"
                     className={styles.fileActionBtn}
-                    disabled={!vm.canSubmit || processing || submitting}
+                    disabled={!formAvailable || processing || submitting}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <IconImage size={15} />
@@ -675,7 +711,7 @@ function EvidenceSheetForm({
                     <button
                       type="button"
                       className={styles.cancelImageBtn}
-                      disabled={!vm.canSubmit || processing || submitting}
+                      disabled={!formAvailable || processing || submitting}
                       onClick={() => setImage(null)}
                     >
                       {existing.evidence ? '不用新图，只改时间' : '暂不选图，只记时间'}
@@ -691,7 +727,7 @@ function EvidenceSheetForm({
               <button
                 type="button"
                 className={`btn btn--small ${styles.keepImageBtn}`}
-                disabled={!vm.canSubmit || processing || submitting}
+                disabled={!formAvailable || processing || submitting}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <IconCamera size={15} />
@@ -703,7 +739,7 @@ function EvidenceSheetForm({
             <button
               type="button"
               className={`${styles.uploadBox}${imageError || errorTarget === 'image' ? ` ${styles.uploadBoxError}` : ''}`}
-              disabled={!vm.canSubmit || processing || submitting}
+              disabled={!formAvailable || processing || submitting}
               onClick={() => fileInputRef.current?.click()}
             >
               <span className={styles.uploadIcon} aria-hidden="true">
@@ -721,7 +757,7 @@ function EvidenceSheetForm({
             <button
               type="button"
               className={`${styles.uploadBox}${imageError || errorTarget === 'image' ? ` ${styles.uploadBoxError}` : ''}`}
-              disabled={!vm.canSubmit || processing || submitting}
+              disabled={!formAvailable || processing || submitting}
               onClick={() => fileInputRef.current?.click()}
             >
               <span className={styles.uploadIcon} aria-hidden="true">

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchMobileAudit, EDGE_PATH, makeTestScreenshotPng } from './mobile-probe.mjs';
+import { launchMobileAudit, EDGE_PATH, makeTestScreenshotPng, openTab } from './mobile-probe.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(ROOT, 'tests', 'screenshots', 'mobile');
@@ -180,14 +180,16 @@ async function main() {
       const { page, baseUrl, token, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.addInitScript(() => localStorage.setItem('after-one.theme.v1', 'dark'));
       await page.goto(`${baseUrl}#k=${token}`, { waitUntil: 'domcontentloaded' });
-      await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
+      await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
       await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 15_000 });
       await sleep(400);
 
       const verdictBox = await page.locator('[data-testid="hero-verdict"]').boundingBox();
       assert.ok(verdictBox && verdictBox.y + verdictBox.height <= 844, '买单结论在首屏内');
-      const dockBox = await page.locator('[data-testid="dock-evidence-cta"]').boundingBox();
-      assert.ok(dockBox && dockBox.y + dockBox.height <= 844 && dockBox.y >= 700, '底部常驻交凭证按钮在拇指区');
+      const ctaBox = await page.locator('[data-testid="hero-evidence-mobile"]').boundingBox();
+      assert.ok(ctaBox && ctaBox.y + ctaBox.height <= 844, '小票面板主 CTA 在首屏内可操作');
+      const tabbarBox = await page.locator('[data-testid="bottom-tabbar"]').boundingBox();
+      assert.ok(tabbarBox && tabbarBox.y + tabbarBox.height <= 844 && tabbarBox.y >= 700, '底部分类栏固定在拇指区');
 
       await assertContrast(page, '[data-testid="hero-verdict"]', 4.5, '深色首屏小票买单结论');
       await shot(page, '04-home-dark-390.png');
@@ -198,7 +200,7 @@ async function main() {
       await shot(page, '05-home-light-390.png');
 
       // 深夜 02:30 打开交凭证：默认今夜，应显示「此刻 02:30」快捷按钮
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       await page.locator('dialog[open]').waitFor();
       await page.getByRole('button', { name: '此刻 02:30' }).waitFor({ state: 'visible' });
       await page.getByRole('button', { name: '此刻 02:30' }).click();
@@ -227,8 +229,8 @@ async function main() {
     try {
       const { page, baseUrl } = await envMorning.newMobilePage({ width: 375, height: 667, playerId: 'owen' });
       await page.goto(baseUrl);
-      await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       await page.locator('dialog[open]').waitFor();
       assert.equal(await page.locator('#evidence-night').inputValue(), '2026-12-23', '10:30 默认夜应为昨夜 12-23');
       assert.equal(await page.locator('button', { hasText: '此刻' }).count(), 0, '白天补昨夜绝不提供「用此刻」');
@@ -245,10 +247,10 @@ async function main() {
     try {
       const { page, baseUrl } = await envEvening.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
-      await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
+      await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
       await page.waitForTimeout(200);
-      assert.ok((await page.locator('[data-testid="dock-evidence-cta"]').innerText()).includes('补昨夜'), '19:30 昨夜未交时底栏按钮应写「补昨夜」');
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      assert.ok((await page.locator('[data-testid="hero-evidence-mobile"]').innerText()).includes('交凭证'), '19:30 昨夜未交时小票主按钮应提供交凭证');
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       await page.locator('dialog[open]').waitFor();
       assert.equal(await page.locator('#evidence-night').inputValue(), '2026-12-23', '19:30 昨夜未交默认夜应为昨夜');
       assert.equal(await page.locator('button', { hasText: '此刻' }).count(), 0, '19:30 不应出现「用此刻」');
@@ -267,10 +269,10 @@ async function main() {
     try {
       const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
-      await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
+      await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
 
       // 先交 00:50（准点），用直接通过 store 提交不够真实 -> 用 UI 提交
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       await page.locator('dialog[open] input[type="time"]').fill('00:50');
       await uploadSample(page);
       await page.locator('[data-testid="evidence-submit"]').click();
@@ -374,7 +376,7 @@ async function main() {
       assert.ok(page.url().startsWith('http://127.0.0.1:'), '返回手势不应离开站点');
 
       // 草稿保护：进交凭证改时间 -> 点 X 关闭 -> 弹内联确认（仍只有 1 个 <dialog>），点「继续填写」留下
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       const formDialog = page.locator('dialog[open]').filter({ has: page.locator('#evidence-form') });
       await formDialog.waitFor();
       await formDialog.locator('input[type="time"]').fill('01:40');
@@ -416,11 +418,12 @@ async function main() {
       try {
         const { page, baseUrl, errors } = await env.newMobilePage({ width: w, height: h, playerId: 'owen' });
         await page.goto(baseUrl);
-        await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
+        await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
         await assertNoOverflow(page, `${w} 首页`);
         await shot(page, `13-home-${w}x${h}-dark-or-light.png`);
 
         // 近 7 夜票根横向滑动，scrollWidth > clientWidth 但页面本身不溢出
+        await openTab(page, 'ledger');
         const rack = page.locator('[aria-label="近七夜小票"]');
         await rack.scrollIntoViewIfNeeded();
         const metrics = await rack.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
@@ -428,6 +431,7 @@ async function main() {
         await assertNoOverflow(page, `${w} 夜账区`);
 
         // 展开规则
+        await openTab(page, 'rules');
         await page.getByRole('button', { name: /展开桌规三则/ }).click();
         await page.locator('#rules-grid-body').waitFor({ state: 'visible' });
         assert.ok((await page.locator('#rules-grid-body').innerText()).includes('01:00'));
@@ -487,7 +491,7 @@ async function main() {
 
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(250);
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       await page.locator('dialog[open]').waitFor({ state: 'visible' });
       await page.waitForTimeout(200);
       assert.equal(await page.evaluate(() => document.body.style.position), 'fixed', '抽屉打开时应锁住背景滚动');
@@ -542,6 +546,7 @@ async function main() {
       await page.locator('[data-testid="score-moyu"]').first().waitFor({ state: 'attached' });
       await page.waitForTimeout(600);
       await assertAvatarsFit(page, '首页与比分卡');
+      await openTab(page, 'ledger');
       await page.locator('[data-testid^="night-ticket-"]').first().click();
       await page.locator('dialog[open]').waitFor({ state: 'visible' });
       await page.waitForTimeout(300);
@@ -588,6 +593,7 @@ async function main() {
       assert.ok(heroNote.includes('距开账还有') && heroNote.includes('12.27 周日 18:00 开账'), `首屏应显示开账倒计时：${heroNote}`);
       assert.equal(await page.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '未开账夜账头部不渲染交凭证按钮');
       await waitForText(page.locator('[data-testid="ledger-week-tag"]'), '12.27 开账');
+      await openTab(page, 'ledger');
       const preview = page.locator('[data-testid="ledger-week-preview"]');
       await preview.scrollIntoViewIfNeeded();
       await waitForText(preview, '第 01 周 · 12.27 周日 18:00 开账');
@@ -597,6 +603,7 @@ async function main() {
         ['周日 12.27', '周一 12.28', '周二 12.29', '周三 12.30', '周四 12.31'],
         '未开账夜账应预告本周 5 个比拼夜（周日~周四）',
       );
+      await openTab(page, 'receipt');
       await assertNoOverflow(page, '未开账 390 首页');
       await assertContrast(page, '[data-testid="week-status-banner"]', 4.5, '未开账黄条');
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -611,22 +618,23 @@ async function main() {
         y: Math.round(window.scrollY),
         top: Math.round(document.getElementById('ledger')?.getBoundingClientRect().top ?? -999),
       }));
-      assert.ok(pos.y > 300 && pos.top >= 0 && pos.top <= 160, `未开账主按钮应落到开账预告（夜账），实际 ${JSON.stringify(pos)}`);
+      assert.ok(pos.y >= 0 && pos.top >= 0 && pos.top <= 160, `未开账主按钮应落到开账预告（夜账），实际 ${JSON.stringify(pos)}`);
       await shot(page, '17-not-started-schedule-390.png');
 
       // 底栏按钮同样带路；未开账文案为「看开账安排」，不再是催促式的「周日开账」
+      await openTab(page, 'receipt');
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(250);
-      const dock = page.locator('[data-testid="dock-evidence-cta"]');
-      await waitForText(dock, '看开账安排');
-      await dock.click();
+      const heroCta = page.locator('[data-testid="hero-evidence-mobile"]');
+      await waitForText(heroCta, '看开账安排');
+      await heroCta.click();
       await page.waitForTimeout(900);
       assert.equal(await page.locator('dialog[open]').count(), 0, '未开账底栏不应打开交凭证抽屉');
       pos = await page.evaluate(() => ({
         y: Math.round(window.scrollY),
         top: Math.round(document.getElementById('ledger')?.getBoundingClientRect().top ?? -999),
       }));
-      assert.ok(pos.y > 300 && pos.top >= 0 && pos.top <= 160, `未开账底栏应落到开账预告，实际 ${JSON.stringify(pos)}`);
+      assert.ok(pos.y >= 0 && pos.top >= 0 && pos.top <= 160, `未开账主按钮应落到开账预告，实际 ${JSON.stringify(pos)}`);
       assert.deepEqual(errors, []);
     } finally {
       await env.close();
@@ -657,23 +665,27 @@ async function main() {
       assert.ok(!body.includes('还没落座'));
       assert.ok(!slipText.includes('先交第一张凭证'), '封账空账不应再说先交第一张凭证');
       const heroNote = await page.locator('[class*="currentNightNote"]').innerText();
-      assert.ok(heroNote.includes('本周已封账') && heroNote.includes('01.03 周日 18:00 自动开启下一周'), `封账说明：${heroNote}`);
+      assert.ok(
+        heroNote.includes('本周已封账') &&
+          heroNote.includes('5 个比拼夜没入账') &&
+          heroNote.includes('01.03 周日 18:00 前补交'),
+        `封账说明：${heroNote}`,
+      );
       await waitForText(page.locator('[data-testid="ledger-week-tag"]'), '本周已封账');
       assert.equal(await page.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '封账夜账头部不渲染交凭证按钮');
 
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(250);
       const heroBtn = page.locator('[data-testid="hero-evidence-mobile"]');
-      await waitForText(heroBtn, '查看本周结果');
+      await waitForText(heroBtn, '补交遗漏（5 夜）');
       await heroBtn.click();
-      await page.waitForTimeout(900);
-      assert.equal(await page.locator('dialog[open]').count(), 0, '周末封账点「查看本周结果」不应打开交凭证抽屉');
-      const pos = await page.evaluate(() => ({
-        y: Math.round(window.scrollY),
-        top: Math.round(document.getElementById('bill')?.getBoundingClientRect().top ?? -999),
-      }));
-      assert.ok(pos.y > 300 && pos.top >= 0 && pos.top <= 160, `封账主按钮应落到对账单，实际 ${JSON.stringify(pos)}`);
-      await shot(page, '18-weekend-closed-bill-390.png');
+      const backfillDialog = page.locator('dialog[open]');
+      await backfillDialog.waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await page.locator('#evidence-night').inputValue(), '2026-12-31', '周末空账的补交入口应锁定最新遗漏比拼夜');
+      assert.equal(await page.locator('#evidence-night').isDisabled(), true, '周末补交表单应锁定这一遗漏夜');
+      await shot(page, '18-weekend-closed-backfill-390.png');
+      await backfillDialog.getByRole('button', { name: '关闭交凭证弹层' }).click();
+      await backfillDialog.waitFor({ state: 'hidden' });
       await assertNoOverflow(page, '周末封账 390');
       assert.deepEqual(errors, []);
     } finally {

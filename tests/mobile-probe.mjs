@@ -23,6 +23,44 @@ export const TOKEN = 'MobileAuditToken_0123456789abcdefghijklmnopqrstuvwxyzABCDE
 const API = 'https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api';
 export const EDGE_PATH = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 
+/**
+ * 第三轮“分类标签布局”辅助：窄屏（≤900px）时旧的平铺区块会收进底部标签面板，
+ * 测试在点击/滚动某个区块前必须先切到所属分类；桌面端这些 helper 自动变成 no-op。
+ */
+const SECTION_TABS = {
+  top: 'receipt',
+  receipt: 'receipt',
+  'main-content': 'receipt',
+  bill: 'bill',
+  play: 'play',
+  ledger: 'ledger',
+  rules: 'rules',
+};
+
+export function tabIdForSection(section) {
+  return SECTION_TABS[String(section || '').replace(/^#/, '')] ?? null;
+}
+
+export async function hasBottomTabs(page) {
+  const bar = page.locator('[data-testid="bottom-tabbar"]');
+  return (await bar.count()) > 0 && (await bar.isVisible().catch(() => false));
+}
+
+/** 点击底栏分类标签；桌面端（没有底栏）返回 false，不做任何事。 */
+export async function openTab(page, tab) {
+  const target = page.locator(`[data-testid="tab-${tab}"]`);
+  if ((await target.count()) === 0 || !(await target.isVisible().catch(() => false))) return false;
+  await target.click();
+  await page.waitForTimeout(140);
+  return true;
+}
+
+/** 确保某个区块可见：窄屏先切到所属分类，再把它滚到视口。 */
+export async function openSection(page, section) {
+  const tab = tabIdForSection(section);
+  if (tab) await openTab(page, tab);
+}
+
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n += 1) {

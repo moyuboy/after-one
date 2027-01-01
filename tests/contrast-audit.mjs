@@ -4,7 +4,7 @@
  * 输出对比度低于 WCAG 阈值（普通文本 4.5、大字/粗体 ≥18px 或 ≥14px 700 为 3.0）的元素。
  * CLI 先跑合成页面自检，再扫描 6 个真实场景；任一场景发现违规即以退出码 1 结束。
  */
-import { launchMobileAudit } from './mobile-probe.mjs';
+import { launchMobileAudit, openTab } from './mobile-probe.mjs';
 
 export async function scanContrast(page, label) {
   const items = await page.evaluate(() => {
@@ -166,10 +166,11 @@ if (process.argv[1] && process.argv[1].endsWith('contrast-audit.mjs')) {
     const { page, baseUrl } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
     const scans = [];
     await page.goto(baseUrl);
-    await page.locator('[data-testid="dock-evidence-cta"]').waitFor();
+    await page.locator('[data-testid="hero-evidence-mobile"]').waitFor();
     await page.waitForTimeout(600);
     scans.push({ label: '浅色首页', items: await scanContrast(page, '浅色首页') });
     // 展开规则 + 滚动全页确保所有节点参与
+    await openTab(page, 'rules');
     await page.getByRole('button', { name: /展开桌规三则/ }).click();
     await page.waitForTimeout(200);
     scans.push({ label: '浅色展开规则', items: await scanContrast(page, '浅色展开规则') });
@@ -178,6 +179,7 @@ if (process.argv[1] && process.argv[1].endsWith('contrast-audit.mjs')) {
     scans.push({ label: '深色展开规则', items: await scanContrast(page, '深色展开规则') });
 
     // 打开详情页再扫
+    await openTab(page, 'receipt');
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.locator('[data-testid="hero-view-screenshots-mobile"]').click();
     await page.locator('dialog[open]').waitFor();
@@ -187,7 +189,7 @@ if (process.argv[1] && process.argv[1].endsWith('contrast-audit.mjs')) {
     // 交凭证抽屉
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'hidden' });
-    await page.locator('[data-testid="dock-evidence-cta"]').click();
+    await page.locator('[data-testid="hero-evidence-mobile"]').click();
     await page.locator('dialog[open]').waitFor();
     await page.waitForTimeout(300);
     scans.push({ label: '深色交凭证抽屉', items: await scanContrast(page, '深色交凭证抽屉') });

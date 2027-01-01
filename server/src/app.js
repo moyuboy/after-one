@@ -11,7 +11,9 @@ const {
   formatLedgerDateTime, currentNightDate, ensureWeeklyRounds,
 } = require('./ledger');
 const { checkNightWritable, getWeekInfo, isNightInCompetingWeek, weekStartNightAt } = require('./week');
-const { DISH_IDS, GOAL_IDS, STICKER_IDS, validateRoundPlay } = require('./play');
+const {
+  DISH_IDS, GOAL_IDS, STICKER_IDS, validateRestaurantName, validateDinedAt, validateRoundPlay,
+} = require('./play');
 const { createStore, MAX_PENDING_DELETES } = require('./store');
 const { detectImage } = require('./images');
 
@@ -40,6 +42,37 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
   function parseBaseRev(value) {
     if (!Number.isInteger(value) || value < 1) throw httpError(400, 'VALIDATION', '账本版本号无效');
     return value;
+  }
+
+  /**
+   * 周末封账期统一提示：可以补交遗漏，但已有记录只读。
+   * 周末只读的 /api/update-time、/api/delete 也返回这条消息，避免用户误以为周末完全不能写。
+   */
+  const WEEKEND_CLOSED_MESSAGE = '周末可补交遗漏，但已有记录不能修改、重交或撤回；周五晚和周六晚不纳入比拼。下周日 18:00 自动开启新一周。';
+
+  /** 只改时间 / 撤回的窗口校验：周末仍一律只读拒绝，仅统一提示文案。 */
+  function nightWritableError(nightDate, round, currentNow) {
+    const error = checkNightWritable(nightDate, round, currentNow);
+    if (error && error.code === 'WEEKEND_CLOSED') {
+      return { code: 'WEEKEND_CLOSED', message: WEEKEND_CLOSED_MESSAGE };
+    }
+    return error;
+  }
+
+  /**
+   * 交凭证（新增或重交）的窗口校验。
+   * 开放期维持原有规则（可比拼夜可新增/重交）；周末封账期只允许对“本人尚未入账的比拼夜”新增一条补交记录：
+   * 已有记录不能改/重交，周五周六夜、非本周夜、未来夜和未开账/已归档周仍按原规则拒绝。
+   * 预检与 store.mutate 的 CAS transform 都调用本函数，并发补交同夜时后到者在这里被拒并清理已上传文件。
+   */
+  function evidenceNightWritableError(nightDate, round, currentNow, existing) {
+    const startNight = round.startNight || weekStartNightAt(currentNow);
+    const info = getWeekInfo(startNight, currentNow);
+    if (info.status !== 'weekend_closed') return nightWritableError(nightDate, round, currentNow);
+    if (existing || !isNightInCompetingWeek(nightDate, startNight)) {
+      return { code: 'WEEKEND_CLOSED', message: WEEKEND_CLOSED_MESSAGE };
+    }
+    return null;
   }
 
   function requestBodyBytes(event) {
@@ -260,7 +293,11 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       if (roundId !== preRound.id && !isNightInCompetingWeek(nightDate, preRound.startNight || weekStartNightAt(nowDate))) {
         throw httpError(409, 'ROUND', '已进入新的一周，请刷新后交到当前这一周');
       }
-      const preNightError = checkNightWritable(nightDate, preRound, nowDate);
+      // 先按玩家/夜查出已有记录：周末封账期只放行“本人尚未入账的比拼夜”的补交，已有记录仍拒绝。
+      const preExisting = preData.records.find(
+        (item) => item.roundId === preRound.id && item.playerId === playerId && item.nightDate === nightDate,
+      );
+      const preNightError = evidenceNightWritableError(nightDate, preRound, nowDate, preExisting);
       if (preNightError) throw httpError(400, preNightError.code, preNightError.message);
       if (nightDate > currentNightDate(nowDate)) {
         throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
@@ -269,9 +306,6 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
         throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
       }
       // 待删队列已满时，重交会再排入一个旧文件：在上传前先拦截，避免新上传的文件立刻变成孤儿（权威校验在 transform 内重做）。
-      const preExisting = preData.records.find(
-        (item) => item.roundId === preRound.id && item.playerId === playerId && item.nightDate === nightDate,
-      );
       const preOldFileId = preExisting && preExisting.evidence
         ? (doc.evidenceFiles || {})[preExisting.evidence.id]
         : null;
@@ -319,7 +353,11 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
             if (roundId !== round.id && !isNightInCompetingWeek(nightDate, round.startNight || weekStartNightAt(currentNow))) {
               throw httpError(409, 'ROUND', '已进入新的一周，请刷新后交到当前这一周');
             }
-            const nightError = checkNightWritable(nightDate, round, currentNow);
+            const existing = data.records.find(
+              (item) => item.roundId === round.id && item.playerId === playerId && item.nightDate === nightDate,
+            );
+            // 权威窗口校验：并发补交同夜时，后到者的 CAS 重试会在这里看到已入账记录并被拒（WEEKEND_CLOSED）。
+            const nightError = evidenceNightWritableError(nightDate, round, currentNow, existing);
             if (nightError) throw httpError(400, nightError.code, nightError.message);
             if (nightDate > currentNightDate(currentNow)) {
               throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
@@ -327,9 +365,6 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
             if (sleptAt > formatLedgerDateTime(currentNow)) {
               throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
             }
-            const existing = data.records.find(
-              (item) => item.roundId === round.id && item.playerId === playerId && item.nightDate === nightDate,
-            );
             if (!existing && data.records.length >= config.maxRecords) {
               throw httpError(400, 'VALIDATION', '账本的记录数已达上限，请联系管理员处理');
             }
@@ -405,7 +440,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           const data = ensureWeeklyRounds(current.data, currentNow, () => randomId('round')).data;
           const round = data.rounds.find((item) => item.id === data.activeRoundId);
           if (!round) throw httpError(500, 'SERVER', '当前周不存在');
-          const nightError = checkNightWritable(nightDate, round, currentNow);
+          const nightError = nightWritableError(nightDate, round, currentNow);
           if (nightError) throw httpError(400, nightError.code, nightError.message);
           if (nightDate > currentNightDate(currentNow)) {
             throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
@@ -461,7 +496,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           const data = ensureWeeklyRounds(current.data, currentNow, () => randomId('round')).data;
           const round = data.rounds.find((item) => item.id === data.activeRoundId);
           if (!round) throw httpError(500, 'SERVER', '当前周不存在');
-          const nightError = checkNightWritable(nightDate, round, currentNow);
+          const nightError = nightWritableError(nightDate, round, currentNow);
           if (nightError) throw httpError(400, nightError.code, nightError.message);
           if (nightDate > currentNightDate(currentNow)) {
             throw httpError(400, 'VALIDATION', '这一夜还没到，不能修改。');
@@ -506,13 +541,13 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
     }
 
     /**
-     * 支线互动统一入口：预言 / 贴纸 / 早睡契约 / 吃什么 / 饭票兑现。
+     * 支线互动统一入口：预言 / 贴纸 / 早睡契约 / 吃什么 / 饭票兑现 / 请客记录（餐厅 + 时间）。
      * 用 baseRev 严格 CAS；这些字段不参与过点统计与买单结算，旧账本缺省 play 时视为未参与。
      */
     async function handlePlay(payload, respond) {
       if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
       const action = payload.action;
-      if (!['predict', 'sticker', 'goal', 'menu', 'redeem'].includes(action)) {
+      if (!['predict', 'sticker', 'goal', 'menu', 'redeem', 'dine'].includes(action)) {
         throw httpError(400, 'VALIDATION', '不认识的互动类型');
       }
       if (!PLAYERS.includes(payload.playerId)) {
@@ -522,6 +557,16 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       const roundId = typeof payload.roundId === 'string' ? payload.roundId.trim() : '';
       if (!roundId || roundId.length > 80) throw httpError(400, 'VALIDATION', '缺少要操作的周次，请刷新后再试');
       const baseRev = parseBaseRev(payload.baseRev);
+
+      // 请客记录写前白名单校验：只接受合法餐厅名与北京时间墙上时间，且只把这两个字段写进已兑现的 meal。
+      let dineDetails = null;
+      if (action === 'dine') {
+        const restaurantError = validateRestaurantName(payload.restaurant);
+        if (restaurantError) throw httpError(400, 'VALIDATION', restaurantError);
+        const dinedAtError = validateDinedAt(payload.dinedAt);
+        if (dinedAtError) throw httpError(400, 'VALIDATION', dinedAtError);
+        dineDetails = { restaurant: payload.restaurant.trim(), dinedAt: payload.dinedAt };
+      }
 
       const updated = await store.mutate({
         baseRev,
@@ -539,7 +584,15 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           const basePlay = targetRound.play && isPlainObject(targetRound.play) ? targetRound.play : {};
           let nextPlay;
 
-          if (action === 'redeem') {
+          if (action === 'dine') {
+            // 必须先兑现出饭票才能补记/修改餐厅与时间；当前周（任何状态）与已归档周都可写，空账未兑现拒绝。
+            const meal = basePlay.meal;
+            if (!meal || !isPlainObject(meal)) {
+              throw httpError(400, 'VALIDATION', '这一周还没有兑现饭票，请先兑现饭票，再记录请客的餐厅和就餐时间。');
+            }
+            // 只覆盖 restaurant / dinedAt；redeemedAt / redeemedBy 与其它 play 字段原样保留，重复同值也正常成功并推进 rev。
+            nextPlay = { ...basePlay, meal: { ...meal, ...dineDetails } };
+          } else if (action === 'redeem') {
             const ended = targetRound.id === active.id ? weekStatus === 'weekend_closed' : targetRound.closedAt !== null;
             if (!ended) {
               throw httpError(

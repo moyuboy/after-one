@@ -68,13 +68,22 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 - 当前固定两位：`PLAYERS=['moyu','owen']`，结算用 `moyu >= owen ? 'moyu' : 'owen'`。要泛化时，先把 `settle` 改成接收并验证的 `HouseRule`（含平局归属），为每种规则写性质测试；再把 UI 的玩家写死处（颜色样式、头像、文案模板）改为数据驱动。
 - 注意：“次数多的人请客”是用户原话，不是“分数低的人输”。保留 `settlement.ts` 里的注释与测试表，防止后续改反。
 
+### I. 手机底部分类 / 新面板
+- 窄屏断点是 `max-width: 900px`（`App.tsx` 的 `useCompactLayout` 与 CSS 保持一致）。分类统一定义在 `src/ui/components/BottomTabBar.tsx` 的 `TAB_ITEMS` / `tabForSection`；新增分类时同步补 `TabId`、面板节点、`tabpanel-<id>` 与对应 section id 映射。
+- 各面板在窄屏保持挂载、用 `hidden` 切换，保留表单与支线本地状态；跨分类跳转统一走 `navigateToSection(sectionId)`，不要直接 `document.getElementById(...).scrollIntoView()` 跳到 `display:none` 的区块。`#bill` / `#ledger` / `#rules` 等 hash 深链和 Toast「看比分」都依赖这层映射。
+- 底栏按钮必须保留 `role=tablist/tab`、`aria-selected`、`aria-controls`、方向键/Home/End 切换、≥44px 点击区域和底部安全区 padding；已有手机 E2E 直接点可见按钮，新增/移动区块后同步更新 `tests/tab-layout-e2e.mjs`。
+
+### J. 周末补交与请客记录（本轮已有实现，改动时保持契约）
+- 补交判定在 `selectors.ts`：`ViewModel.canSubmit` 仍只代表开放期，`canBackfill` 只代表 active 周 `weekend_closed`；`selectMissedNights(data, round, playerId)` 返回本人缺失的周日~周四夜，`selectBackfillNight` 返回最晚遗漏夜。Hero/Ledger CTA 与 `NightDetailSheet`「补交这一夜」都只对本人缺失夜出现，最终边界必须由服务端预检 + `store.mutate` transform 的 `evidenceNightWritableError` 权威校验。
+- 请客字段是 `round.play.meal.restaurant?` / `dinedAt?`（成对、旧票兼容），写入只走 `LedgerStore.saveMealDetails(roundId, {restaurant,dinedAt})` → `/api/play` 的 `dine`；校验常量在 `src/domain/play.ts` 与 `server/src/play.js` 保持一致，UI 组件 `MealNoteEditor` 不做乐观写入。不要把这套记录混进 `records` 或计分字段。
+
 ## 3. 时间与规则：别复制粘贴
 
 - 北京时间工具在 `src/domain/night.ts`，服务端对应 `server/src/ledger.js`；两边都用**固定 UTC+8 偏移**而不是运行环境本地时区。不要用 `new Date().getHours()` 或 `getDate()` 判定“今天”。
 - 夜归属 `nightOfLocalDateTime`：`hour >= 18 ? 当天 : 前一天`；`resolveSleptAt(nightDate, clock)` 处理 `clock < 18:00` 落到次日。
 - 过点 `isLateNight` / `isLateClock`：`hour < 18 && minutes > 60`（严格大于 01:00）。测试必须包含 00:59 / 01:00 / 01:01 / 17:59 / 18:00 / 23:59。
 - 结算 `settle(late, hasRecords)`：`hasRecords=false → payer=null`；否则 `payer = late.moyu >= late.owen ? 'moyu' : 'owen'`；`tie = hasRecords && equal`。
-- 截止：`nightDeadlineInstant(D) = D+1 18:00 北京时间`；`isSubmissionTimely` 用服务端 `submittedAt`（ISO UTC）比较。客户端只展示章，“是否迟交”不要用设备本地时间判断后在 UI 写死。
+- 截止：`nightDeadlineInstant(D) = D+1 18:00 北京时间`；`isSubmissionTimely` 用 `recordSubmittedAt(record)`（有图取 `evidence.submittedAt`，无图回退 `createdAt`，均为服务端 ISO UTC）比较。客户端只展示章，“是否迟交”不要用设备本地时间判断后在 UI 写死。
 
 ## 4. 并发、缓存与失败
 
@@ -82,6 +91,7 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 - 轮换邀请函的 token 由前端 `generateInviteToken()` 先生成，作为 `pendingToken` 写进 session 后才请求服务端；若响应丢失，用新 token 探测 `/api/state` 判断是否已切换，旧 token 的 401 也优先采用本机 pending/更新的 session。改轮换流程时保留这层，不要把新 token 只放在响应里。
 - 多标签页下 `expireSession(failedToken)` 先看 sessionStorage 里是否有比 failedToken 更新的 token 或 pendingToken，有就采用并重新加载，绝不把另一个标签页刚写好的新邀请函清掉。
 - 凭证替换与补图：同一 `(roundId, playerId, nightDate)` 复用旧记录 `id/createdAt`。记录可无图（`evidence:null`）；补图时分配新 `evidenceId` 挂到原记录，原记录无图则没有旧云文件/待删项；替换旧图才把旧文件放进 `pendingDeletes`，由 `flushPendingDeletes` 清。上传/变更失败时必须删掉刚上传的新文件，避免孤儿。
+- 周末补交只走 `/api/evidence` 的新增分支：已有 `(roundId, playerId, nightDate)` 记录时 `WEEKEND_CLOSED` 拒绝，预检和 CAS 重试中都要重查；失败方刚上传的图必须由既有 catch 清理。`/api/update-time` 与 `/api/delete` 继续用只读窗口拒绝，不能给周末开修改或撤回口子。
 - 前端“先落盘再显示成功”的次序同样重要：`acceptSnapshot` 验证后才写缓存、更新 UI；失败不提交，保留已填表单和图片。
 - 轮询 4.5 秒；`refresh` 内部合并并发请求；401 会清本地 token 与缓存回入席页；网络错误时如有缓存则显示离线横幅，不伪装成空账。
 - localStorage 键：`after-one.session.v1`（token + 本机座位）、`after-one.snapshot-cache.v1`（owner token + 账本元数据）；不存图片、不存临时 URL。改键名需考虑旧用户迁移（读取旧键后写入新键）。
@@ -104,6 +114,9 @@ npm run build          # check:css + tsc + Vite 单文件
 npm run test:quality   # test:all 覆盖、docs 与 dist 一致、字体脚本/文档命令等工程门禁（需先 build）
 npm run test:e2e       # 真实 Edge：双设备验收（手机 390 摸鱼 + 桌面 1440 Owen + 320 窄屏）
 npm run test:mobile    # 移动端专项（默认夜、草稿保护、滚动、抽屉等）
+npm run test:tabs      # 手机五分类标签：面板切换、键盘/aria、对比度与 320/390 无溢出
+npm run test:meal-notes # 请客记录：兑现后记录/修改餐厅与时间、离线、验证、归档旧票
+npm run test:round3-backfill # 周末补交：无图/有图、迟交计分、已有记录只读、归档/未开账拒绝
 npm run test:fun       # 互动玩法
 npm run test:fixes     # 修复回归
 npm run test:ui-review # 大图/确认层焦点、无邀请函轮换混淆、可访问性与时钟校准
@@ -118,8 +131,8 @@ node scripts/smoke-ui-live.mjs # 真实线上页面冒烟（会撤回测试记�
 - 本地自动化测试不依赖 `.private`：截图由 `tests/mobile-probe.mjs` 在测试内生成，API 使用内存 MockCloud；不要给单测新增私有凭据/图片依赖。
 - 修改结算/时间/入账口径：三套测试都必须动；不能只改 UI 文案或只改单测。
 - 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前运行 `npm run docs:sync` 覆盖，`test:quality` 会校验两者字节一致。改文案若引入子集外的字，按 `scripts/subset-fonts.py` 说明重做字体子集。
-- 修改服务端后必须 `tcb fn deploy ...` 再跑 `smoke-cloud.cjs` 或真线上验收。
-- 任何真实云端测试结束后，确认真实账本 `records=0`（可 `node scripts/init-cloud.cjs --force`），别把测试凭证留到两人的正式账本里。
+- 修改服务端后必须 `tcb fn deploy ...`；正式账本已有真实数据时只做只读验收或用内存 MockCloud 回归，不要运行会写入/撤回/重置的 `smoke-cloud.cjs`、`smoke-ui-live.mjs` 或 `init-cloud.cjs --force`。
+- 不要为“清测试数据”重置正式账本：测试写正式账本本身就是事故，清理还会丢掉两人的真实记录与截图。
 
 ## 7. 已知后续优先级建议
 

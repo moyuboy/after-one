@@ -4,7 +4,7 @@
  * 运行前需 `npm run build`。
  */
 import assert from 'node:assert/strict';
-import { launchMobileAudit } from './mobile-probe.mjs';
+import { launchMobileAudit, openTab } from './mobile-probe.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const DOC_KEY = 'after_one_ledgers/main';
@@ -51,6 +51,7 @@ async function main() {
       const { page, baseUrl, errors, context } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
       await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
+      await openTab(page, 'play');
       await page.locator('[data-testid="goal-option-three-on-time"]').click();
       await waitText(page.locator('[data-testid="toast"]'), '早睡契约已定');
       await waitText(page.locator('[data-testid="goal-card"]'), '进行中 · 1 / 3 夜准点');
@@ -102,6 +103,7 @@ async function main() {
       const { page, baseUrl, errors } = first;
       await page.goto(baseUrl);
       await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
+      await openTab(page, 'play');
       assert.equal(await page.locator('[data-testid="menu-spin"]').count(), 0);
 
       const localAhead = new Date('2027-01-01T10:01:00.000Z');
@@ -130,6 +132,8 @@ async function main() {
       const rm = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await rm.page.emulateMedia({ reducedMotion: 'reduce' });
       await rm.page.goto(rm.baseUrl);
+      await rm.page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 15000 });
+      await openTab(rm.page, 'play');
       const spin = rm.page.locator('[data-testid="menu-spin"]');
       await spin.waitFor({ state: 'visible', timeout: 10000 });
       await rm.page.evaluate(() => {
@@ -167,6 +171,10 @@ async function main() {
       const stale = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await first.page.goto(first.baseUrl);
       await stale.page.goto(stale.baseUrl);
+      await first.page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 15000 });
+      await stale.page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 15000 });
+      await openTab(first.page, 'play');
+      await openTab(stale.page, 'play');
       await first.page.locator('[data-testid="predict-owen"]').waitFor({ state: 'visible' });
       await stale.page.locator('[data-testid="predict-moyu"]').waitFor({ state: 'visible' });
       await first.page.locator('[data-testid="predict-owen"]').click();
@@ -201,6 +209,7 @@ async function main() {
       const { page, baseUrl, errors, context } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
       await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
+      await openTab(page, 'play');
       await page.locator('[data-testid="play-yearbook"]').click();
       const stats = page.locator('[data-testid="yearbook-stats"]');
       await stats.waitFor({ state: 'visible' });

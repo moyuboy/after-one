@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchMobileAudit } from './mobile-probe.mjs';
+import { launchMobileAudit, openTab } from './mobile-probe.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(ROOT, 'tests', 'screenshots', 'fun');
@@ -73,6 +73,8 @@ async function main() {
     try {
       const { page, baseUrl, errors } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
+      await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 15_000 });
+      await openTab(page, 'play');
       await page.locator('[data-testid="play-section"]').waitFor({ state: 'visible' });
       await page.waitForTimeout(500);
       const play = page.locator('[data-testid="play-section"]');
@@ -119,6 +121,8 @@ async function main() {
       // 320 窄屏：预告卡单列、不溢出
       const narrow = await env.newMobilePage({ width: 320, height: 568, playerId: 'moyu' });
       await narrow.page.goto(narrow.baseUrl);
+      await narrow.page.locator('[data-testid="bottom-tabbar"]').waitFor({ state: 'visible' });
+      await openTab(narrow.page, 'play');
       await narrow.page.locator('[data-testid="play-preview"]').waitFor({ state: 'visible' });
       await narrow.page.waitForTimeout(300);
       const nMetrics = await narrow.page.evaluate(() => ({
@@ -140,8 +144,9 @@ async function main() {
     const first = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
     const page = first.page;
     await page.goto(first.baseUrl);
+    await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 15_000 });
+    await openTab(page, 'play');
     await page.locator('[data-testid="play-section"]').waitFor({ state: 'visible' });
-    await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
     await page.waitForTimeout(600);
 
     await step('开放期：本周之最/挂件派生正确，没有记录外玩法混入计分，周报进行中与年鉴开放中都能打开', async () => {
@@ -242,6 +247,8 @@ async function main() {
       const second = await env.newMobilePage({ width: 390, height: 844, playerId: 'owen' });
       try {
         await second.page.goto(second.baseUrl);
+        await second.page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 15_000 });
+        await openTab(second.page, 'play');
         await second.page.locator('[data-testid="prediction-card"]').waitFor({ state: 'visible' });
         await second.page.waitForTimeout(450);
         const otherCardText = await second.page.locator('[data-testid="prediction-card"]').innerText();
@@ -308,12 +315,15 @@ async function main() {
       await shot(page, '07-stickers-goals-390.png');
       // 刷新一次页面确认落库（不依赖乐观状态）
       await page.reload();
+      await page.locator('[data-testid="bottom-tabbar"]').waitFor({ state: 'visible' });
+      await openTab(page, 'receipt');
       await page.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible' });
       await page.waitForTimeout(450);
       await waitText(page.locator('[data-testid="hero-sticker-moyu"]'), '让让你');
       await waitText(page.locator('[data-testid="goal-card"]'), '进行中 · 2 / 3 夜准点');
 
       // 回归：进行中的周报预览只能显示当前进度，不能把还未走完的契约提前判为「没达成」。
+      await openTab(page, 'play');
       await page.locator('[data-testid="play-weekly-report"]').click();
       const previewReport = page.locator('[data-testid="weekly-report"]');
       await previewReport.waitFor({ state: 'visible' });
@@ -409,6 +419,7 @@ async function main() {
     });
 
     await step('封账后账单右下出现「看周报」、年鉴解锁与饭票状态同步', async () => {
+      await openTab(page, 'bill');
       await page.locator('#bill').scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
       const billReport = page.locator('[data-testid="bill-report-cta"]');
@@ -422,6 +433,7 @@ async function main() {
       await page.locator('[data-testid="weekly-report-close"]').click();
       await report.waitFor({ state: 'hidden' });
 
+      await openTab(page, 'play');
       await page.locator('[data-testid="play-yearbook"]').scrollIntoViewIfNeeded();
       await page.locator('[data-testid="play-yearbook"]').click();
       const yb = page.locator('[data-testid="yearbook"]');
@@ -471,6 +483,7 @@ async function main() {
       await shot(page, '11-week-02-fresh-390.png');
 
       // 全部记录：选第 01 周 → 周报/年鉴入口
+      await openTab(page, 'ledger');
       await page.getByRole('button', { name: '全部记录', exact: true }).click();
       const select = page.locator('select[aria-label="选择周次"]');
       await select.waitFor({ state: 'visible' });

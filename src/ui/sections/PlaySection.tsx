@@ -29,6 +29,7 @@ import {
 import type { ViewModel } from '../../application/selectors';
 import type { LedgerStore } from '../../application/ledgerStore';
 import type { Result } from '../../application/ports';
+import { MealNoteEditor } from '../components/MealNoteEditor';
 import styles from './PlaySection.module.css';
 
 export interface PlaySectionProps {
@@ -865,6 +866,20 @@ export function PlaySection({
                     <p className={`${styles.ticketRedeem} ${meal ? styles.ticketRedeemDone : ''}`}>
                       {redeemLine}
                     </p>
+                    {meal && (
+                      /* 已兑现的存根上补记「餐厅 + 用餐时间」；盖章人/盖章时间保持不变。
+                         放在固定米白纸面的票根里，复用同一套 MealNoteEditor。 */
+                      <MealNoteEditor
+                        roundId={round.id}
+                        restaurant={meal.restaurant ?? null}
+                        dinedAt={meal.dinedAt ?? null}
+                        offline={offline}
+                        store={store}
+                        onNotify={onNotify}
+                        surface="paper"
+                        testIdPrefix="active-meal-note"
+                      />
+                    )}
                   </div>
                   {!meal && weekStatus === 'weekend_closed' && !offline && (
                     <button

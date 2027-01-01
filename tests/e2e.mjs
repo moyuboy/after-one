@@ -15,6 +15,7 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { openSection, openTab } from './mobile-probe.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -322,6 +323,8 @@ async function shot(page, name, options = {}) {
 }
 
 async function scrollSection(page, selector) {
+  // 手机端区块收在分类面板里：先切到所属分类（桌面端为 no-op），再滚动。
+  await openSection(page, selector);
   await page.evaluate((target) => {
     const element = document.querySelector(target);
     if (!element) return;
@@ -551,7 +554,7 @@ async function main() {
     });
 
     await step('摸鱼在手机交第一张凭证：空提交/未来时间有提示，01:26 过点 +1 入账', async () => {
-      await openEvidence(pageA, '[data-testid="dock-evidence-cta"]');
+      await openEvidence(pageA, '[data-testid="hero-evidence-mobile"]');
       const dialog = pageA.locator('dialog[open]');
       assert.equal(await pageA.locator('#evidence-night').inputValue(), CURRENT_NIGHT, '默认应记当前这一夜');
       assert.equal(await pageA.locator('#evidence-night').getAttribute('min'), WEEK1_START_NIGHT, '可选最早夜应为本周日 12-20');
@@ -619,8 +622,8 @@ async function main() {
         return receipt.includes('00:48') && receipt.includes('准点');
       }, '摸鱼手机自动同步 Owen 的 00:48');
       await waitUntil(
-        async () => (await pageA.locator('[data-testid="dock-evidence-cta"]').innerText()).includes('改凭证'),
-        '摸鱼底栏按钮变为改凭证',
+        async () => (await pageA.locator('[data-testid="hero-evidence-mobile"]').innerText()).includes('改我的时间'),
+        '摸鱼首屏主按钮变为改我的时间',
       );
       await settleUi(pageA);
       await scrollSection(pageA, '#top');
@@ -658,12 +661,13 @@ async function main() {
     });
 
     await step('边界 01:00 整不算：摸鱼补 12-20 的 01:00，只记准点不涨次数', async () => {
-      await openEvidence(pageA, '[data-testid="dock-evidence-cta"]');
+      await openEvidence(pageA, '[data-testid="hero-evidence-mobile"]');
       await submitEvidence(pageA, { date: '2026-12-20', clock: '01:00', file: images[3] });
       await waitScore(pageA, 'moyu', '1');
       await waitScore(pageA, 'owen', '2');
       await waitPayer(pageA, 'Owen');
       const ticket = pageA.locator('[data-testid="night-ticket-2026-12-20"]');
+      await openTab(pageA, 'ledger');
       await ticket.scrollIntoViewIfNeeded();
       const ticketText = await ticket.innerText();
       assert.ok(ticketText.includes('01:00') && ticketText.includes('准点'), '小票应显示 01:00 准点');
@@ -881,11 +885,12 @@ async function main() {
       assert.ok(rulesText.includes('周日至周四') && rulesText.includes('5 个夜比拼'), '规则 01 写明周日至周四 5 夜比拼');
       assert.ok(rulesText.includes('01:00') && rulesText.includes('01:01') && rulesText.includes('过点 +1'), '规则 02 保留 01:00/01:01 对照');
       assert.ok(rulesText.includes('周五') && rulesText.includes('周六') && rulesText.includes('周日'), '规则 03 写明周五六不比拼与周日开新周');
-      await waitText(pageB.locator('#rules'), '周末只展示本周结果');
+      await waitText(pageB.locator('#rules'), '遗漏仍可补交');
       await assertNoHorizontalOverflow(pageB, '桌面规则区');
 
       await pageB.setViewportSize({ width: 390, height: 844 });
       await pageB.waitForTimeout(150);
+      await scrollSection(pageB, '#rules');
       const toggle = pageB.locator('#rules button[aria-controls="rules-grid-body"]');
       await toggle.waitFor({ state: 'visible' });
       await waitUntil(async () => (await toggle.getAttribute('aria-expanded')) === 'false', '手机规则默认收起');
@@ -917,18 +922,22 @@ async function main() {
         currentToken,
       );
 
-      // 服务端边界：18:00 之后交任何夜（含本周已过去的周一夜）或改时间，都返回 WEEKEND_CLOSED。
-      await assertApiRejected(
+      // 服务端边界：18:00 之后已有记录不能重交（遗漏比拼夜的正向补交由 tests/round3-backfill-e2e.mjs 覆盖），改时间也返回 WEEKEND_CLOSED。
+      const rejectedResubmit = await assertApiRejected(
         api.port,
         currentToken,
         'POST',
         '/api/evidence',
         {
           imageFile: images[0],
-          query: { playerId: 'moyu', nightDate: '2026-12-21', clock: '23:30', roundId: INITIAL_ROUND_ID },
+          query: { playerId: 'moyu', nightDate: '2026-12-23', clock: '23:30', roundId: INITIAL_ROUND_ID },
         },
         'WEEKEND_CLOSED',
-        '封账后补周一夜',
+        '封账后重交已有夜',
+      );
+      assert.ok(
+        String(rejectedResubmit.error).includes('补交') && String(rejectedResubmit.error).includes('已有记录'),
+        '拒绝文案应说明周末可补交遗漏但已有记录只读',
       );
       await assertApiRejected(
         api.port,
@@ -942,41 +951,44 @@ async function main() {
         '封账后改周二夜时间',
       );
 
-      // 桌面首屏：主 CTA 禁用并显示周末封账标签，比分仍是定格的 2:1 摸鱼请。
+      // 桌面首屏：封账后已有记录只读，但本人还有 3 个遗漏比拼夜可补交（周日/周一/周四）；比分仍是定格的 2:1 摸鱼请。
       await pageB.evaluate(() => window.scrollTo(0, 0));
       const heroCtaB = pageB.locator('[data-testid="hero-evidence-cta"]');
-      await waitUntil(async () => await heroCtaB.isDisabled(), '封账后桌面 hero-evidence-cta 禁用');
-      await waitText(heroCtaB, '周末封账');
+      await waitText(heroCtaB, '补交遗漏（3 夜）');
+      assert.equal(await heroCtaB.isEnabled(), true, '封账后仍有遗漏比拼夜，桌面主 CTA 应可补交');
       assert.equal(await pageB.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '封账后夜账区交凭证按钮不再出现');
       await waitText(pageB.locator('[data-testid="ledger-week-tag"]'), '本周已封账');
       await waitScore(pageB, 'moyu', '2');
       await waitScore(pageB, 'owen', '1');
       await waitPayer(pageB, '摸鱼');
 
-      // 手机首屏：主按钮显示「查看本周结果」，点它直接带到本周对账单，不再打开一整张禁用的交凭证表单。
+      // 手机首屏：主按钮显示「补交遗漏（3 夜）」，点它打开锁定遗漏夜的补交表单（不是禁用的普通交凭证表单）。
       const mobileHeroBtn = pageA.locator('[data-testid="hero-evidence-mobile"]');
       await waitUntil(
-        async () => (await mobileHeroBtn.innerText()).includes('查看本周结果'),
-        '封账后手机首屏主按钮变为查看本周结果',
+        async () => (await mobileHeroBtn.innerText()).includes('补交遗漏（3 夜）'),
+        '封账后手机首屏主按钮变为补交遗漏',
       );
       await pageB.setViewportSize({ width: 390, height: 844 });
       await pageB.evaluate(() => window.scrollTo(0, 0));
+      // 桌面阶段曾用锚点看过规则；窄屏恢复分类模式时先切回「小票」看首屏主按钮。
+      await openTab(pageB, 'receipt');
       const mobileHeroBtnB = pageB.locator('[data-testid="hero-evidence-mobile"]');
       await mobileHeroBtnB.waitFor({ state: 'visible' });
-      await waitText(mobileHeroBtnB, '查看本周结果');
+      await waitText(mobileHeroBtnB, '补交遗漏（3 夜）');
       await mobileHeroBtnB.click();
-      await pageB.waitForTimeout(900);
-      assert.equal(await pageB.locator('dialog[open]').count(), 0, '封账后「查看本周结果」不应打开交凭证抽屉');
-      const closedScroll = await pageB.evaluate(() => ({
-        y: Math.round(window.scrollY),
-        billTop: Math.round(document.getElementById('bill')?.getBoundingClientRect().top ?? -999),
-      }));
-      assert.ok(closedScroll.y > 300, `封账后点「查看本周结果」应滚到对账单，实际 scrollY=${closedScroll.y}`);
-      assert.ok(closedScroll.billTop >= 0 && closedScroll.billTop <= 160, `封账后应落在对账单顶部，实际 billTop=${closedScroll.billTop}`);
-      assert.equal(await pageB.locator('[data-testid="dock-evidence-cta"]').innerText().then((t) => t.includes('看本周结果')), true, '封账期底栏文案改为「看本周结果」');
+      const backfillDialogB = pageB.locator('dialog[open]').filter({ has: pageB.locator('#evidence-file') });
+      await backfillDialogB.locator('[data-testid="evidence-submit"]').waitFor({ state: 'visible' });
+      assert.equal(await pageB.locator('#evidence-night').inputValue(), '2026-12-24', 'Owen 的周末补交入口应锁定最新遗漏比拼夜 12-24');
+      assert.equal(await pageB.locator('#evidence-night').isDisabled(), true, '周末补交表单应锁定遗漏夜，避免改成已有记录的夜');
+      await pageB.waitForTimeout(200);
+      await shot(pageB, '16-mobile-weekend-closed-backfill.png');
+      await backfillDialogB.getByRole('button', { name: '关闭交凭证弹层' }).click();
+      await backfillDialogB.waitFor({ state: 'hidden' });
+      assert.equal(await pageB.locator('[data-testid="hero-evidence-mobile"]').innerText().then((t) => t.includes('补交遗漏（3 夜）')), true, '封账期手机首屏主按钮文案仍为补交遗漏');
       assert.equal(await pageB.locator('[data-testid="ledger-evidence-cta"]').count(), 0, '封账期夜账头部不渲染可点的交凭证按钮');
 
       // 手机夜卡点开的详情在封账期也不提供改时间按钮，且标注本周已封账只读。
+      await scrollSection(pageB, '#ledger');
       await pageB.locator('[data-testid="night-ticket-2026-12-23"]').click();
       const closedDetail = pageB.locator('dialog[open]').filter({ has: pageB.locator('[data-testid="detail-card-moyu"]') });
       await closedDetail.waitFor({ state: 'visible' });
@@ -1005,7 +1017,9 @@ async function main() {
         currentToken,
       );
       await waitPayer(pageB, '摸鱼');
-      assert.equal(await pageB.locator('[data-testid="hero-evidence-cta"]').isDisabled(), true, '周日 18:00 前仍处封账期');
+      // 封账期主 CTA 现在是“补交遗漏”而不是禁用；以黄条仍显示第 01 周已封账为准。
+      await waitText(pageB.locator('[data-testid="hero-evidence-cta"]'), '补交遗漏（3 夜）');
+      assert.ok((await pageB.locator('[data-testid="week-status-banner"]').innerText()).includes('第 01 周已封账'), '周日 18:00 前仍处封账期');
 
       // 拨到下周日 2026-12-27 18:00 整（浏览器 18:05，避免边界秒差），服务端 GET /api/state 惰性封账旧周并创建第 02 周。
       const afterRollover = await syncClocks(
@@ -1117,6 +1131,9 @@ async function main() {
       await waitText(pageA.locator('#invite-error, [role="alert"]').first(), '邀请函失效');
       await pageA.locator('#invite-input').fill(newInviteUrl);
       await pageA.getByRole('button', { name: /凭邀请函入座/ }).click();
+      // 手机端重新入座后保留上次分类（此前看过对账）；等主界面挂载后切回「小票」再验首屏与新周状态。
+      await pageA.locator('[data-testid="hero-verdict"]').waitFor({ state: 'attached', timeout: 10_000 });
+      await openTab(pageA, 'receipt');
       await pageA.locator('[data-testid="hero-verdict"]').waitFor({ state: 'visible', timeout: 10_000 });
       // 身份是这台设备自己的座位，换邀请函不会丢；上一步 Owen 在新周交了 12-27 18:03 准点记录 → 已开账 0:0 平局归摸鱼请。
       await waitScore(pageA, 'moyu', '0');
@@ -1141,13 +1158,15 @@ async function main() {
       await waitText(offlineBar, '离线中');
       assert.equal(await pageA.locator('[data-testid="hero-verdict"]').isVisible(), true, '离线时仍能看缓存小票');
       assert.equal(await pageA.locator('button', { hasText: '离线中 · 先看账本' }).count(), 1, '离线时首页凭证按钮标记为离线');
-      assert.equal(await pageA.locator('[data-testid="dock-evidence-cta"]').isDisabled(), true, '离线时手机底栏交凭证按钮应禁用');
+      assert.equal(await pageA.locator('[data-testid="hero-evidence-mobile"]').count(), 0, '离线时手机首屏不渲染可点的交凭证主按钮');
+      assert.equal(await pageA.locator('button', { hasText: '离线看时间记录' }).count(), 1, '离线时首屏提供查看时间记录入口');
       await pageA.waitForTimeout(200);
       await shot(pageA, '22-mobile-offline-cache.png');
       controlA.offline = false;
       await offlineBar.getByRole('button', { name: '重试' }).click();
       await offlineBar.waitFor({ state: 'hidden', timeout: 10_000 });
-      assert.equal(await pageA.locator('[data-testid="dock-evidence-cta"]').isDisabled(), false, '重连后交凭证按钮恢复');
+      await pageA.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
+      assert.equal(await pageA.locator('[data-testid="hero-evidence-mobile"]').isEnabled(), true, '重连后交凭证按钮恢复');
     });
 
     await step('窄屏 320px 兜底：入席页、首页、交凭证与设置底部抽屉都不横向溢出', async () => {
@@ -1178,6 +1197,7 @@ async function main() {
       await scrollSection(pageC, '#top');
       await shot(pageC, '24-narrow-320-hero.png');
       // 验证 320px 下夜账列表是横向排列的滑动容器（刚开新周卡少时不溢出，卡多时横向滑），并保证页面自身无横向溢出。
+      await openTab(pageC, 'ledger');
       const narrowRack = pageC.locator('ul[aria-label="近七夜小票"]');
       await narrowRack.scrollIntoViewIfNeeded();
       const rackMetrics = await narrowRack.evaluate((el) => {
@@ -1190,7 +1210,8 @@ async function main() {
         assert.ok(rackMetrics.scrollWidth > rackMetrics.clientWidth, `320px 卡数>=3 时小票夹应可横向滚动：${JSON.stringify(rackMetrics)}`);
       }
 
-      await pageC.locator('[data-testid="dock-evidence-cta"]').click();
+      await openTab(pageC, 'receipt');
+      await pageC.locator('[data-testid="hero-evidence-mobile"]').click();
       const sheetPanel = pageC.locator('dialog[open] > div').first();
       await sheetPanel.waitFor({ state: 'visible' });
       const sheetOverflow = await sheetPanel.evaluate((el) => el.scrollWidth - el.clientWidth);

@@ -14,6 +14,7 @@ import {
 import type { ViewModel } from '../../application/selectors';
 import type { LedgerStore } from '../../application/ledgerStore';
 import { IconClose } from '../components/Icons';
+import { MealNoteEditor } from '../components/MealNoteEditor';
 import { Sheet, useSheetClose } from './Sheet';
 import ui from './Sheets.module.css';
 import styles from './FunSheets.module.css';
@@ -219,9 +220,22 @@ function YearbookContent({
                     <p className={styles.ticketLate}>过点 {ticket.totalLate} 次</p>
                   </div>{' '}
                   {redeemed && ticket.redeemedAt ? (
-                    <p className={styles.ticketStatus}>
-                      已兑现 · {formatSubmittedAt(ticket.redeemedAt)} · {redeemerName} 盖戳
-                    </p>
+                    <>
+                      <p className={styles.ticketStatus}>
+                        已兑现 · {formatSubmittedAt(ticket.redeemedAt)} · {redeemerName} 盖戳
+                      </p>
+                      {/* 饭票夹里每张已兑现的票都能补记/修改；归档周同样可改，旧票没有字段时显示空提示。 */}
+                      <MealNoteEditor
+                        roundId={ticket.roundId}
+                        restaurant={ticket.restaurant}
+                        dinedAt={ticket.dinedAt}
+                        offline={offline}
+                        store={store}
+                        onNotify={onNotify}
+                        surface="theme"
+                        testIdPrefix="meal-note"
+                      />
+                    </>
                   ) : redeemable && offline ? (
                     <>
                       <button

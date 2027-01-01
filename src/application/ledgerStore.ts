@@ -1,8 +1,10 @@
-import { fail, ok, type AppError, type EvidenceUpload, type LedgerGateway, type PlayInput, type RemoteSnapshot, type Result, type SessionData, type SessionStorage, type SnapshotCache } from './ports';
+import { fail, ok, type AppError, type EvidenceUpload, type LedgerGateway, type MealDetailsInput, type PlayInput, type RemoteSnapshot, type Result, type SessionData, type SessionStorage, type SnapshotCache } from './ports';
 import { extractInviteToken, extractTokenFromHash, generateInviteToken, isPlausibleInviteToken } from './invite';
 import { isPlayerId, type PlayerId } from '../domain/model';
 import type { DishId, GoalId, StickerId } from '../domain/play';
 import { parseLedgerDocument } from '../infrastructure/schema';
+
+export type { MealDetailsInput } from './ports';
 
 export type ClientPhase = 'invite' | 'loading' | 'ready' | 'error';
 export type ClientSync = 'idle' | 'syncing' | 'synced' | 'offline';
@@ -40,6 +42,7 @@ export interface LedgerStore {
   setGoal(goal: GoalId | null): Promise<Result<void>>;
   pickMenu(dish: DishId): Promise<Result<void>>;
   redeemMeal(roundId: string): Promise<Result<void>>;
+  saveMealDetails(roundId: string, details: MealDetailsInput): Promise<Result<void>>;
   rotateInvite(): Promise<Result<string>>;
   getEvidenceUrl(evidenceId: string): Promise<Result<string>>;
   signOutLocal(): void;
@@ -578,12 +581,12 @@ export function createLedgerStore({
   }
 
   /**
-   * 支线互动统一写入：预言 / 贴纸 / 早睡契约 / 吃什么 / 饭票兑现。
+   * 支线互动统一写入：预言 / 贴纸 / 早睡契约 / 吃什么 / 饭票兑现 / 请客记录。
    * 这些字段不影响计分；用 baseRev 严格 CAS，被对方抢先更新时刷新后再点一次即可。
    */
   async function sendPlay(
     action: PlayInput['action'],
-    extra: Pick<PlayInput, 'pick' | 'sticker' | 'goal' | 'dish'> = {},
+    extra: Pick<PlayInput, 'pick' | 'sticker' | 'goal' | 'dish' | 'restaurant' | 'dinedAt'> = {},
     roundIdOverride?: string,
   ): Promise<Result<void>> {
     const activeToken = state.token;
@@ -808,6 +811,12 @@ export function createLedgerStore({
     setGoal: (goal: GoalId | null) => sendPlay('goal', { goal }),
     pickMenu: (dish: DishId) => sendPlay('menu', { dish }),
     redeemMeal: (roundId: string) => sendPlay('redeem', {}, roundId),
+    saveMealDetails: (roundId: string, details: MealDetailsInput) =>
+      sendPlay(
+        'dine',
+        { restaurant: details.restaurant, dinedAt: details.dinedAt },
+        roundId,
+      ),
     rotateInvite,
     getEvidenceUrl,
     signOutLocal,

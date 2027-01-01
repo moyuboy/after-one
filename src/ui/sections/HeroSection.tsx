@@ -24,7 +24,7 @@ import {
   selectWeeklyAwards,
   type AvatarAccessories,
 } from '../../application/funSelectors';
-import { selectNightRecords, type ViewModel } from '../../application/selectors';
+import { selectMissedNights, selectNightRecords, type ViewModel } from '../../application/selectors';
 import { stickerChoice, type StickerTone } from '../../domain/play';
 import { AvatarAccessory } from '../components/AvatarAccessory';
 import { IconArrowDown, IconCamera, IconHeart, IconImage } from '../components/Icons';
@@ -139,6 +139,8 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
   const partnerRecord = records[otherPlayer(playerId)];
   const anyRecord = PLAYERS.some((id) => records[id] !== undefined);
   const roundLabel = `第 ${formatRoundNumber(vm.activeRound.number)} 周`;
+  const missedNights = vm.canBackfill ? selectMissedNights(data, vm.activeRound, playerId) : [];
+  const canBackfillNow = missedNights.length > 0;
   const bill = getBillCopy(vm.settlement, weekStatus);
   const { moyu, owen } = vm.tally.late;
   const payerPayerText = vm.settlement.hasRecords ? `${bill.payerName}请` : bill.payerName;
@@ -153,7 +155,10 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
   let currentNightNote: string;
   if (weekStatus === 'weekend_closed') {
-    currentNightNote = `本周已封账：周五晚、周六晚不纳入比拼；${formatNumericDate(addDays(vm.week.startNight, 7))} 周日 18:00 自动开启下一周。`;
+    const nextSunday = formatNumericDate(addDays(vm.week.startNight, 7));
+    currentNightNote = canBackfillNow
+      ? `本周已封账，已有记录不能改；你还有 ${missedNights.length} 个比拼夜没入账，可在 ${nextSunday} 周日 18:00 前补交（按实际时间标「迟交」），之后自动开启下一周。`
+      : `本周已封账：周五晚、周六晚不纳入比拼；${nextSunday} 周日 18:00 自动开启下一周。`;
   } else if (weekStatus === 'not_started') {
     currentNightNote = `距开账还有 ${formatCountdown(vm.now, vm.week.startInstant)} · ${formatNumericDate(vm.week.startNight)} 周日 18:00 开账，本周只比拼周日~周四 5 夜。`;
   } else {
@@ -301,13 +306,15 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                     type="button"
                     className={`btn btn--primary btn--block ${styles.evidenceCta}`}
                     onClick={onRecord}
-                    disabled={offline || !vm.canSubmit}
+                    disabled={offline || (!vm.canSubmit && !canBackfillNow)}
                     data-testid="hero-evidence-cta"
                   >
-                    {!vm.canSubmit ? <IconImage size={18} /> : ownRecord ? <IconImage size={18} /> : <IconCamera size={18} />}
-                    {!vm.canSubmit
+                    {!vm.canSubmit && !vm.canBackfill ? <IconImage size={18} /> : ownRecord ? <IconImage size={18} /> : <IconCamera size={18} />}
+                    {!vm.canSubmit && !vm.canBackfill
                       ? vm.weekStatusLabel
-                      : offline
+                      : vm.canBackfill
+                        ? canBackfillNow ? `补交遗漏（${missedNights.length} 夜）` : vm.weekStatusLabel
+                        : offline
                         ? '离线中 · 先看账本'
                         : ownRecord
                           ? '改我的凭证'
@@ -330,16 +337,18 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                       onClick={onRecord}
                       data-testid="hero-evidence-mobile"
                     >
-                      {!isWeekOpen ? (
+                      {!isWeekOpen && !canBackfillNow ? (
                         <IconArrowDown size={16} aria-hidden="true" />
                       ) : (
                         <IconCamera size={16} aria-hidden="true" />
                       )}
                       <span>
-                        {!isWeekOpen
+                        {!isWeekOpen && !canBackfillNow
                           ? vm.week.status === 'weekend_closed'
                             ? '查看本周结果'
                             : '看开账安排'
+                          : canBackfillNow
+                            ? `补交遗漏（${missedNights.length} 夜） ▶`
                           : `${ownRecord ? '改我的时间' : '交凭证'} ▶`}
                       </span>
                     </button>
@@ -394,7 +403,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
               周日~周四 5 夜比拼，周五晚、周六晚不计入过点；周五 18:00 封账，周日 18:00 自动开新周。第二天白天记下这一夜几点睡，「屏幕使用时间」截图选填；01:00 整不算，01:01 起算过点。
               </p>
               <p>
-                过点次数更多的一方请吃饭；平局（含开账后的 0:0）按老规矩算摸鱼请。不晚于次日 18:00 交算按时，晚交能补，记「迟交」。
+                过点次数更多的一方请吃饭；平局（含开账后的 0:0）按老规矩算摸鱼请。不晚于次日 18:00 交算按时，晚交能补，记「迟交」。周五 18:00 封账后已有记录不能改，遗漏的比拼夜仍可在周日 18:00 前补交。
               </p>
               <a href="#ledger" className={styles.mobileJumpLink}>
                 {weekStatus === 'open' ? '去夜账明细补昨夜 ▶' : weekStatus === 'not_started' ? '看开账安排 ▶' : '翻本周夜账 ▶'}

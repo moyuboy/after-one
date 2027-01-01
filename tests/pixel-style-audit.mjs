@@ -11,7 +11,7 @@ const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
 try {
   const { page, baseUrl } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
   await page.goto(baseUrl);
-  await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
   await page.waitForTimeout(800);
 
   const auditResult = await page.evaluate(() => {
@@ -53,7 +53,7 @@ try {
   console.log('柔和阴影元素数：', auditResult.softShadow.length, auditResult.softShadow.slice(0, 12));
 
   // 打开交凭证抽屉再扫一次输入框
-  await page.locator('[data-testid="dock-evidence-cta"]').click();
+  await page.locator('[data-testid="hero-evidence-mobile"]').click();
   await page.locator('dialog[open]').waitFor();
   await page.waitForTimeout(200);
   const sheetAudit = await page.evaluate(() => {

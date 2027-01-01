@@ -10,9 +10,18 @@ import {
   weekStartNightAt,
 } from '../domain/week';
 import { makeLedger, makeRecord, makeRound } from '../test/fixtures';
-import { recordsForRound, selectYearbook } from './funSelectors';
-import { selectDefaultNight } from './defaultNight';
-import { selectRoundOptions, selectViewModel } from './selectors';
+import {
+  recordsForRound,
+  selectGoalProgress,
+  selectWeeklyAwards,
+  selectYearbook,
+} from './funSelectors';
+import { selectBackfillNight, selectDefaultNight } from './defaultNight';
+import {
+  selectMissedNights,
+  selectRoundOptions,
+  selectViewModel,
+} from './selectors';
 
 /** 北京时间墙上时间 → 真实瞬间（不依赖本机时区）。 */
 function beijingInstant(wall: string): Date {
@@ -237,5 +246,230 @@ describe('selectRoundOptions：现代周只计合法比拼夜，旧局保留兼�
     expect(vm.tally.nights.map((night) => night.nightDate)).toEqual(['2026-12-24']);
     expect(selectRoundOptions(data)[0].recordCount).toBe(vm.tally.totalRecords);
     expect(selectYearbook(data).totalRecords).toBe(vm.tally.totalRecords);
+  });
+});
+
+describe('周末补交遗漏（canBackfill / selectMissedNights / 补交入口）', () => {
+  const START = '2026-12-20'; // 周日；比拼夜 12-20(日) ~ 12-24(四)，12-25(五) 18:00 封账
+
+  function modernLedger(records: readonly SleepRecord[] = []): LedgerData {
+    return makeLedger({
+      rounds: [makeRound({ id: 'r1', number: 1, startNight: START })],
+      activeRoundId: 'r1',
+      records,
+    });
+  }
+
+  const phaseCases: readonly {
+    label: string;
+    wall: string;
+    status: 'not_started' | 'open' | 'weekend_closed';
+    canSubmit: boolean;
+    canBackfill: boolean;
+  }[] = [
+    { label: '开账前 1 分钟', wall: '2026-12-20T17:59', status: 'not_started', canSubmit: false, canBackfill: false },
+    { label: '周日 18:00 开账整点', wall: '2026-12-20T18:00', status: 'open', canSubmit: true, canBackfill: false },
+    { label: '周中开放期', wall: '2026-12-23T12:00', status: 'open', canSubmit: true, canBackfill: false },
+    { label: '周五 18:00 封账整点仍开放', wall: '2026-12-25T18:00', status: 'open', canSubmit: true, canBackfill: false },
+    { label: '周五 18:00:01 进入周末封账', wall: '2026-12-25T18:00:01', status: 'weekend_closed', canSubmit: false, canBackfill: true },
+    { label: '周六封账期', wall: '2026-12-26T12:00', status: 'weekend_closed', canSubmit: false, canBackfill: true },
+    { label: '下周日 18:00 前仍属周末封账', wall: '2026-12-27T17:59', status: 'weekend_closed', canSubmit: false, canBackfill: true },
+  ];
+
+  it.each(phaseCases)(
+    '$label：canSubmit 与 canBackfill 各阶段值正确',
+    (item) => {
+      const now = beijingInstant(item.wall);
+      const data = modernLedger();
+      const vm = selectViewModel(data, now);
+      expect(vm.week.status).toBe(item.status);
+      expect(vm.canSubmit).toBe(item.canSubmit);
+      expect(vm.canBackfill).toBe(item.canBackfill);
+      expect(vm.canBackfill).toBe(vm.week.status === 'weekend_closed');
+      expect(vm.canSubmit).toBe(vm.week.isOpen);
+
+      // 没有任何遗漏以外的前提：只有周末封账期才给出补交入口，且默认选最晚的遗漏夜（此刻全漏 → 周四）。
+      if (item.status === 'weekend_closed') {
+        expect(selectBackfillNight(data, 'moyu', now)).toBe('2026-12-24');
+      } else {
+        expect(selectBackfillNight(data, 'moyu', now)).toBeNull();
+      }
+    },
+  );
+
+  it('selectMissedNights：两人各自独立，返回本人本局缺失的比拼夜（升序）', () => {
+    const data = modernLedger([
+      rec('r1', 'moyu', '2026-12-20', '23:30'),
+      rec('r1', 'moyu', '2026-12-22', '23:30'),
+      rec('r1', 'owen', '2026-12-20', '23:40'),
+      rec('r1', 'owen', '2026-12-24', '23:50'),
+    ]);
+    const round = data.rounds[0];
+    expect(selectMissedNights(data, round, 'moyu')).toEqual(['2026-12-21', '2026-12-23', '2026-12-24']);
+    expect(selectMissedNights(data, round, 'owen')).toEqual(['2026-12-21', '2026-12-22', '2026-12-23']);
+  });
+
+  it('selectMissedNights：不混旧周/他局/周五周六记录；无截图记录也算已交', () => {
+    const data = modernLedger([
+      rec('old-round', 'moyu', '2026-12-21', '23:30', 'old-mon'),
+      rec('ghost', 'moyu', '2026-12-22', '23:30', 'ghost-tue'),
+      rec('r1', 'moyu', '2026-12-21', '23:30', 'r1-mon'),
+      makeRecord({
+        id: 'r1-sun-no-photo',
+        roundId: 'r1',
+        playerId: 'moyu',
+        nightDate: '2026-12-20',
+        sleptAt: '2026-12-20T23:30',
+        evidence: null,
+      }),
+      rec('r1', 'moyu', '2026-12-25', '23:30', 'r1-fri'),
+      rec('r1', 'owen', '2026-12-22', '23:30', 'r1-owen-tue'),
+    ]);
+    const round = data.rounds[0];
+    expect(selectMissedNights(data, round, 'moyu')).toEqual(['2026-12-22', '2026-12-23', '2026-12-24']);
+    expect(selectMissedNights(data, round, 'owen')).toEqual([
+      '2026-12-20',
+      '2026-12-21',
+      '2026-12-23',
+      '2026-12-24',
+    ]);
+  });
+
+  it('selectMissedNights：补交一条后对应夜移除，不影响对方；全部交齐返回空', () => {
+    const nights = competingNightsOfWeek(START);
+    const before = modernLedger([
+      ...nights.slice(0, 4).map((night) => rec('r1', 'moyu', night, '23:30')),
+    ]);
+    const round = before.rounds[0];
+    expect(selectMissedNights(before, round, 'moyu')).toEqual(['2026-12-24']);
+    expect(selectMissedNights(before, round, 'owen')).toEqual([...nights]);
+    expect(selectBackfillNight(before, 'moyu', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
+
+    const after = modernLedger([
+      ...nights.slice(0, 4).map((night) => rec('r1', 'moyu', night, '23:30')),
+      makeRecord({
+        id: 'backfill-moyu',
+        roundId: 'r1',
+        playerId: 'moyu',
+        nightDate: '2026-12-24',
+        sleptAt: '2026-12-24T23:40',
+        evidence: null,
+      }),
+    ]);
+    expect(selectMissedNights(after, after.rounds[0], 'moyu')).toEqual([]);
+    expect(selectMissedNights(after, after.rounds[0], 'owen')).toEqual([...nights]);
+    expect(selectBackfillNight(after, 'moyu', beijingInstant('2026-12-26T12:00'))).toBeNull();
+    expect(selectBackfillNight(after, 'owen', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
+  });
+
+  it('selectMissedNights / selectBackfillNight：旧局 startNight=null 安全返回空，不崩溃', () => {
+    const legacy = makeRound({ id: 'legacy', number: 1, startNight: null });
+    const data = makeLedger({
+      rounds: [legacy],
+      activeRoundId: 'legacy',
+      records: [rec('legacy', 'moyu', '2026-12-21', '23:30')],
+    });
+    expect(() => selectMissedNights(data, legacy, 'moyu')).not.toThrow();
+    expect(selectMissedNights(data, legacy, 'moyu')).toEqual([]);
+    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-26T12:00'))).toBeNull();
+    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-21T19:30'))).toBeNull();
+  });
+
+  it('旧局 startNight=null：canBackfill 仍只按周状态取值，canSubmit 仍保持开放期语义', () => {
+    const legacy = makeRound({ id: 'legacy', number: 1, startNight: null });
+    const data = makeLedger({ rounds: [legacy], activeRoundId: 'legacy', records: [] });
+
+    const weekend = selectViewModel(data, beijingInstant('2026-12-26T12:00'));
+    expect(weekend.week.status).toBe('weekend_closed');
+    expect(weekend.canSubmit).toBe(false);
+    expect(weekend.canBackfill).toBe(true);
+
+    const open = selectViewModel(data, beijingInstant('2026-12-21T19:30'));
+    expect(open.week.status).toBe('open');
+    expect(open.canSubmit).toBe(true);
+    expect(open.canBackfill).toBe(false);
+  });
+
+  it('周末补交的新记录自动进入比分、年鉴、契约与周之最，无需特判', () => {
+    const now = beijingInstant('2026-12-26T12:00');
+    const baseRecords: SleepRecord[] = [
+      // owen：周日夜过点 1 次，其余 4 夜准点
+      rec('r1', 'owen', '2026-12-20', '01:05'),
+      rec('r1', 'owen', '2026-12-21', '23:00'),
+      rec('r1', 'owen', '2026-12-22', '23:00'),
+      rec('r1', 'owen', '2026-12-23', '23:00'),
+      rec('r1', 'owen', '2026-12-24', '23:00'),
+      // moyu：周日~周三 4 夜准点，缺周四
+      rec('r1', 'moyu', '2026-12-20', '23:00'),
+      rec('r1', 'moyu', '2026-12-21', '23:00'),
+      rec('r1', 'moyu', '2026-12-22', '23:00'),
+      rec('r1', 'moyu', '2026-12-23', '23:00'),
+    ];
+    const before = modernLedger(baseRecords);
+    const roundBefore = before.rounds[0];
+    const vmBefore = selectViewModel(before, now);
+    expect(vmBefore.canBackfill).toBe(true);
+    expect(vmBefore.canSubmit).toBe(false);
+    expect(selectMissedNights(before, roundBefore, 'moyu')).toEqual(['2026-12-24']);
+    expect(vmBefore.tally.totalRecords).toBe(9);
+    expect(vmBefore.tally.totalLate).toBe(1);
+    expect(vmBefore.settlement).toMatchObject({ payer: 'owen', tie: false, gap: 1 });
+    const yearbookBefore = selectYearbook(before);
+    expect(yearbookBefore.totalRecords).toBe(9);
+    expect(yearbookBefore.perfectWeeks).toBe(0);
+    expect(yearbookBefore.payerCounts).toEqual({ moyu: 0, owen: 1 });
+    expect(yearbookBefore.tickets[0]).toMatchObject({ roundId: 'r1', payerId: 'owen', totalLate: 1 });
+    expect(selectGoalProgress(before, roundBefore, 'moyu', 'full-week', true)).toMatchObject({
+      recorded: 4,
+      status: 'missed',
+      met: false,
+    });
+    expect(selectWeeklyAwards(before, roundBefore)).toMatchObject({
+      totalRecords: 9,
+      perfect: false,
+    });
+
+    // 周末补交周四夜（01:10 过点，无截图）：moyu 过点 1 次，与 owen 打平 → 按老规矩归摸鱼请客。
+    const backfilled = makeRecord({
+      id: 'backfill-moyu-thu',
+      roundId: 'r1',
+      playerId: 'moyu',
+      nightDate: '2026-12-24',
+      sleptAt: '2026-12-25T01:10',
+      evidence: null,
+    });
+    const after = modernLedger([...baseRecords, backfilled]);
+    const roundAfter = after.rounds[0];
+    const vmAfter = selectViewModel(after, now);
+    expect(selectMissedNights(after, roundAfter, 'moyu')).toEqual([]);
+    expect(vmAfter.week.status).toBe('weekend_closed');
+    expect(vmAfter.canSubmit).toBe(false);
+    expect(vmAfter.canBackfill).toBe(true);
+    expect(vmAfter.tally.totalRecords).toBe(10);
+    expect(vmAfter.tally.totalLate).toBe(2);
+    expect(vmAfter.tally.late).toEqual({ moyu: 1, owen: 1 });
+    expect(vmAfter.settlement).toMatchObject({ payer: 'moyu', tie: true, gap: 0 });
+    const yearbookAfter = selectYearbook(after);
+    expect(yearbookAfter.totalRecords).toBe(10);
+    expect(yearbookAfter.totalLate).toBe(2);
+    expect(yearbookAfter.perfectWeeks).toBe(1);
+    expect(yearbookAfter.bestCompleteNights).toBe(5);
+    expect(yearbookAfter.payerCounts).toEqual({ moyu: 1, owen: 0 });
+    expect(yearbookAfter.tickets[0]).toMatchObject({
+      roundId: 'r1',
+      payerId: 'moyu',
+      totalLate: 2,
+      redeemedAt: null,
+      redeemedBy: null,
+    });
+    expect(selectGoalProgress(after, roundAfter, 'moyu', 'full-week', true)).toMatchObject({
+      recorded: 5,
+      status: 'done',
+      met: true,
+    });
+    expect(selectWeeklyAwards(after, roundAfter)).toMatchObject({
+      totalRecords: 10,
+      perfect: true,
+    });
   });
 });

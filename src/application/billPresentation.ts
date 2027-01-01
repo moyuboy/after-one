@@ -28,7 +28,7 @@ export function getBillCopy(settlement: Settlement, weekStatus: WeekPhase = 'ope
       return {
         payerName: '还没开张',
         payerId: null,
-        verdict: '这一周还没人交凭证，先不讨债。周末休息，下周日 18:00 开新一周再来。',
+        verdict: '这一周暂时还没人入账，先不讨债。周末休息，但你还没交的比拼夜可在下周日 18:00 前补交；之后自动开新一周。',
         title: '周末休息',
       };
     }

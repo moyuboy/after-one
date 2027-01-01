@@ -382,6 +382,100 @@ describe('云端账本结构校验（支线 play）', () => {
   });
 });
 
+describe('请客记录校验（meal.restaurant / meal.dinedAt）', () => {
+  const baseMeal = { redeemedAt: '2026-12-25T12:00:00.000Z', redeemedBy: 'moyu' };
+
+  function parseMeal(meal: unknown) {
+    const data: any = clone(validData());
+    data.rounds[0].play = { meal };
+    return parseLedgerDocument(data);
+  }
+
+  it('旧 meal 只有 redeemedAt/redeemedBy 时照常合法，解析结果不凭空多出新字段', () => {
+    const result = parseMeal({ ...baseMeal });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const meal = result.value.rounds[0].play?.meal;
+    expect(meal).toStrictEqual(baseMeal);
+    expect(meal !== null && meal !== undefined && 'restaurant' in meal).toBe(false);
+    expect(meal !== null && meal !== undefined && 'dinedAt' in meal).toBe(false);
+  });
+
+  it('同时带合法 restaurant/dinedAt 的新 meal 通过，解析后保留并 trim 餐厅名', () => {
+    const result = parseMeal({
+      ...baseMeal,
+      restaurant: '  海底捞（万象城店）  ',
+      dinedAt: '2026-12-25T19:30',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const expected = {
+      ...baseMeal,
+      restaurant: '海底捞（万象城店）',
+      dinedAt: '2026-12-25T19:30',
+    };
+    expect(result.value.rounds[0].play?.meal).toStrictEqual(expected);
+    const serialized = JSON.parse(serializeLedger(result.value));
+    expect(serialized.rounds[0].play.meal).toStrictEqual(expected);
+  });
+
+  it.each([
+    ['40 个 ASCII 字符（上限）', { ...baseMeal, restaurant: 'a'.repeat(40), dinedAt: '2026-12-25T23:59' }],
+    ['40 个 emoji（按 Unicode 字符计，上限）', { ...baseMeal, restaurant: '🔥'.repeat(40), dinedAt: '2028-02-29T00:00' }],
+    ['前后空白 trim 后合法', { ...baseMeal, restaurant: '\t 烧烤 \n', dinedAt: '2026-12-25T19:30' }],
+  ])('新 meal 合法边界：%s', (_label, meal) => {
+    const result = parseMeal(clone(meal));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.rounds[0].play?.meal).toMatchObject({
+      redeemedAt: baseMeal.redeemedAt,
+      redeemedBy: baseMeal.redeemedBy,
+      dinedAt: (meal as { dinedAt: string }).dinedAt,
+    });
+  });
+
+  it.each([
+    ['只写 restaurant，缺 dinedAt', { ...baseMeal, restaurant: '海底捞' }],
+    ['只写 dinedAt，缺 restaurant', { ...baseMeal, dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 与 dinedAt 同时为 null', { ...baseMeal, restaurant: null, dinedAt: null }],
+    ['restaurant 为 null、dinedAt 合法', { ...baseMeal, restaurant: null, dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 合法、dinedAt 为 null', { ...baseMeal, restaurant: '海底捞', dinedAt: null }],
+    ['restaurant 为空字符串', { ...baseMeal, restaurant: '', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 全是空白', { ...baseMeal, restaurant: '   ', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 超过 40 个 ASCII 字符', { ...baseMeal, restaurant: 'a'.repeat(41), dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 超过 40 个 Unicode 字符', { ...baseMeal, restaurant: '🔥'.repeat(41), dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 中部含换行', { ...baseMeal, restaurant: '海底\n捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 中部含回车', { ...baseMeal, restaurant: '海底\r捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 中部含制表符', { ...baseMeal, restaurant: '海底\t捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 含 NUL 控制字符', { ...baseMeal, restaurant: '海底\u0000捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 含 C1 控制字符', { ...baseMeal, restaurant: '海底\u0085捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 含 Unicode 行分隔符', { ...baseMeal, restaurant: '海底\u2028捞', dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 不是字符串', { ...baseMeal, restaurant: 123, dinedAt: '2026-12-25T19:30' }],
+    ['restaurant 是数组', { ...baseMeal, restaurant: ['海底捞'], dinedAt: '2026-12-25T19:30' }],
+    ['dinedAt 为不存在的日期', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-02-30T19:30' }],
+    ['dinedAt 平年 2 月 29 日', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-02-29T19:30' }],
+    ['dinedAt 含秒', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30:00' }],
+    ['dinedAt 为 ISO UTC', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30:00.000Z' }],
+    ['dinedAt 带时区偏移', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30+08:00' }],
+    ['dinedAt 用空格分隔', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25 19:30' }],
+    ['dinedAt 小时越界', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25T24:00' }],
+    ['dinedAt 分钟越界', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:60' }],
+    ['dinedAt 缺前导零', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25T9:30' }],
+    ['dinedAt 只有日期', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25' }],
+    ['dinedAt 为空字符串', { ...baseMeal, restaurant: '海底捞', dinedAt: '' }],
+    ['dinedAt 是数字', { ...baseMeal, restaurant: '海底捞', dinedAt: 20261225 }],
+    ['dinedAt 前后带空格', { ...baseMeal, restaurant: '海底捞', dinedAt: ' 2026-12-25T19:30 ' }],
+    ['新字段齐全但 meal 仍有未知字段', { ...baseMeal, restaurant: '海底捞', dinedAt: '2026-12-25T19:30', extra: true }],
+  ])('请客记录不合法：%s → ok false 且 VALIDATION', (_label, meal) => {
+    const result = parseMeal(meal);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('VALIDATION');
+      expect(result.error.message).toContain('互动数据');
+    }
+  });
+});
+
 describe('normalizeLedgerForCompare 的规范顺序不受输入数组顺序影响', () => {
   it('rounds 乱序或 records 倒序时仍得到同一份规范结果，记录按局号分组', () => {
     const r1 = makeRound({

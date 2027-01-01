@@ -1,0 +1,146 @@
+/*
+ * 手机端分类标签栏：掌机卡带槽位。固定底部 + 安全区；
+ * 深靛底座（两种主题下一致）→ 高亮槽位用实色暖黄，不靠阴影/圆角。
+ */
+.tabBar {
+  position: fixed;
+  z-index: var(--z-dock);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  border-top: 3px solid #090812;
+  background-color: #141326;
+  background-image: none;
+  box-shadow: 0 -4px 0 rgba(13, 12, 22, 0.32);
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 7px 2px 6px;
+  border: 0;
+  border-right: 2px solid #2b2844;
+  border-radius: 0;
+  background-color: #1d1b2e;
+  background-image: none;
+  box-shadow: none;
+  color: #fff4d4;
+  font-family: var(--font-body);
+  transition: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tab:last-child {
+  border-right: 0;
+}
+
+.tabIcon {
+  display: block;
+  color: #ffd964;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.tabLabel {
+  display: block;
+  color: inherit;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+/* 选中槽位：实色暖黄 + 顶部红条（硬边），文字改为深墨，深浅主题都保持 ≥7:1。 */
+.tab[aria-selected='true'] {
+  background-color: #ffd964;
+  background-image: none;
+  box-shadow: inset 0 4px 0 #c9321e;
+  color: #261c18;
+}
+
+.tab[aria-selected='true'] .tabIcon {
+  color: #a82212;
+}
+
+.tab[aria-selected='true'] .tabMark {
+  display: block;
+}
+
+/* 选中指示：槽位底部的小方块，颜色清晰但不依赖动画。 */
+.tabMark {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  display: none;
+  width: 6px;
+  height: 3px;
+  background-color: #261c18;
+  transform: translateX(-50%);
+}
+
+.tab:active {
+  transform: translateY(2px);
+}
+
+.tab:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+@media (hover: hover) {
+  .tab[aria-selected='false']:hover {
+    background-color: #2b2844;
+    color: #fff4d4;
+  }
+}
+
+@media (max-width: 360px) {
+  .tab {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .tabLabel {
+    font-size: 14px;
+  }
+}
+
+/* 极矮视口（如 320×568）：标签栏降到 46px（仍 ≥44px 触控），把首屏留给小票主 CTA。 */
+@media (max-height: 640px) {
+  .tab {
+    min-height: 46px;
+    gap: 1px;
+    padding-top: 4px;
+    padding-bottom: 3px;
+  }
+
+  .tabIcon {
+    font-size: 12px;
+  }
+
+  .tabLabel {
+    font-size: 14px;
+    line-height: 1.1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab:active {
+    transform: none;
+  }
+}

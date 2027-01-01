@@ -389,6 +389,10 @@ export interface MealTicketView {
   readonly totalLate: number;
   readonly redeemedAt: string | null;
   readonly redeemedBy: PlayerId | null;
+  /** 请客记录：餐厅名；旧饭票或尚未补填时为 null。 */
+  readonly restaurant: string | null;
+  /** 请客记录：就餐时间（北京时间墙上时间 `YYYY-MM-DDTHH:mm`）；旧饭票或尚未补填时为 null。 */
+  readonly dinedAt: string | null;
 }
 
 export interface Yearbook {
@@ -472,6 +476,8 @@ export function selectYearbook(data: LedgerData): Yearbook {
       totalLate: tally.totalLate,
       redeemedAt: round.play?.meal?.redeemedAt ?? null,
       redeemedBy: round.play?.meal?.redeemedBy ?? null,
+      restaurant: round.play?.meal?.restaurant ?? null,
+      dinedAt: round.play?.meal?.dinedAt ?? null,
     });
   }
   const ticketsNewestFirst = [...tickets].sort((a, b) => b.roundNumber - a.roundNumber);

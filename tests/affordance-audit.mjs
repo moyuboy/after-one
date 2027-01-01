@@ -21,7 +21,7 @@ const env = await launchMobileAudit({
 try {
   const { page, baseUrl } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
   await page.goto(baseUrl);
-  await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
   await page.waitForTimeout(600);
 
   async function auditVisibleClickables(scope, label) {
@@ -78,7 +78,7 @@ try {
   await page.keyboard.press('Escape');
   await page.locator('dialog[open]').waitFor({ state: 'hidden' });
 
-  await page.locator('[data-testid="dock-evidence-cta"]').click();
+  await page.locator('[data-testid="hero-evidence-mobile"]').click();
   await page.locator('dialog[open]').waitFor({ state: 'visible' });
   await page.waitForTimeout(200);
   await auditVisibleClickables('dialog[open]', '交凭证抽屉');

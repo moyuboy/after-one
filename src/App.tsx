@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   PLAYER_META,
   formatRoundNumber,
@@ -6,8 +6,7 @@ import {
   type PlayerId,
 } from './domain/model';
 import { addDays, formatLocalDateTime, formatNumericDate } from './domain/night';
-import { selectDefaultNight } from './application/defaultNight';
-import { getBillCopy } from './application/billPresentation';
+import { selectBackfillNight, selectDefaultNight } from './application/defaultNight';
 import { selectViewModel } from './application/selectors';
 import { createLedgerStore } from './application/ledgerStore';
 import { createCloudGateway } from './infrastructure/cloudGateway';
@@ -18,7 +17,8 @@ import { PlaySection } from './ui/sections/PlaySection';
 import { LedgerSection } from './ui/sections/LedgerSection';
 import { RulesSection } from './ui/sections/RulesSection';
 import { Brand } from './ui/components/Brand';
-import { IconArrowDown, IconCamera, IconHeart, IconMoon, IconSettings, IconSun } from './ui/components/Icons';
+import { BottomTabBar, tabForSection, type TabId } from './ui/components/BottomTabBar';
+import { IconMoon, IconSettings, IconSun } from './ui/components/Icons';
 import { Toast, type ToastState } from './ui/components/Toast';
 import { StampBurst, type StampState } from './ui/components/StampBurst';
 import { ConfirmProvider } from './ui/sheets/ConfirmProvider';
@@ -59,12 +59,45 @@ interface NightDetailState {
   nightDate: string;
 }
 
+/** 分类面板断点：与 App.module.css / BottomTabBar 的窄屏规则保持一致。 */
+const COMPACT_QUERY = '(max-width: 900px)';
+
+function readCompactLayout(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(COMPACT_QUERY).matches
+    : false;
+}
+
+function useCompactLayout(): boolean {
+  const [compact, setCompact] = useState(readCompactLayout);
+  useEffect(() => {
+    const media = window.matchMedia(COMPACT_QUERY);
+    const onChange = () => setCompact(media.matches);
+    onChange();
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+    // 老 Safari 只有 addListener；保留兜底，避免 resize 后卡在桌面/手机某一种布局。
+    media.addListener(onChange);
+    return () => media.removeListener(onChange);
+  }, []);
+  return compact;
+}
+
+function readInitialTab(): TabId {
+  if (typeof window === 'undefined') return 'receipt';
+  return tabForSection(window.location.hash) ?? 'receipt';
+}
+
 function AppView() {
   const state = useLedgerState(store);
   const { theme, toggleTheme } = useTheme();
   const now = useNow(20_000, state.serverOffsetMs);
   const data = state.snapshot?.data ?? null;
   const vm = useMemo(() => (data ? selectViewModel(data, now) : null), [data, now]);
+  const compact = useCompactLayout();
+  const [activeTab, setActiveTab] = useState<TabId>(readInitialTab);
 
   const [evidenceSheet, setEvidenceSheet] = useState<EvidenceSheetState | null>(null);
   const [nightDetail, setNightDetail] = useState<NightDetailState | null>(null);
@@ -110,6 +143,63 @@ function AppView() {
     }
   }, [state.phase]);
 
+  // 切换分类时同步 URL hash（replaceState，不制造历史记录），让 #bill 等可刷新/可分享。
+  const selectTab = useCallback((next: TabId) => {
+    setActiveTab(next);
+    if (window.location.hash !== `#${next}`) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${next}`);
+    }
+  }, []);
+
+  // 点底栏：换面板后回到新分类顶部（顶栏 sticky，roll 到 0 即正好露出面板开头）。
+  const handleTabSelect = useCallback((next: TabId) => {
+    selectTab(next);
+    window.requestAnimationFrame(() => {
+      // 全局 CSS 是 scroll-behavior: smooth；切分类要立刻到顶，避免新面板短暂停在上一个滚动位置。
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  }, [selectTab]);
+
+  /** 跨分类带路：Toast、主 CTA 等传入 section id，手机端先切到所属分类再滚动。 */
+  const navigateToSection = useCallback((sectionId: string, behavior: ScrollBehavior = 'smooth') => {
+    const targetTab = tabForSection(sectionId);
+    const scrollToTarget = () => {
+      const target = document.getElementById(sectionId);
+      if (target) target.scrollIntoView({ behavior, block: 'start' });
+      else window.scrollTo({ top: 0, behavior });
+    };
+    if (targetTab && compact) {
+      selectTab(targetTab);
+      // 面板要等 React 提交后才有布局；两帧后再滚，避免滚到 display:none 的旧节点。
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(scrollToTarget);
+      });
+      return;
+    }
+    scrollToTarget();
+  }, [compact, selectTab]);
+
+  // 手机端监听 hash：底栏之外的锚点（页脚“看对账单/翻夜账”、旧深链 #bill 等）也能切到对应分类。
+  useEffect(() => {
+    if (!compact) return;
+    const syncFromHash = () => {
+      const raw = window.location.hash.replace(/^#/, '');
+      const targetTab = tabForSection(raw);
+      if (!targetTab) return;
+      setActiveTab(targetTab);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const target = raw === targetTab ? null : document.getElementById(raw);
+          if (target) target.scrollIntoView({ behavior: 'instant', block: 'start' });
+          else window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+    };
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, [compact]);
+
   const dismissToast = useCallback((id: number) => {
     setToast((current) => (current && current.id === id ? null : current));
   }, []);
@@ -130,15 +220,23 @@ function AppView() {
     if (!vm.canSubmit) {
       setToast(null);
       setNightDetail(null);
+      // 周末封账期有遗漏比拼夜：主 CTA 直接打开 selectBackfillNight 选出的那一个遗漏比拼夜（锁定夜晚、只补不改）。
+      if (vm.canBackfill) {
+        const missedNight = selectBackfillNight(data, state.playerId, now);
+        if (missedNight) {
+          setEvidenceSheet({ nonce: Date.now(), nightDate: missedNight, lockNight: true });
+          return;
+        }
+      }
       const target = vm.week.status === 'not_started' ? 'ledger' : 'bill';
-      document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      navigateToSection(target);
       return;
     }
     setToast(null);
     setNightDetail(null);
     const chosen = selectDefaultNight(data, state.playerId, now);
     setEvidenceSheet({ nonce: Date.now(), nightDate: chosen.nightDate, lockNight: false });
-  }, [vm, data, state.playerId, now]);
+  }, [vm, data, state.playerId, now, navigateToSection]);
 
   const openNightDetail = useCallback((roundId: string, nightDate: string) => {
     setToast(null);
@@ -203,11 +301,11 @@ function AppView() {
       durationMs: 4500,
       actionLabel: '看比分',
       onAction: () => {
-        document.getElementById('bill')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        navigateToSection('bill');
         setToast(null);
       },
     });
-  }, []);
+  }, [navigateToSection]);
 
   const handleOwnEvidenceDeleted = useCallback((nightDate: string) => {
     setNightDetail(null);
@@ -268,13 +366,71 @@ function AppView() {
 
   const playerId = state.playerId;
   const roundLabel = formatRoundNumber(vm.activeRound.number);
-  const dockBill = getBillCopy(vm.settlement, vm.week.status);
   // 全站口径是北京时间：页脚年份不能取设备本地时区（跨年时非 UTC+8 设备会早/晚一年）。
   const beijingYear = formatLocalDateTime(now).slice(0, 4);
-  const defaultNightInfo = selectDefaultNight(data, playerId, now);
-  const defaultOwnDone = Boolean(
-    vm.tally.nights.find((night) => night.nightDate === defaultNightInfo.nightDate)?.records[playerId],
-  );
+
+  // 五个分类各对应一个原有 section。手机端一次只显示当前分类；桌面端保持既有总览。
+  // 每个面板始终挂载（隐藏而非卸载），保留玩法/表单的本地状态，也让账本同步后的切换更顺。
+  const panels: { id: TabId; node: ReactNode }[] = [
+    {
+      id: 'receipt',
+      node: (
+        <HeroSection
+          vm={vm}
+          data={data}
+          playerId={playerId}
+          offline={state.sync === 'offline'}
+          onRecord={openDefaultEvidence}
+          onOpenNight={(nightDate) => openNightDetail(vm.activeRound.id, nightDate)}
+        />
+      ),
+    },
+    {
+      id: 'bill',
+      node: (
+        <BillSection
+          vm={vm}
+          data={data}
+          offline={state.sync === 'offline'}
+          onRecord={openDefaultEvidence}
+          onOpenReport={openReport}
+        />
+      ),
+    },
+    {
+      id: 'play',
+      node: (
+        <PlaySection
+          store={store}
+          vm={vm}
+          data={data}
+          playerId={playerId}
+          offline={state.sync === 'offline'}
+          onNotify={pushToast}
+          onOpenReport={openReport}
+          onOpenYearbook={openYearbook}
+        />
+      ),
+    },
+    {
+      id: 'ledger',
+      node: (
+        <LedgerSection
+          vm={vm}
+          data={data}
+          playerId={playerId}
+          onRecord={openDefaultEvidence}
+          onOpenNight={openNightDetail}
+          onOpenReport={openReport}
+          onOpenYearbook={openYearbook}
+        />
+      ),
+    },
+    {
+      id: 'rules',
+      node: <RulesSection />,
+    },
+  ];
 
   return (
     <div className={styles.appShell}>
@@ -355,6 +511,8 @@ function AppView() {
                       <span className={styles.weekClosedSeg}>周五晚、周六晚不比拼</span>
                       <span className={styles.weekClosedDot} aria-hidden="true">·</span>
                       <span className={styles.weekClosedSeg}>{formatNumericDate(addDays(vm.week.startNight, 7))} 周日 18:00 自动开新周</span>
+                      <span className={styles.weekClosedDot} aria-hidden="true">·</span>
+                      <span className={styles.weekClosedSeg}>遗漏可在周日 18:00 前补交</span>
                     </>
                   )
                 : (
@@ -370,54 +528,28 @@ function AppView() {
         </div>
       )}
 
-      <nav className={styles.mobileQuickNav} aria-label="快捷跳转">
-        <span className={styles.mobileQuickLabel}>跳到</span>
-        <a href="#bill" className={styles.quickLink}>
-          <span className={styles.quickIcon} aria-hidden="true">▸</span>比分
-        </a>
-        <a href="#ledger" className={styles.quickLink}>
-          <span className={styles.quickIcon} aria-hidden="true">▸</span>夜账
-        </a>
-        <a href="#rules" className={styles.quickLink}>
-          <span className={styles.quickIcon} aria-hidden="true">▸</span>规矩
-        </a>
-      </nav>
-
       <main id="main-content" className={styles.main} tabIndex={-1}>
-        <HeroSection
-          vm={vm}
-          data={data}
-          playerId={playerId}
-          offline={state.sync === 'offline'}
-          onRecord={openDefaultEvidence}
-          onOpenNight={(nightDate) => openNightDetail(vm.activeRound.id, nightDate)}
-        />
-        <BillSection
-          vm={vm}
-          data={data}
-          offline={state.sync === 'offline'}
-          onRecord={openDefaultEvidence}
-          onOpenReport={openReport}
-        />
-        <PlaySection
-          store={store}
-          vm={vm}
-          data={data}
-          playerId={playerId}
-          offline={state.sync === 'offline'}
-          onNotify={pushToast}
-          onOpenReport={openReport}
-          onOpenYearbook={openYearbook}
-        />
-        <LedgerSection
-          vm={vm}
-          data={data}
-          onRecord={openDefaultEvidence}
-          onOpenNight={openNightDetail}
-          onOpenReport={openReport}
-          onOpenYearbook={openYearbook}
-        />
-        <RulesSection />
+        {compact ? (
+          panels.map((panel) => {
+            const selected = activeTab === panel.id;
+            return (
+              <div
+                key={panel.id}
+                id={`panel-${panel.id}`}
+                className={styles.tabPanel}
+                role="tabpanel"
+                aria-labelledby={`tab-${panel.id}`}
+                hidden={!selected}
+                tabIndex={-1}
+                data-testid={`tabpanel-${panel.id}`}
+              >
+                {panel.node}
+              </div>
+            );
+          })
+        ) : (
+          panels.map((panel) => <Fragment key={panel.id}>{panel.node}</Fragment>)
+        )}
       </main>
 
       <footer className={styles.footer}>
@@ -452,57 +584,7 @@ function AppView() {
         </div>
       </footer>
 
-      <div className={styles.mobileDock}>
-        <button
-          type="button"
-          className={styles.dockStatusBtn}
-          onClick={() => document.getElementById('top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-          aria-label="查看首屏小票与对账详情"
-        >
-          <span className={styles.dockHpRow}>
-            <span className={styles.dockHeart} aria-hidden="true">
-              <IconHeart size={16} />
-            </span>
-            <strong className={styles.dockPayer}>
-              {dockBill.payerId ? `${dockBill.payerName}请` : dockBill.payerName}
-            </strong>
-            <span className={styles.dockUpHint} aria-hidden="true">▴</span>
-          </span>
-          <span className={styles.dockLabel}>
-            <span className={styles.dockScoreValue}>{vm.tally.late.moyu}:{vm.tally.late.owen}</span>
-            <span className={styles.dockRound}>第 {roundLabel} 周</span>
-            <span className={styles.dockTapHint}>点看首屏</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`btn btn--primary ${styles.dockBtn}${!vm.canSubmit && state.sync !== 'offline' ? ` ${styles.dockBtnCalm}` : ''}`}
-          onClick={openDefaultEvidence}
-          disabled={state.sync === 'offline'}
-          data-testid="dock-evidence-cta"
-        >
-          {state.sync !== 'offline' && vm.canSubmit && (
-            <span className={styles.dockKeyCap} aria-hidden="true">A</span>
-          )}
-          {vm.canSubmit || state.sync === 'offline' ? (
-            <IconCamera size={18} aria-hidden="true" />
-          ) : (
-            <IconArrowDown size={18} aria-hidden="true" />
-          )}
-          {state.sync === 'offline'
-            ? '离线中'
-            : !vm.canSubmit
-              ? vm.week.status === 'weekend_closed'
-                ? '看本周结果'
-                : '看开账安排'
-              : defaultOwnDone
-                ? '改凭证'
-                : defaultNightInfo.isPendingLastNight
-                  ? '补昨夜'
-                  : '交凭证'}
-          {vm.canSubmit && <span className={styles.dockBtnArrow} aria-hidden="true">▶</span>}
-        </button>
-      </div>
+      {compact && <BottomTabBar active={activeTab} onChange={handleTabSelect} />}
 
       {toast && <Toast toast={toast} onDismiss={dismissToast} />}
       <StampBurst stamp={stamp} onDone={dismissStamp} />

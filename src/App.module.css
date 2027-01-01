@@ -2,6 +2,8 @@
   position: relative;
   isolation: isolate;
   min-height: 100dvh;
+  /* 手机底部分类栏高度（含安全区的部分由 env() 额外叠加）；与 BottomTabBar.module.css 保持一致。 */
+  --tabbar-h: 64px;
 }
 
 .skipLink {
@@ -38,6 +40,15 @@
 
 .main {
   min-width: 0;
+}
+
+/* 手机端分类面板：一次只显示一个；隐藏面板不参与布局与可访问性树。 */
+.tabPanel {
+  min-width: 0;
+}
+
+.tabPanel[hidden] {
+  display: none;
 }
 
 .main:focus,
@@ -645,7 +656,6 @@
 @media (max-width: 760px) {
   .appShell {
     --topbar-h: 64px;
-    padding-bottom: calc(var(--dock-h) + 8px + env(safe-area-inset-bottom));
   }
 
   .topbarInner {
@@ -940,11 +950,36 @@
   }
 
   .toast {
-    bottom: calc(var(--dock-h) + env(safe-area-inset-bottom) + 16px);
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px);
     width: calc(100vw - 28px);
     max-width: none;
     padding: 8px 6px 8px 10px;
     font-size: 12px;
+  }
+}
+
+/* —— 手机/窄屏分类模式（≤900px）：顶部导航收起，底部分类栏固定，内容给底栏留出安全区 —— */
+@media (max-width: 900px) {
+  .appShell {
+    --topbar-h: 64px;
+    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px);
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .topbarInner {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .seatButton {
+    margin-left: auto;
+  }
+
+  .toast {
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px);
   }
 }
 
@@ -1010,6 +1045,18 @@
 
   .stampBurstInner {
     padding: 18px 16px;
+  }
+}
+
+/* 极矮视口（如 320×568）：收紧顶栏上下留白（触控键仍 ≥44px），让小票主 CTA 完整露在分类栏之上。 */
+@media (max-width: 360px) and (max-height: 640px) {
+  .appShell {
+    --topbar-h: 52px;
+  }
+
+  .topbarInner {
+    padding-top: 4px;
+    padding-bottom: 4px;
   }
 }
 

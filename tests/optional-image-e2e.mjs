@@ -49,8 +49,8 @@ async function main() {
     try {
       const { page, baseUrl, errors, context } = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await page.goto(baseUrl);
-      await page.locator('[data-testid="dock-evidence-cta"]').waitFor({ state: 'visible' });
-      await page.locator('[data-testid="dock-evidence-cta"]').click();
+      await page.locator('[data-testid="hero-evidence-mobile"]').waitFor({ state: 'visible' });
+      await page.locator('[data-testid="hero-evidence-mobile"]').click();
       const dialog = page.locator('dialog[open]');
       await dialog.waitFor({ state: 'visible' });
       const intro = await dialog.innerText();
@@ -157,7 +157,7 @@ async function main() {
     try {
       const first = await env.newMobilePage({ width: 390, height: 844, playerId: 'moyu' });
       await first.page.goto(first.baseUrl);
-      await first.page.locator('[data-testid="dock-evidence-cta"]').click();
+      await first.page.locator('[data-testid="hero-evidence-mobile"]').click();
       let dialog = first.page.locator('dialog[open]');
       await dialog.locator('[data-testid="time-input-moyu"]').fill('00:45');
       await dialog.locator('[data-testid="evidence-submit"]').click();
@@ -165,7 +165,7 @@ async function main() {
 
       const second = await env.newMobilePage({ width: 390, height: 844, playerId: 'owen' });
       await second.page.goto(second.baseUrl);
-      await second.page.locator('[data-testid="dock-evidence-cta"]').click();
+      await second.page.locator('[data-testid="hero-evidence-mobile"]').click();
       dialog = second.page.locator('dialog[open]');
       await dialog.locator('[data-testid="time-input-owen"]').fill('01:05');
       await dialog.locator('[data-testid="evidence-submit"]').click();

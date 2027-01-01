@@ -57,9 +57,16 @@ export interface EvidenceUrl {
   readonly expiresIn: number;
 }
 
+/** 请客记录：饭票兑现后再补填餐厅与就餐时间。 */
+export interface MealDetailsInput {
+  readonly restaurant: string;
+  /** 北京时间墙上时间 `YYYY-MM-DDTHH:mm`。 */
+  readonly dinedAt: string;
+}
+
 /** 支线互动写入：所有字段都走同一张带版本号的原子更新接口。 */
 export interface PlayInput {
-  readonly action: 'predict' | 'sticker' | 'goal' | 'menu' | 'redeem';
+  readonly action: 'predict' | 'sticker' | 'goal' | 'menu' | 'redeem' | 'dine';
   readonly playerId: PlayerId;
   readonly roundId: string;
   readonly baseRev: number;
@@ -67,6 +74,8 @@ export interface PlayInput {
   readonly sticker?: StickerId;
   readonly goal?: GoalId | null;
   readonly dish?: DishId;
+  readonly restaurant?: string;
+  readonly dinedAt?: string;
 }
 
 /**

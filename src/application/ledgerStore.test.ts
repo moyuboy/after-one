@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLedgerStore } from './ledgerStore';
+import type { MealDetailsInput } from './ports';
+import { selectMissedNights } from './selectors';
 import {
   fail,
   ok,
@@ -1415,5 +1417,225 @@ describe('强制刷新与 CAS 409', () => {
     const oldResult = await oldPoll;
     expect(oldResult.ok).toBe(false);
     expect(store.getState().snapshot?.rev).toBe(9);
+  });
+});
+
+describe('周末补交遗漏：submitEvidence 无图/有图在状态层都走同一路径', () => {
+  it('周末封账期补交：无图与有图提交都被接受，新记录进入快照并从未交列表移除', async () => {
+    const round = makeRound({ id: 'r1', number: 1, startNight: '2026-12-20' });
+    const initialData = makeLedger({ rounds: [round], activeRoundId: 'r1', records: [] });
+    const noPhotoData = makeLedger({
+      rounds: [round],
+      activeRoundId: 'r1',
+      records: [
+        makeRecord({
+          id: 'backfill-no-photo',
+          roundId: 'r1',
+          playerId: 'moyu',
+          nightDate: '2026-12-21',
+          sleptAt: '2026-12-21T23:30',
+          evidence: null,
+        }),
+      ],
+    });
+    const withPhotoData = makeLedger({
+      rounds: [round],
+      activeRoundId: 'r1',
+      records: [
+        ...noPhotoData.records,
+        makeRecord({
+          id: 'backfill-with-photo',
+          roundId: 'r1',
+          playerId: 'moyu',
+          nightDate: '2026-12-22',
+          sleptAt: '2026-12-23T00:40',
+        }),
+      ],
+    });
+    const received: EvidenceUpload[] = [];
+    let call = 0;
+    const { gateway, calls } = makeGateway({
+      getState: async () => ok(snapshotWith({ rev: 3, data: initialData })),
+      submitEvidence: async (_token, input) => {
+        received.push(input);
+        call += 1;
+        return ok(snapshotWith({
+          rev: 3 + call,
+          data: call === 1 ? noPhotoData : withPhotoData,
+        }));
+      },
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    // 周末封账期（2026-12-26 周六）本人漏了 5 个比拼夜。
+    const before = selectMissedNights(store.getState().snapshot!.data, round, 'moyu');
+    expect(before).toEqual(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']);
+
+    const noPhoto = await store.submitEvidence('r1', '2026-12-21', '23:30', undefined);
+    expect(noPhoto.ok).toBe(true);
+    expect(received[0]).toMatchObject({
+      roundId: 'r1',
+      playerId: 'moyu',
+      nightDate: '2026-12-21',
+      clock: '23:30',
+    });
+    expect(received[0].image).toBeUndefined();
+    expect(store.getState().snapshot?.rev).toBe(4);
+    expect(selectMissedNights(store.getState().snapshot!.data, round, 'moyu')).toEqual([
+      '2026-12-20',
+      '2026-12-22',
+      '2026-12-23',
+      '2026-12-24',
+    ]);
+    const newRecord = store.getState().snapshot?.data.records.find((r) => r.id === 'backfill-no-photo');
+    expect(newRecord).toMatchObject({ evidence: null, sleptAt: '2026-12-21T23:30' });
+
+    const withPhoto = await store.submitEvidence('r1', '2026-12-22', '00:40', IMAGE);
+    expect(withPhoto.ok).toBe(true);
+    expect(received[1]).toMatchObject({
+      roundId: 'r1',
+      playerId: 'moyu',
+      nightDate: '2026-12-22',
+      clock: '00:40',
+      image: IMAGE,
+    });
+    expect(store.getState().snapshot?.rev).toBe(5);
+    expect(store.getState().snapshot?.data.records).toHaveLength(2);
+    expect(selectMissedNights(store.getState().snapshot!.data, round, 'moyu')).toEqual([
+      '2026-12-20',
+      '2026-12-23',
+      '2026-12-24',
+    ]);
+    expect(calls.filter((item) => item.method === 'submitEvidence')).toHaveLength(2);
+  });
+});
+
+describe('请客记录：saveMealDetails', () => {
+  const details: MealDetailsInput = { restaurant: '海底捞（万象城店）', dinedAt: '2026-12-25T19:30' };
+
+  it('走 gateway.play 的 dine 动作：带当前身份、指定 roundId、原样透传 restaurant/dinedAt 与 baseRev，成功后写回快照', async () => {
+    const next = snapshotWith({ rev: 4 });
+    const { gateway, calls } = makeGateway({ play: async () => ok(next) });
+    const { store, cache } = makeStore({ gateway, token: TOKEN, playerId: 'owen' });
+    await store.bootstrap();
+
+    const result = await store.saveMealDetails('r1', details);
+    expect(result.ok).toBe(true);
+    const playCall = calls.find((item) => item.method === 'play');
+    expect(playCall?.args).toEqual([
+      TOKEN,
+      {
+        action: 'dine',
+        playerId: 'owen',
+        roundId: 'r1',
+        baseRev: 3,
+        restaurant: '海底捞（万象城店）',
+        dinedAt: '2026-12-25T19:30',
+      },
+    ]);
+    expect(store.getState()).toMatchObject({
+      phase: 'ready',
+      sync: 'synced',
+      snapshot: { rev: 4 },
+    });
+    expect(cache.read(TOKEN)).toMatchObject({ rev: 4 });
+  });
+
+  it('roundId 使用调用方传入值（历史周也可指定），dinedAt/restaurant 原样透传不转换', async () => {
+    const next = snapshotWith({ rev: 4 });
+    const { gateway, calls } = makeGateway({ play: async () => ok(next) });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    const raw: MealDetailsInput = { restaurant: '  烧烤  ', dinedAt: '2026-12-20T00:05' };
+    const result = await store.saveMealDetails('r-old', raw);
+    expect(result.ok).toBe(true);
+    const playCall = calls.find((item) => item.method === 'play');
+    expect(playCall?.args[1]).toMatchObject({
+      action: 'dine',
+      roundId: 'r-old',
+      baseRev: 3,
+      restaurant: '  烧烤  ',
+      dinedAt: '2026-12-20T00:05',
+    });
+  });
+
+  it('没有邀请函/快照时返回 UNAUTHORIZED，没认领座位时返回 VALIDATION，均不调用网关', async () => {
+    const noToken = makeStore({});
+    const first = await noToken.store.saveMealDetails('r1', details);
+    expect(first.ok).toBe(false);
+    if (!first.ok) expect(first.error.code).toBe('UNAUTHORIZED');
+    expect(noToken.calls).toHaveLength(0);
+
+    const noPlayer = makeStore({ token: TOKEN, playerId: null });
+    await noPlayer.store.bootstrap();
+    const second = await noPlayer.store.saveMealDetails('r1', details);
+    expect(second.ok).toBe(false);
+    if (!second.ok) {
+      expect(second.error.code).toBe('VALIDATION');
+      expect(second.error.message).toContain('认领座位');
+    }
+    expect(noPlayer.calls.filter((item) => item.method === 'play')).toHaveLength(0);
+  });
+
+  it('遇 409 CONFLICT：先强制刷新到最新 rev 再返回冲突提示，可重新提交', async () => {
+    let reads = 0;
+    let playCalls = 0;
+    const { gateway, calls } = makeGateway({
+      getState: async () => {
+        reads += 1;
+        return ok(snapshotWith({ rev: reads === 1 ? 3 : 4 }));
+      },
+      play: async () => {
+        playCalls += 1;
+        if (playCalls === 1) return fail('CONFLICT', '账本刚被对方更新过，请再试一次。');
+        return ok(snapshotWith({ rev: 5 }));
+      },
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+
+    const first = await store.saveMealDetails('r1', details);
+    expect(first.ok).toBe(false);
+    if (!first.ok) {
+      expect(first.error.code).toBe('CONFLICT');
+      expect(first.error.message).toContain('请再点一次');
+    }
+    expect(store.getState().snapshot?.rev).toBe(4);
+    expect(reads).toBe(2);
+
+    const second = await store.saveMealDetails('r1', details);
+    expect(second.ok).toBe(true);
+    expect(store.getState().snapshot?.rev).toBe(5);
+    const plays = calls.filter((item) => item.method === 'play');
+    expect(plays).toHaveLength(2);
+    expect(plays[0].args[1]).toMatchObject({ baseRev: 3, action: 'dine' });
+    expect(plays[1].args[1]).toMatchObject({ baseRev: 4, action: 'dine' });
+  });
+
+  it('遇 UNAUTHORIZED 送回邀请页；遇 NETWORK 标记离线但保留快照', async () => {
+    const expired = makeGateway({ play: async () => fail('UNAUTHORIZED', '邀请函失效') });
+    const expiredStore = makeStore({ gateway: expired.gateway, token: TOKEN, playerId: 'moyu' });
+    await expiredStore.store.bootstrap();
+    const first = await expiredStore.store.saveMealDetails('r1', details);
+    expect(first.ok).toBe(false);
+    expect(expiredStore.store.getState()).toMatchObject({
+      phase: 'invite',
+      token: null,
+      snapshot: null,
+    });
+
+    const offline = makeGateway({ play: async () => fail('NETWORK', '断网了') });
+    const offlineStore = makeStore({ gateway: offline.gateway, token: TOKEN, playerId: 'moyu' });
+    await offlineStore.store.bootstrap();
+    const second = await offlineStore.store.saveMealDetails('r1', details);
+    expect(second.ok).toBe(false);
+    if (!second.ok) expect(second.error.code).toBe('NETWORK');
+    expect(offlineStore.store.getState()).toMatchObject({
+      phase: 'ready',
+      sync: 'offline',
+      snapshot: { rev: 3 },
+    });
   });
 });

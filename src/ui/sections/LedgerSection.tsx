@@ -20,7 +20,7 @@ import {
 import { isLateNight } from '../../domain/rules';
 import { tallyRound, type NightTally } from '../../domain/tally';
 import { isCompetingWeekday, isNightInCompetingWeek } from '../../domain/week';
-import type { RecentNight, ViewModel } from '../../application/selectors';
+import { selectMissedNights, type RecentNight, type ViewModel } from '../../application/selectors';
 import { IconCamera } from '../components/Icons';
 import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
 import styles from './LedgerSection.module.css';
@@ -28,6 +28,7 @@ import styles from './LedgerSection.module.css';
 interface LedgerSectionProps {
   vm: ViewModel;
   data: LedgerData;
+  playerId?: PlayerId;
   onRecord: () => void;
   onOpenNight: (roundId: string, nightDate: string) => void;
   onOpenReport?: (roundId: string) => void;
@@ -53,23 +54,32 @@ function recordAria(record: SleepRecord | undefined, canSubmit: boolean): string
 function Ticket({
   night,
   canSubmit,
+  canBackfill,
+  playerId,
   onOpen,
 }: {
   night: RecentNight;
   canSubmit: boolean;
+  canBackfill: boolean;
+  playerId?: PlayerId;
   onOpen: () => void;
 }) {
   const label = `${formatDateWithWeekday(night.nightDate)}这一夜：${PLAYERS.map(
     (id) => `${PLAYER_META[id].name} ${recordAria(night.records[id], canSubmit)}`,
   ).join('；')}。点击查看`;
-  const actionLabel = !canSubmit
-    ? '查看这一夜'
-    : night.recordedCount === 0
-      ? '去补凭证'
-      : night.complete
-        ? '查看 / 修改'
-        : '查看 / 补交';
   const inCompetition = isCompetingWeekday(night.nightDate);
+  const ownMissing = canBackfill && playerId !== undefined && night.records[playerId] === undefined && inCompetition;
+  const actionLabel = ownMissing
+    ? night.recordedCount === 0
+      ? '去补交'
+      : '查看 / 补交'
+    : !canSubmit
+      ? '查看这一夜'
+      : night.recordedCount === 0
+        ? '去补凭证'
+        : night.complete
+          ? '查看 / 修改'
+          : '查看 / 补交';
 
   return (
     <li className={styles.ticketItem}>
@@ -101,7 +111,9 @@ function Ticket({
                     <MiniAvatar playerId={id} />
                     {PLAYER_META[id].name}
                   </span>
-                  <span className={styles.ticketMissing}>{canSubmit ? '待交' : '未交'}</span>
+                  <span className={styles.ticketMissing}>
+                    {canBackfill && id === playerId && inCompetition ? '待补交' : canSubmit ? '待交' : '未交'}
+                  </span>
                 </span>
               );
             }
@@ -129,11 +141,15 @@ function Ticket({
             <span className={night.recordedCount === 0 ? styles.ticketStatusEmpty : styles.ticketStatusText}>
               {night.complete
                 ? '凭证齐了'
-                : night.recordedCount === 0
-                  ? canSubmit
-                    ? '空着，点此补交'
-                    : '这晚空着'
-                  : '还差一位'}
+                : ownMissing
+                  ? night.recordedCount === 0
+                    ? '这晚你还没入账，可补交'
+                    : '你还没交，可补交'
+                  : night.recordedCount === 0
+                    ? canSubmit
+                      ? '空着，点此补交'
+                      : '这晚空着'
+                    : '还差一位'}
             </span>
           </span>
         </span>
@@ -210,7 +226,7 @@ function RecordNight({
   );
 }
 
-export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, onOpenYearbook }: LedgerSectionProps) {
+export function LedgerSection({ vm, data, playerId, onRecord, onOpenNight, onOpenReport, onOpenYearbook }: LedgerSectionProps) {
   const [view, setView] = useState<LedgerView>('recent');
   const [selectedRoundId, setSelectedRoundId] = useState(vm.activeRound.id);
 
@@ -244,6 +260,8 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
   const isWeekendClosed = weekStatus === 'weekend_closed';
   const nextSunday = formatNumericDate(addDays(vm.week.startNight, 7));
   const nextWeekNumber = formatRoundNumber(vm.activeRound.number + 1);
+  const missedNights = vm.canBackfill && playerId ? selectMissedNights(data, vm.activeRound, playerId) : [];
+  const canBackfillNow = missedNights.length > 0;
   const selectedCanReport = !selectedIsActive || vm.week.status === 'weekend_closed' || selectedTally.hasRecords;
 
   return (
@@ -257,7 +275,9 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
               {isNotStarted
               ? '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。开账后记下入睡时间就存进这里，截图选填：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'
                 : isWeekendClosed
-                  ? '本周已封账：点开存档卡可回看记录与已留截图；周五晚、周六晚不纳入过点。下周日 18:00 自动开启新一周。'
+                  ? canBackfillNow
+                    ? `本周已封账：已有记录只读；你还有 ${missedNights.length} 个比拼夜没入账，可在 ${nextSunday} 周日 18:00 前点开补交。补交按实际时间标「迟交」并计入本周比分；周五晚、周六晚不纳入过点。`
+                    : '本周已封账：点开存档卡可回看记录与已留截图；周五晚、周六晚不纳入过点。下周日 18:00 自动开启新一周。'
                   : '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。点开存档卡可看记录、补截图或记时间：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'}
             </p>
           </div>
@@ -292,9 +312,22 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
                 交凭证
               </button>
             ) : (
-              <span className={styles.ledgerClosedTag} data-testid="ledger-week-tag">
-                {isNotStarted ? `${formatNumericDate(vm.week.startNight)} 开账` : '本周已封账'}
-              </span>
+              <>
+                <span className={styles.ledgerClosedTag} data-testid="ledger-week-tag">
+                  {isNotStarted ? `${formatNumericDate(vm.week.startNight)} 开账` : '本周已封账'}
+                </span>
+                {canBackfillNow && (
+                  <button
+                    type="button"
+                    className={`btn btn--small btn--primary ${styles.ledgerCta}`}
+                    onClick={onRecord}
+                    data-testid="ledger-backfill-cta"
+                  >
+                    <IconCamera size={16} />
+                    补交遗漏（{missedNights.length} 夜）
+                  </button>
+                )}
+              </>
             )}
           </div>
         </header>
@@ -327,7 +360,7 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
                     {isWeekendClosed ? (
                       <>
                         <b>第 {formatRoundNumber(vm.activeRound.number)} 周已封账 · 这一周没人交凭证</b>
-                        周五晚、周六晚不纳入比拼；{nextSunday} 周日 18:00 自动开启第 {nextWeekNumber} 周，新一周再来交第一张凭证。
+                        已有记录不能改；你还没入账的比拼夜可在 {nextSunday} 周日 18:00 前补交，按实际提交时间标「迟交」并计入本周比分。之后自动开启第 {nextWeekNumber} 周。
                       </>
                     ) : (
                       <>
@@ -341,6 +374,11 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
                       去交第一张 ▶
                     </button>
                   )}
+                  {!vm.canSubmit && canBackfillNow && (
+                    <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
+                      补交遗漏（{missedNights.length} 夜） ▶
+                    </button>
+                  )}
                 </div>
               )
             )}
@@ -350,6 +388,8 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
                   key={night.nightDate}
                   night={night}
                   canSubmit={vm.canSubmit}
+                  canBackfill={vm.canBackfill}
+                  playerId={playerId}
                   onOpen={() => onOpenNight(vm.activeRound.id, night.nightDate)}
                 />
               ))}
@@ -419,9 +459,9 @@ export function LedgerSection({ vm, data, onRecord, onOpenNight, onOpenReport, o
             {selectedTally.nights.length === 0 ? (
               <div className={styles.emptyList}>
                 <p>{selectedIsActive ? '这一周还没有入账的比拼夜。' : '这一周没有入账记录。'}</p>
-                {selectedIsActive && vm.canSubmit && (
+                {selectedIsActive && (vm.canSubmit || canBackfillNow) && (
                   <button type="button" className={`btn btn--small ${styles.emptyCta}`} onClick={onRecord}>
-                    去交第一张凭证 ▶
+                    {vm.canSubmit ? '去交第一张凭证 ▶' : `补交遗漏（${missedNights.length} 夜） ▶`}
                   </button>
                 )}
               </div>
