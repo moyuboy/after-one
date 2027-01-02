@@ -49,8 +49,19 @@ export async function hasBottomTabs(page) {
 /** 点击底栏分类标签；桌面端（没有底栏）返回 false，不做任何事。 */
 export async function openTab(page, tab) {
   const target = page.locator(`[data-testid="tab-${tab}"]`);
-  if ((await target.count()) === 0 || !(await target.isVisible().catch(() => false))) return false;
-  await target.click();
+  if ((await target.count()) === 0) return false;
+  try {
+    await target.waitFor({ state: 'visible', timeout: 800 });
+  } catch {
+    return false;
+  }
+  try {
+    await target.click({ timeout: 5000 });
+  } catch (error) {
+    // 视口刚切到桌面时 React 会移除底栏；此时没有分类可点，按桌面总览继续。
+    if (!(await hasBottomTabs(page))) return false;
+    throw error;
+  }
   await page.waitForTimeout(140);
   return true;
 }

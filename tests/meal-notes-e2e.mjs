@@ -287,6 +287,32 @@ async function main() {
       assert.equal(await rIn.getAttribute('type'), 'text', '餐厅应为 type=text');
       assert.equal(await rIn.getAttribute('maxlength'), '40', '餐厅应限制 maxlength=40');
       assert.equal(await tIn.getAttribute('type'), 'datetime-local', '时间应为 type=datetime-local');
+      // 回归：iOS Safari 的原生 datetime-local 会忽略 border-box（宽度多出 padding+border）并把高度撑大。
+      // 现在由普通 .dateField 外框统一控制宽高与边框，原生 input 必须无边框/内边距、去掉原生外观并左对齐。
+      const dateField = page.locator(`[data-testid="active-meal-note-dinedAt-field-${ROUND_ID}"]`);
+      const [rBox, tBox, fieldBox] = await Promise.all([rIn.boundingBox(), tIn.boundingBox(), dateField.boundingBox()]);
+      assert.ok(rBox && tBox && fieldBox, '餐厅、用餐时间与日期外框都应可见');
+      assert.ok(Math.abs(rBox.x - fieldBox.x) <= 1, `日期外框应与餐厅输入同左边线：${JSON.stringify({ rBox, fieldBox })}`);
+      assert.ok(Math.abs(rBox.width - fieldBox.width) <= 1, `日期外框应与餐厅输入同宽：${JSON.stringify({ rBox, fieldBox })}`);
+      assert.ok(Math.abs(rBox.height - fieldBox.height) <= 1, `日期外框应与餐厅输入同高：${JSON.stringify({ rBox, fieldBox })}`);
+      assert.ok(tBox.x >= fieldBox.x && tBox.x + tBox.width <= fieldBox.x + fieldBox.width + 0.5, '原生日期输入不得超出外框');
+      const dateInputStyle = await tIn.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          appearance: cs.appearance,
+          paddingLeft: cs.paddingLeft,
+          paddingRight: cs.paddingRight,
+          borderLeftWidth: cs.borderLeftWidth,
+          borderRightWidth: cs.borderRightWidth,
+          textAlign: cs.textAlign,
+        };
+      });
+      assert.equal(dateInputStyle.appearance, 'none', '日期输入应去掉 iOS 原生外观');
+      assert.equal(dateInputStyle.paddingLeft, '0px', '日期输入自身不得再叠加左内边距');
+      assert.equal(dateInputStyle.paddingRight, '0px', '日期输入自身不得再叠加右内边距');
+      assert.equal(dateInputStyle.borderLeftWidth, '0px', '日期输入自身不得再叠加边框');
+      assert.equal(dateInputStyle.borderRightWidth, '0px', '日期输入自身不得再叠加边框');
+      assert.equal(dateInputStyle.textAlign, 'left', '日期值应左对齐，与餐厅输入一致');
       // 不靠原生 maxlength 兜底：先确认没有旧的错误提示，再填合法值
       await rIn.fill('海底捞（五道口店）');
       await tIn.fill('2027-01-02T19:00');

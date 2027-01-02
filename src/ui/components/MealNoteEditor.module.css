@@ -287,6 +287,42 @@
   color-scheme: light;
 }
 
+/* iOS Safari 对 datetime-local 保留原生内容盒：即使写了 box-sizing:border-box，
+   width:100% 仍会把 padding/border 加在外面，原生控件还自带更大的高度并把值居中。
+   这里让普通 div 承担外框与尺寸，原生输入去掉 padding/border/外观后只填满内框。 */
+.dateField {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 46px;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  overflow: hidden;
+  border: 2px solid var(--mn-line);
+  border-radius: 0;
+  background-color: var(--mn-field-bg);
+  box-shadow: none;
+}
+
+.dateField:focus-within {
+  outline: 3px solid var(--mn-focus);
+  outline-offset: 2px;
+}
+
+.dateFieldInvalid {
+  border-color: var(--mn-err-fg);
+  box-shadow: 2px 2px 0 var(--mn-err-fg);
+}
+
+.dateFieldDisabled {
+  border-color: var(--mn-disabled-line);
+  background-color: var(--mn-disabled-bg);
+}
+
 .input::placeholder {
   color: var(--mn-soft);
   opacity: 1;
@@ -313,6 +349,56 @@
   color: var(--mn-disabled-fg);
   opacity: 1;
   cursor: not-allowed;
+}
+
+.dateInput {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--mn-ink);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: left;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.dateInput:focus-visible {
+  outline: none;
+}
+
+.dateInput[aria-invalid='true'] {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.dateInput::-webkit-datetime-edit {
+  padding: 0;
+}
+
+.dateInput::-webkit-date-and-time-value {
+  min-height: 1.35em;
+  text-align: left;
+}
+
+.dateInput::-webkit-calendar-picker-indicator {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  opacity: 1;
+  cursor: pointer;
 }
 
 :global(:root[data-theme='dark']) .onTheme .input {

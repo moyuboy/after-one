@@ -263,18 +263,25 @@ export function MealNoteEditor({
             <label className={styles.label} htmlFor={dinedAtInputId}>
               用餐时间
             </label>
-            <input
-              id={dinedAtInputId}
-              type="datetime-local"
-              className={styles.input}
-              value={draftDinedAt}
-              step={60}
-              disabled={busy}
-              aria-invalid={errorField === 'dinedAt' ? true : undefined}
-              aria-describedby={error !== null ? errorId : undefined}
-              data-testid={testId('dinedAt')}
-              onChange={(event) => changeField('dinedAt', event.target.value)}
-            />
+            {/* iOS Safari 会忽略原生日期时间的 box-sizing 并自带最小宽度/高度；
+                把边框、背景和固定高度放到普通 div 上，原生输入只负责显示与取值。 */}
+            <div
+              className={`${styles.dateField}${errorField === 'dinedAt' ? ` ${styles.dateFieldInvalid}` : ''}${busy ? ` ${styles.dateFieldDisabled}` : ''}`}
+              data-testid={testId('dinedAt-field')}
+            >
+              <input
+                id={dinedAtInputId}
+                type="datetime-local"
+                className={`${styles.input} ${styles.dateInput}`}
+                value={draftDinedAt}
+                step={60}
+                disabled={busy}
+                aria-invalid={errorField === 'dinedAt' ? true : undefined}
+                aria-describedby={error !== null ? errorId : undefined}
+                data-testid={testId('dinedAt')}
+                onChange={(event) => changeField('dinedAt', event.target.value)}
+              />
+            </div>
           </div>
 
           {offline && (
