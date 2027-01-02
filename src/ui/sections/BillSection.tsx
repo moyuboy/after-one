@@ -75,11 +75,10 @@ export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillS
       <div className="container">
         <header className={styles.head}>
           <div>
-            <p className="kicker kicker--light">BATTLE · 本周对账（周日~周四 5 夜）</p>
+            <p className="kicker kicker--light">BATTLE · 本周对账</p>
             <h2 id="bill-title" className={`sectionTitle ${styles.title}`}>这顿，归谁请？</h2>
           </div>
           <div className={styles.metaGroup}>
-            <span className={styles.weekTag}>本周规则 · 周日~周四 5 夜</span>
             <p className={styles.meta}>
               第 {roundLabel} 周 · 已交 {tally.recordedNights} 夜 · 过点共 {totalLate} 次
             </p>
@@ -92,7 +91,7 @@ export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillS
             aria-label={`本周过点次数：摸鱼 ${tally.late.moyu} 次，Owen ${tally.late.owen} 次。${copy.payerId ? `当前买单人：${copy.payerName}。` : copy.payerName + '。'}`}
           >
             <div className={styles.boardBar}>
-              <span className={styles.boardBarText}>WEEK {roundLabel} · VS MODE</span>
+              <span className={styles.boardBarText}>第 {roundLabel} 周 · 本周对账</span>
               <span className={styles.boardBarBlocks} aria-hidden="true">
                 <i />
                 <i />
@@ -118,7 +117,7 @@ export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillS
                   </strong>
                   <span className={styles.scoreUnit}>次</span>
                 </div>
-                <span className={styles.scoreLabel}>1 点后入睡次数</span>
+                  <span className={styles.scoreLabel}>过点次数</span>
                 <span
                   className={`${styles.payerTag} ${payerIsMoyu && settlement.hasRecords ? styles.payerTagActive : ''} ${payerIsMoyu ? '' : styles.payerTagHidden}`}
                   aria-hidden={!payerIsMoyu}
@@ -148,7 +147,7 @@ export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillS
                   </strong>
                   <span className={styles.scoreUnit}>次</span>
                 </div>
-                <span className={styles.scoreLabel}>1 点后入睡次数</span>
+                  <span className={styles.scoreLabel}>过点次数</span>
                 <span
                   className={`${styles.payerTag} ${payerIsOwen && settlement.hasRecords ? styles.payerTagActive : ''} ${payerIsOwen ? '' : styles.payerTagHidden}`}
                   aria-hidden={!payerIsOwen}
@@ -160,7 +159,7 @@ export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillS
 
             <div className={styles.barArea}>
               <div className={styles.barLabels}>
-                <span>本周过点 / 周日~周四有效</span>
+              <span>本周过点</span>
                 <span>{gapText}</span>
               </div>
               <div
@@ -185,7 +184,7 @@ export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillS
 
               {tally.hasRecords && tally.pendingNights > 0 && (
                 <p className={styles.pendingNote}>
-                  还有 {tally.pendingNights} 夜只有一位交了凭证，先按已入账的算；补上后自动重算。
+                还有 {tally.pendingNights} 夜只交了一人，先按已入账的算；补齐后自动重算。
                 </p>
               )}
               {!tally.hasRecords && (
@@ -198,7 +197,7 @@ export function BillSection({ vm, data, offline, onRecord, onOpenReport }: BillS
                 </p>
               )}
               <p className={styles.weekNote}>
-                周五晚、周六晚不计入本周过点；周五 18:00 封账，周日 18:00 自动开新周
+                周五 18:00 封账 · 周日 18:00 开新周；周五晚、周六晚不计
               </p>
             </div>
           </div>

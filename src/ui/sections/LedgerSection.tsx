@@ -137,21 +137,6 @@ function Ticket({
             );
           })}
 
-          <span className={styles.ticketStatus}>
-            <span className={night.recordedCount === 0 ? styles.ticketStatusEmpty : styles.ticketStatusText}>
-              {night.complete
-                ? '凭证齐了'
-                : ownMissing
-                  ? night.recordedCount === 0
-                    ? '这晚你还没入账，可补交'
-                    : '你还没交，可补交'
-                  : night.recordedCount === 0
-                    ? canSubmit
-                      ? '空着，点此补交'
-                      : '这晚空着'
-                    : '还差一位'}
-            </span>
-          </span>
         </span>
 
         {/* 贯穿整卡宽度的底部操作条：一眼看出这张卡能按 */}
@@ -207,7 +192,7 @@ function RecordNight({
                   </span>
                 </span>
               ) : (
-                <span className={styles.recordMissing}>这一夜还没交凭证</span>
+                <span className={styles.recordMissing}>未交</span>
               )}
             </div>
           );
@@ -273,12 +258,12 @@ export function LedgerSection({ vm, data, playerId, onRecord, onOpenNight, onOpe
             <h2 id="ledger-title" className={`sectionTitle ${styles.title}`}>每一夜，都留着存档。</h2>
             <p className="sectionLead">
               {isNotStarted
-              ? '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。开账后记下入睡时间就存进这里，截图选填：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'
+              ? '开账后记下入睡时间就会存档；截图选填。次日 18:00 前（含 18:00）交算按时，晚交标「迟交」。'
                 : isWeekendClosed
                   ? canBackfillNow
-                    ? `本周已封账：已有记录只读；你还有 ${missedNights.length} 个比拼夜没入账，可在 ${nextSunday} 周日 18:00 前点开补交。补交按实际时间标「迟交」并计入本周比分；周五晚、周六晚不纳入过点。`
-                    : '本周已封账：点开存档卡可回看记录与已留截图；周五晚、周六晚不纳入过点。下周日 18:00 自动开启新一周。'
-                  : '本周只算周日~周四 5 个比拼夜，周五晚、周六晚不纳入过点。点开存档卡可看记录、补截图或记时间：不晚于次日 18:00（含整点）交算按时，晚交能补，标个「迟交」。'}
+                    ? `本周已封账：已有记录只读；还有 ${missedNights.length} 个比拼夜没入账，可在 ${nextSunday} 周日 18:00 前点开补交，按实际时间标「迟交」并计入本周。`
+                    : '本周已封账：点开存档卡可回看记录与截图。'
+                  : '点开存档卡可看记录、补截图或改时间；次日 18:00 前（含整点）交算按时，晚交标「迟交」。'}
             </p>
           </div>
 
@@ -342,7 +327,7 @@ export function LedgerSection({ vm, data, playerId, onRecord, onOpenNight, onOpe
                     <b>
                       第 {formatRoundNumber(vm.activeRound.number)} 周 · {formatNumericDate(vm.week.startNight)} 周日 18:00 开账
                     </b>
-                    本周只比拼周日~周四这 5 夜，周五晚、周六晚不纳入。开账后第二天白天，就能来交第一张「屏幕使用时间」凭证。
+                    开账后第二天就能交第一张凭证。
                   </p>
                   <ul className={styles.openingSchedule} aria-label="本周比拼夜预告">
                     {vm.weekNights.map((day) => (
@@ -360,12 +345,12 @@ export function LedgerSection({ vm, data, playerId, onRecord, onOpenNight, onOpe
                     {isWeekendClosed ? (
                       <>
                         <b>第 {formatRoundNumber(vm.activeRound.number)} 周已封账 · 这一周没人交凭证</b>
-                        已有记录不能改；你还没入账的比拼夜可在 {nextSunday} 周日 18:00 前补交，按实际提交时间标「迟交」并计入本周比分。之后自动开启第 {nextWeekNumber} 周。
+                        已有记录不能改；遗漏的比拼夜可在 {nextSunday} 周日 18:00 前补交，标「迟交」并计入本周。之后自动开启第 {nextWeekNumber} 周。
                       </>
                     ) : (
                       <>
                         <b>本周还没开单。</b>
-                        点本周任意一个比拼夜（周日~周四），把第一张「屏幕使用时间」凭证交上；两张存档都写好，这夜才算记齐。周五晚、周六晚不收凭证。
+                        点任意比拼夜交第一张「屏幕使用时间」凭证；两人都交了才算记齐。
                       </>
                     )}
                   </p>
@@ -395,7 +380,7 @@ export function LedgerSection({ vm, data, playerId, onRecord, onOpenNight, onOpe
               ))}
             </ul>
             <p className={styles.gridFoot}>
-              第 {formatRoundNumber(vm.activeRound.number)} 周 · 本周已入账 {activeTally.recordedNights} / 5 夜 · 过点共 {activeTally.totalLate} 次（只计周日~周四）
+              第 {formatRoundNumber(vm.activeRound.number)} 周 · 已入账 {activeTally.recordedNights} / 5 夜 · 过点共 {activeTally.totalLate} 次
             </p>
           </div>
         ) : (
@@ -452,7 +437,7 @@ export function LedgerSection({ vm, data, playerId, onRecord, onOpenNight, onOpe
 
             {!selectedIsActive && (
               <p className={styles.archivedNote}>
-                这一周已经封账，记录与截图只读；想交本周凭证请切回当前周（每周日 18:00 自动开启新一周，无需手动开新周）。
+                这一周已经封账，记录与截图只读。
               </p>
             )}
 

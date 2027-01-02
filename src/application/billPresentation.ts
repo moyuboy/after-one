@@ -20,7 +20,7 @@ export function getBillCopy(settlement: Settlement, weekStatus: WeekPhase = 'ope
       return {
         payerName: '还没开账',
         payerId: null,
-        verdict: '新一周还没开账，先不讨债。周日 18:00 正式开账后，交了第一张凭证再来算这顿归谁。',
+        verdict: '新一周还没开账，先不讨债。周日 18:00 开账后，交了第一张凭证再来算。',
         title: '等开账',
       };
     }
@@ -28,14 +28,14 @@ export function getBillCopy(settlement: Settlement, weekStatus: WeekPhase = 'ope
       return {
         payerName: '还没开张',
         payerId: null,
-        verdict: '这一周暂时还没人入账，先不讨债。周末休息，但你还没交的比拼夜可在下周日 18:00 前补交；之后自动开新一周。',
+        verdict: '这一周没人入账，不讨债。周末休息；遗漏的比拼夜可在下周日 18:00 前补交，之后开新一周。',
         title: '周末休息',
       };
     }
     return {
       payerName: '还没开张',
       payerId: null,
-      verdict: '先交第一张凭证，账单才有人认领。老规矩还在：平局算摸鱼的。',
+      verdict: '先交第一张凭证，账单才有人认领。',
       title: '还没落座',
     };
   }
@@ -48,7 +48,7 @@ export function getBillCopy(settlement: Settlement, weekStatus: WeekPhase = 'ope
     return {
       payerName,
       payerId: payer,
-      verdict: `${moyu} : ${owen}，平局。按老规矩，这顿摸鱼请。菜单让 Owen 先看。`,
+      verdict: `${moyu} : ${owen}，平局。按老规矩，这顿摸鱼请。`,
       title: '老规矩本人',
     };
   }
@@ -57,7 +57,7 @@ export function getBillCopy(settlement: Settlement, weekStatus: WeekPhase = 'ope
     return {
       payerName,
       payerId: payer,
-      verdict: `摸鱼比 Owen 多熬了 ${settlement.gap} 晚。这顿摸鱼请，Owen，菜单慢慢看。`,
+      verdict: `摸鱼比 Owen 多熬了 ${settlement.gap} 晚。这顿摸鱼请。`,
       title: '账单快递员',
     };
   }
@@ -65,7 +65,7 @@ export function getBillCopy(settlement: Settlement, weekStatus: WeekPhase = 'ope
   return {
     payerName,
     payerId: payer,
-    verdict: `Owen 比摸鱼多熬了 ${settlement.gap} 晚。这顿 Owen 请，摸鱼，别跟请客的人客气。`,
+    verdict: `Owen 比摸鱼多熬了 ${settlement.gap} 晚。这顿 Owen 请。`,
     title: '开饭报幕员',
   };
 }

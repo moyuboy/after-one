@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { PLAYER_META, PLAYERS, type PlayerId } from '../../domain/model';
 import type { Result } from '../../application/ports';
 import { Brand } from '../components/Brand';
-import { IconArrowRight, IconMoon, IconRefresh, IconSeat, IconStar, IconSun } from '../components/Icons';
+import { IconArrowRight, IconMoon, IconRefresh, IconSeat, IconSun } from '../components/Icons';
 import { PixelDuoScene, PixelFullBody, PixelMoyu } from '../components/PixelAvatars';
 import { useTheme } from '../hooks/useTheme';
 import styles from './Gates.module.css';
@@ -64,12 +64,12 @@ export function InviteGate({ message, onSubmit }: InviteGateProps) {
             <span className={styles.marked}>一张夜账。</span>
           </h1>
           <p className={styles.lead}>
-            摸鱼和 Owen 的 2 号桌：每周日~周四比拼早睡，周五晚周六晚熬夜不计。凌晨 01:01 起算过点，次数多的人请吃饭，平局摸鱼请；每周日 18:00 自动开新一周，第二天白天记下入睡时间，截图选填、忘了也能入账。
+            摸鱼和 Owen 的 2 号桌：一周 5 夜，谁熬得晚谁请客。
           </p>
           <p className={styles.mobileRuleLine}>周日至周四 5 夜比拼 · 01:01 起算过点 · 平局摸鱼请 · 周末可补交遗漏</p>
           <ul className={styles.facts} aria-label="2号桌的三条规矩">
             <li><b>01</b><span>周日至周四 5 夜比拼早睡；周五 18:00 封账后已有记录只读，本人遗漏的比拼夜仍可在周日 18:00 前补交。</span></li>
-            <li><b>02</b><span>01:00 整不算、01:01 起算过点；次日 18:00 前记下入睡时间算按时。截图选填，忘了也能只记时间。</span></li>
+            <li><b>02</b><span>01:00 整不算，01:01 起算过点；次日 18:00 前记下入睡时间算按时，截图选填。</span></li>
             <li><b>03</b><span>次数多的人请客，平局（含 0:0）摸鱼请；周五晚、周六晚熬夜不计数。</span></li>
           </ul>
           <div className={styles.sceneDesktop} aria-hidden="true">
@@ -164,7 +164,7 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
           <p className="kicker">选择你的角色 · SELECT PLAYER</p>
           <h1 className={styles.identityTitle}>先认领<span className={styles.marked}>你的座位。</span></h1>
           <p className={styles.lead}>
-            这台设备是谁在用？只决定新交的凭证记在谁名下；之后随时能在右上角「账本」里换座。
+            这台设备谁在用？之后可在右上角账本管理里换座。
           </p>
         </div>
 
@@ -193,7 +193,6 @@ export function IdentityGate({ onPick }: { onPick: (playerId: PlayerId) => void 
                   {index === 0 ? '白毛' : '鹿角'}
                 </span>
               </span>
-              <span className={styles.seatHint} aria-hidden="true">点我选择</span>
               <span className={styles.seatAction}>
                 <span>我是{PLAYER_META[id].name}</span>
                 <IconArrowRight size={16} />
@@ -253,7 +252,7 @@ export function ErrorScreen({ message, busy, onRetry, onReenter }: ErrorScreenPr
         <p className={`kicker ${styles.errorKicker}`}>LEDGER UNAVAILABLE / 暂时断线</p>
         <h1 className={styles.errorTitle}>账本暂时没翻开。</h1>
         <p className={styles.errorText}>
-          {message || '现在连不上账本。请检查网络后再试一次；已经入座的账本不会因为这次失败而丢失。'}
+          {message || '连不上账本，请检查网络后再试；已入座的账本不会丢。'}
         </p>
         <div className={styles.errorActions}>
           <button type="button" className="btn btn--primary" disabled={busy} onClick={onRetry}>
@@ -264,10 +263,6 @@ export function ErrorScreen({ message, busy, onRetry, onReenter }: ErrorScreenPr
             换一张邀请函
           </button>
         </div>
-        <p className={styles.errorFoot}>
-          <IconStar size={14} aria-hidden="true" />
-          没有缓存可以看的时候，2 号桌不会假装账本是空的。
-        </p>
       </div>
     </div>
   );

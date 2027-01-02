@@ -443,14 +443,14 @@ function EvidenceSheetForm({
             <>
               <p className={styles.weekNoticeTitle}>本周已封账 · 周末休息</p>
               <p className={styles.weekNoticeText}>
-                周末封账休息中：本周比拼结果已定格。周五晚和周六晚不纳入比拼，安心睡懒觉；下周日 18:00 自动开启新一周。
+                本周结果已定格；下周日 18:00 自动开启新一周。
               </p>
             </>
           ) : (
             <>
               <p className={styles.weekNoticeTitle}>新一周还没开账</p>
               <p className={styles.weekNoticeText}>
-                第 {formatRoundNumber(round.number)} 周尚未开账：周日晚 18:00 正式开账，周日夜过后白天就能交第一张凭证啦。
+                第 {formatRoundNumber(round.number)} 周尚未开账：周日 18:00 开账，之后即可交第一张凭证。
               </p>
               <p className={styles.weekNoticeMeta}>
                 开账时间：{formatMonthDay(vm.week.startNight)}（{formatNumericDate(vm.week.startNight)} 周日）18:00
@@ -476,19 +476,14 @@ function EvidenceSheetForm({
         >
           <p className={styles.weekNoticeTitle}>周末可补交遗漏 · 已有记录不能改</p>
           <p className={styles.weekNoticeText}>
-            这一夜你还没有入账，可以在本周日 18:00 前补记时间（截图选填）。补交只新增这一条，不会改动已交记录；会按实际时间标为「迟交」，照常计入本周比分与全勤。
+            这一夜尚未入账：可在本周日 18:00 前补记，只新增这一条，不改已交记录；按实际时间标为「迟交」，照常计入本周比分与全勤。
           </p>
-          <p className={styles.weekNoticeMeta}>已有记录的夜晚仍只读；周五、周六不纳入比拼，也不能补交往日归档周。</p>
+          <p className={styles.weekNoticeMeta}>已有记录的夜晚只读；仅限本周遗漏的比拼夜。</p>
         </section>
       )}
 
       {!formAvailable ? (
         <div className={styles.closedWeekFoot}>
-          <p>
-            {vm.week.status === 'weekend_closed'
-              ? '本周凭证已经定格，不能再交、改或撤回；夜账里仍可回看每一夜的记录与已留截图。'
-              : '开账前没有可填的内容，也还不讨债。到点后再来交第一张凭证，先睡个好觉。'}
-          </p>
           <button type="button" className="btn btn--primary" onClick={closeSheet}>
             {vm.week.status === 'weekend_closed' ? '回去看本周结果' : '知道了，等周日开账'}
           </button>
@@ -568,7 +563,7 @@ function EvidenceSheetForm({
                   ? '周末补交只开放给尚未入账的比拼夜；这一夜已有记录，只读查看。'
                   : '交凭证窗口当前关闭，这里只读展示当晚内容。'
               : backfillAllowed
-                ? '补交这一夜 · 仅新增尚未入账的记录，不改已有记录'
+                ? '补交这一夜，只新增这一条'
               : lockNight
                 ? '改这一夜；要换夜可合上后点其他夜的小票。'
                 : isCurrentNight
@@ -765,7 +760,7 @@ function EvidenceSheetForm({
               </span>
               <span className={styles.uploadText}>
                 <b>{processing ? '正在压缩截图…' : '选一张屏幕使用时间截图（选填）'}</b>
-                <small>忘了截图也没关系，直接填时间也能入账。支持 PNG / JPG / HEIC</small>
+                <small>支持 PNG / JPG / HEIC</small>
               </span>
               <span className={styles.uploadActionTag} aria-hidden="true">
                 {processing ? '压缩中…' : '点这选图（可选）▶'}
@@ -778,7 +773,7 @@ function EvidenceSheetForm({
           )}
           {!image && (
             <p className={styles.privacyNote}>
-              {existing ? '＊ 截图选填；有图存在受保护的云存储里，只在 2 号桌内查看。' : '＊ 没截图也能直接入账；有图更清楚，只在 2 号桌内查看，可先裁掉不想让对方看到的通知。'}
+              ＊ 截图只存在受保护的云存储，仅 2 号桌可见；可先裁掉不想让对方看到的通知。
             </p>
           )}
         </section>

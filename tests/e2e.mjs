@@ -811,7 +811,7 @@ async function main() {
       await waitPayer(pageB, '摸鱼');
       await waitText(pageB.locator('[data-testid="bill-slip"]'), '摸鱼比 Owen 多熬了 1 晚');
       const revokedTicket = pageB.locator('[data-testid="night-ticket-2026-12-21"]');
-      await waitText(revokedTicket, '空着，点此补交');
+      await waitText(revokedTicket, '去补凭证');
       // 对方（摸鱼）的凭证一张没少：云端摸鱼仍是 3 张（12-20、12-23 两张？实际 12-23、12-20 共 2 张），Owen 剩 2 张（12-22、12-23）。
       const afterDoc = cloudDocSnapshot();
       const activeRecords = afterDoc.data.records.filter((r) => r.roundId === INITIAL_ROUND_ID);

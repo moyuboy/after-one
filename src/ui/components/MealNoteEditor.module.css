@@ -11,11 +11,11 @@
   min-width: 0;
   max-width: 100%;
   margin-top: 10px;
-  padding: 7px 10px 10px 11px;
-  border: 2px solid var(--mn-line);
-  border-left: 5px solid var(--mn-accent);
-  border-radius: 0;
-  background: var(--mn-bg);
+  padding: 10px 0 2px;
+  border: 0;
+  border-top: 1px dashed var(--mn-separator);
+  background: transparent;
+  box-shadow: none;
   color: var(--mn-ink);
   font-family: var(--font-body);
   font-size: 13px;
@@ -32,6 +32,7 @@
   --mn-line: #261c18;
   --mn-field-bg: #fff2d6;
   --mn-accent: #d97724;
+  --mn-separator: #cdb28c;
   --mn-shadow-color: #261c18;
   --mn-focus: #1d6fb8;
   --mn-btn-bg: #fff9eb;
@@ -58,6 +59,7 @@
   --mn-line: #8f88b8;
   --mn-field-bg: #232240;
   --mn-accent: #ffc928;
+  --mn-separator: #77719c;
   --mn-shadow-color: #090812;
   --mn-focus: #6ecbf5;
   --mn-btn-bg: #2e2c52;
@@ -85,6 +87,7 @@
   --mn-line: #261c18;
   --mn-field-bg: #fff2d6;
   --mn-accent: #d97724;
+  --mn-separator: #bfa07a;
   --mn-shadow-color: #261c18;
   --mn-focus: #1d6fb8;
   --mn-btn-bg: #fff9eb;

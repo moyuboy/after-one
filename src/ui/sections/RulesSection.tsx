@@ -64,12 +64,8 @@ export function RulesSection() {
                 </div>
                 <h3 className={styles.ruleTitle}>周日至周四，<br />5 个夜比拼。</h3>
                 <p className={styles.ruleBody}>
-                  周一到周五要上班，所以周日晚上到周四晚上要早睡；这 5 个夜里凌晨 01:00 后入睡记过点 1 次。第二天白天（不晚于次日 18:00）记下入睡时间即可入账，iPhone「屏幕使用时间」截图选填，忘了也能交；晚交也能补盖「迟交」章。
+                  这 5 个夜里，01:00 后入睡记过点 1 次。第二天不晚于 18:00 记下入睡时间即入账；截图选填，晚交也能补，标「迟交」。
                 </p>
-                <div className={styles.ruleFoot}>
-                  <span className={styles.dotRule} aria-hidden="true" />
-                  比拼夜 · 周日 / 周一 / 周二 / 周三 / 周四
-                </div>
               </article>
 
               <article className={`${styles.rule} ${styles.ruleItemB}`}>
@@ -89,12 +85,8 @@ export function RulesSection() {
                   <em className={styles.cutoffLate}>过点 +1</em>
                 </div>
                 <p className={styles.ruleBody}>
-                  凌晨 01:00 整不算，01:01 起算过点。看的是分钟，不四舍五入；在比拼夜（周日~周四）内，01:01 之后入睡就记过点 1 次。
+                  只看分钟，不四舍五入；比拼夜 01:01 起入睡记 1 次。
                 </p>
-                <div className={styles.ruleFoot}>
-                  <span className={styles.dotRule} aria-hidden="true" />
-                  只看分钟，不四舍五入
-                </div>
               </article>
 
               <article className={`${styles.rule} ${styles.ruleItemC}`}>
@@ -107,20 +99,16 @@ export function RulesSection() {
                 </div>
                 <h3 className={styles.ruleTitle}>周五周六不比拼，<br />周日自动开新周。</h3>
                 <p className={styles.ruleBody}>
-                  周五 18:00 封账结算本周：次数多的人请客，平局（含已开账的 0:0）摸鱼请，空账「还没开张」不讨债。周五晚和周六晚不计数、不能交凭证；封账后已有记录不能改或撤回，但本人还没入账的比拼夜可在周日 18:00 前补交（按实际时间标「迟交」，照常计入原周）。周日 18:00 自动开启新一周，旧周归档只读。
+                  周五 18:00 封账：过点多的请客，平局（含已开账 0:0）摸鱼请，空账不讨债。周五晚、周六晚不计数；封账后已有记录只读，遗漏的比拼夜可在周日 18:00 前补交，按实际时间标「迟交」并计入原周。周日 18:00 自动开新周，旧周只读。
                 </p>
-                <div className={styles.ruleFoot}>
-                  <span className={styles.dotRule} aria-hidden="true" />
-                  到点自动开，不用手动重开
-                </div>
               </article>
             </div>
 
             <aside className={styles.note}>
               <span className={styles.noteTape}>备注</span>
               <p>
-                <b>周末休息，但遗漏仍可补交 · 每周日 18:00 自动更新。</b>
-                周五 18:00 封账后已有记录只读：不能改时间、重交或撤回；周五晚、周六晚随便熬夜不记账。本人还没入账的周日~周四比拼夜，可在下周日 18:00 前补交，只新增那一夜，按实际时间盖「迟交」章并计入原周比分。到下周日 18:00 自动封账留档、开启下一周（第 N+1 周），旧周的时间记录和已留截图在「全部记录」里随时回看。
+                <b>遗漏仍可补交，已有记录只读。</b>
+                补交只新增那一夜，按实际时间标「迟交」，仍计入原周；旧周在「全部记录」里随时回看。
               </p>
             </aside>
           </>

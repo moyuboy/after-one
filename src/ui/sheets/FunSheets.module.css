@@ -1358,10 +1358,9 @@
 
 .ticketStatus {
   margin: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--fs-calm-line);
-  border-radius: 0;
-  background: var(--fs-calm-bg);
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--fs-calm-fg);
   font-size: 12px;
   font-weight: 700;

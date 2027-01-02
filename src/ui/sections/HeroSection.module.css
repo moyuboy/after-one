@@ -364,13 +364,13 @@
   white-space: nowrap;
 }
 
-/* 本轮买单结论：固定暖黄实色底块 + 固定深字；去黑框、去硬阴影 */
+/* 本轮买单结论：固定暖黄实色底块 + 固定深字；无框、无硬阴影 */
 .verdictBox {
   --ink: #261c18;
   --ink-soft: #4a3328;
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid #e8be55;
+  border: 0;
   background: #ffd964;
   color: #261c18;
   box-shadow: none;
@@ -574,7 +574,7 @@
   color: inherit;
 }
 
-/* 每人一行状态区：浅底色槽（无投影），不是按钮 */
+/* 每人一行状态区：分隔线清单（无框、无投影），不是按钮 */
 .row {
   display: flex;
   align-items: center;
@@ -582,9 +582,10 @@
   flex-wrap: wrap;
   gap: 6px 8px;
   min-height: 46px;
-  padding: 5px 8px;
-  border: 1px solid var(--ink-line);
-  background: var(--paper-3);
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px dotted var(--ink-line);
+  background: transparent;
   box-shadow: none;
   border-radius: 0;
 }
@@ -1094,9 +1095,10 @@
   }
 
   .mobileAboutBody {
-    padding: 10px 12px 12px;
-    border: 1px solid var(--ink-line);
-    background: var(--paper-2);
+    padding: 10px 2px 4px;
+    border: 0;
+    border-top: 1px dashed var(--ink-line);
+    background: transparent;
     color: var(--ink-soft);
     font-size: 12px;
     line-height: 1.75;

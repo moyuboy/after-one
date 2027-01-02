@@ -149,7 +149,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
   function changeSeat(nextPlayer: PlayerId) {
     if (nextPlayer === state.playerId) return;
     store.setPlayerId(nextPlayer);
-    setNotice(`已换到${PLAYER_META[nextPlayer].name}的座位。之后交的凭证会记在这位名下，之前交过的不会改。`);
+      setNotice(`已换到${PLAYER_META[nextPlayer].name}的座位；之后交的凭证记在这位名下。`);
   }
 
   const shownInviteUrl = newInviteUrl ?? fallbackInviteUrl;
@@ -185,13 +185,6 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
         </button>
       </div>
 
-      <div className={styles.settingsIntro}>
-        <span className={styles.introMark} aria-hidden="true">＊</span>
-        <p>
-          这台设备只记住邀请函、你的座位和一份账本缓存；交凭证需要联网。上传的截图存在受保护的云存储里，不公开展示，也不会进入浏览器缓存。
-        </p>
-      </div>
-
       <div className={styles.settingsStats} aria-label="当前账本概况">
         <div className={styles.statBox}>
           <span>当前周次</span>
@@ -223,7 +216,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
         <section className={styles.settingRow}>
           <div className={styles.settingText}>
             <h3>这台设备是谁在拿</h3>
-            <p>只影响新交的凭证记在谁名下。不是登录，也不是锁死身份；换座之后，上一张凭证仍属于原来那位。</p>
+            <p>只影响新交的凭证记在谁名下；换座不改旧凭证的归属。</p>
           </div>
           <div className={styles.identityChoices} role="group" aria-label="切换这台设备的座位">
             {PLAYERS.map((id) => (
@@ -245,7 +238,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
         <section className={styles.settingRow}>
           <div className={styles.settingText}>
             <h3>邀请函</h3>
-            <p>同一张邀请函才能进同一张桌子。只私聊发给对方，不要发到群里或公开。换新后旧链接立刻失效，账本与截图不动。</p>
+            <p>同一张邀请函进同一张桌子；换新后旧链接立即失效，账本与截图不动。</p>
           </div>
           <div className={styles.settingActions}>
             <button
@@ -327,9 +320,9 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
               </span>
             </p>
             <ul className={styles.weekRhythmRules}>
-              <li>① 周一到周五要上班，所以周日、周一、周二、周三、周四晚上熬夜算过点</li>
+              <li>① 周日、周一、周二、周三、周四晚熬夜算过点</li>
               <li>② 周五晚、周六晚不纳入比拼；周五 18:00 封账后已有记录只读，本人还没入账的比拼夜可在周日 18:00 前补交</li>
-              <li>③ 每周日 18:00 自动开启新一周，旧周记录自动留档只读；补交只新增缺失的比拼夜，不改已有记录</li>
+              <li>③ 每周日 18:00 自动开启新一周，旧周只读；补交只新增缺失的比拼夜，不改已有记录</li>
             </ul>
           </div>
         </section>
@@ -337,7 +330,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
         <section className={`${styles.settingRow} ${styles.settingRowLast}`}>
           <div className={styles.settingText}>
             <h3>离开这张桌子</h3>
-            <p>只是让这台设备退出登录态：清掉本机的邀请函、身份与缓存。云端账本、截图与当前周完全不动，下次拿邀请函重新入座。</p>
+            <p>清掉本机的邀请函、身份与缓存；云端账本、截图与当前周不动。下次拿邀请函重新入座。</p>
           </div>
           <div className={styles.settingActions}>
             <button
@@ -355,7 +348,7 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
       </div>
 
       <p className={styles.settingsFoot}>
-        当前是 {PLAYER_META[state.playerId ?? 'moyu'].name} 的座位 · 所有时间按北京时间（UTC+8）记 · 规则版本 v1
+            当前是 {PLAYER_META[state.playerId ?? 'moyu'].name} 的座位 · 所有时间按北京时间（UTC+8）记
       </p>
     </>
   );

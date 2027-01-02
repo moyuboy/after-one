@@ -561,7 +561,7 @@ function AppView() {
           <div className={styles.footerCols}>
             <div>
               <span className={styles.footerLabel}>桌号</span>
-              <p>2 号桌 · 第 {roundLabel} 周 · 固定两位常客</p>
+              <p>2 号桌 · 第 {roundLabel} 周</p>
             </div>
             <div>
               <span className={styles.footerLabel}>时区</span>
@@ -569,7 +569,7 @@ function AppView() {
             </div>
             <div>
               <span className={styles.footerLabel}>私密</span>
-              <p>只给摸鱼和 Owen 的私有账本看，不公开展示</p>
+              <p>只给摸鱼和 Owen 看，不公开</p>
             </div>
           </div>
         </div>

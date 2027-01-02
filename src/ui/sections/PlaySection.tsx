@@ -403,12 +403,9 @@ export function PlaySection({
               <li>
                 <span className={styles.previewNo}>04</span>
                 <b>开饭事务所</b>
-                <span className={styles.previewDesc}>饭票存根 + 这顿吃什么</span>
+                <span className={styles.previewDesc}>饭票、请客记录与菜单</span>
               </li>
             </ul>
-            <p className={styles.previewHint}>
-              开账后才会出现交互按钮；每周日 18:00 自动清零，只图一乐，不改过点次数，也不换买单人。
-            </p>
           </div>
 
           <div className={styles.footerBar}>
@@ -454,9 +451,6 @@ export function PlaySection({
         <div className={styles.awards} data-testid="weekly-awards" role="group" aria-label="本周之最">
           <div className={styles.awardsHead}>
             <span className={styles.awardsTitle}>本周之最</span>
-            <span className={styles.awardsCode} aria-hidden="true">
-              WEEKLY BEST
-            </span>
           </div>
           {awards.hasRecords ? (
             <ul className={styles.awardChips}>
@@ -531,11 +525,8 @@ export function PlaySection({
                 <h3 id="play-prediction-title" className={styles.cardTitle}>
                   本周预言家
                 </h3>
-                <span className={styles.cardCode} aria-hidden="true">
-                  FORECAST
-                </span>
               </div>
-              <p className={styles.cardDesc}>开账后押一票：这周谁请客？押完封票，周末封账揭晓。</p>
+              <p className={styles.cardDesc}>押一票猜这周谁请客，封票后周末揭晓。</p>
             </header>
 
             {revealed ? (
@@ -643,13 +634,8 @@ export function PlaySection({
                 <h3 id="play-sticker-title" className={styles.cardTitle}>
                   本周贴纸
                 </h3>
-                <span className={styles.cardCode} aria-hidden="true">
-                  STICKERS
-                </span>
               </div>
-              <p className={styles.cardDesc}>
-                每周挑一张预设贴纸贴在首屏小票上；开放期间可以换，周末封账后定格。
-              </p>
+              <p className={styles.cardDesc}>挑一张贴首屏；封账前可换，封账后定格。</p>
             </header>
 
             <div className={styles.stickerShowcase}>
@@ -709,14 +695,9 @@ export function PlaySection({
                     );
                   })}
                 </div>
-                <p className={styles.cardNote}>开放期间可以随时换；周末封账后，贴纸会定格在首屏小票上。</p>
                 {offline && <p className={styles.offlineTip}>离线中：先联网，才能换贴纸。</p>}
               </>
-            ) : (
-              <p className={styles.cardNote}>
-                周末封账，本周贴纸已定格。
-              </p>
-            )}
+            ) : null}
           </article>
 
           {/* D. 早睡契约 */}
@@ -733,13 +714,8 @@ export function PlaySection({
                 <h3 id="play-goal-title" className={styles.cardTitle}>
                   早睡契约
                 </h3>
-                <span className={styles.cardCode} aria-hidden="true">
-                  PROMISE
-                </span>
               </div>
-              <p className={styles.cardDesc}>
-                每周可选一个个人小目标，只跟自己较劲，不换买单人、不加过点。
-              </p>
+              <p className={styles.cardDesc}>给自己定个小目标，只跟自己较劲。</p>
             </header>
 
             <div className={styles.goalList}>
@@ -819,11 +795,11 @@ export function PlaySection({
                     <span className={styles.goalOptionHint}>这周先不跟自己较劲，轻松一点。</span>
                   </button>
                 </div>
-                <p className={styles.cardNote}>再点一次已选中的目标，或点「不设目标」，都可以取消本周契约。</p>
+                <p className={styles.cardNote}>再点一次已选目标即可取消。</p>
                 {offline && <p className={styles.offlineTip}>离线中：先联网，才能定契约。</p>}
               </>
             ) : (
-              <p className={styles.cardNote}>周末封账，本周契约已结算，下周开账再立新约。</p>
+              <p className={styles.cardNote}>本周已结算，下周开账再立约。</p>
             )}
           </article>
 
@@ -841,15 +817,11 @@ export function PlaySection({
                 <h3 id="play-meal-title" className={styles.cardTitle}>
                   开饭事务所
                 </h3>
-                <span className={styles.cardCode} aria-hidden="true">
-                  KITCHEN
-                </span>
               </div>
-              <p className={styles.cardDesc}>一张饭票、一台老虎机：都等账单定格后开张，只图一乐，不进主账。</p>
+              <p className={styles.cardDesc}>封账后兑现饭票、摇出菜单。</p>
             </header>
 
             <section className={styles.ticketBlock} data-testid="meal-ticket" aria-label="饭票存根">
-              <h4 className={styles.subTitle}>饭票存根</h4>
               {hasRecords ? (
                 <>
                   <div className={`${styles.ticket} ${meal ? styles.ticketDone : ''}`}>
@@ -914,9 +886,6 @@ export function PlaySection({
               aria-busy={spinning}
             >
               <h4 className={styles.subTitle}>这顿吃什么</h4>
-              <p className={styles.slotDesc}>
-                账单定格后，两个人谁想摇都可以：这顿听天由命，还是再摇一次。
-              </p>
               {menuReady ? (
                 <>
                   <div
@@ -1001,7 +970,7 @@ export function PlaySection({
             </button>
           </div>
           <p className={styles.footerNote}>
-            每周日 18:00 自动清零；这一周的预言、贴纸、契约、菜单和饭票都会收进周报与年鉴。
+            每周日 18:00 自动清零。
           </p>
         </div>
       </div>

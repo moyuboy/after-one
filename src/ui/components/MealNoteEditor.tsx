@@ -341,7 +341,7 @@ export function MealNoteEditor({
           )}
           {saved && (
             <p className={styles.saved} role="status" data-testid={testId('saved')}>
-              已记下，这一顿有回忆了。
+              已记下。
             </p>
           )}
         </div>

@@ -17,7 +17,7 @@ import {
   weekdayLabel,
 } from '../../domain/night';
 import { isLateNight } from '../../domain/rules';
-import { isCompetingWeekday, weekdayOfDate } from '../../domain/week';
+import { isCompetingWeekday } from '../../domain/week';
 import { getBillCopy } from '../../application/billPresentation';
 import {
   getAvatarAccessories,
@@ -151,23 +151,22 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
   const hasStickers = PLAYERS.some((id) => stickerChoice(stickers?.[id]) !== undefined);
   const currentWeekday = weekdayLabel(vm.currentNight);
   const currentNightCompetes = isCompetingWeekday(vm.currentNight);
-  const weekDayIndex = weekdayOfDate(vm.currentNight) + 1;
 
   let currentNightNote: string;
   if (weekStatus === 'weekend_closed') {
     const nextSunday = formatNumericDate(addDays(vm.week.startNight, 7));
     currentNightNote = canBackfillNow
-      ? `本周已封账，已有记录不能改；你还有 ${missedNights.length} 个比拼夜没入账，可在 ${nextSunday} 周日 18:00 前补交（按实际时间标「迟交」），之后自动开启下一周。`
-      : `本周已封账：周五晚、周六晚不纳入比拼；${nextSunday} 周日 18:00 自动开启下一周。`;
+      ? `本周已封账，已有记录只读；还有 ${missedNights.length} 个比拼夜没入账，可在 ${nextSunday} 周日 18:00 前补交（标「迟交」）。`
+      : `本周已封账；${nextSunday} 周日 18:00 自动开启下一周。`;
   } else if (weekStatus === 'not_started') {
-    currentNightNote = `距开账还有 ${formatCountdown(vm.now, vm.week.startInstant)} · ${formatNumericDate(vm.week.startNight)} 周日 18:00 开账，本周只比拼周日~周四 5 夜。`;
+    currentNightNote = `距开账还有 ${formatCountdown(vm.now, vm.week.startInstant)} · ${formatNumericDate(vm.week.startNight)} 周日 18:00 开账。`;
   } else {
     const ownNote = ownRecord
-      ? `你已交：${sleepClockParts(ownRecord.sleptAt).clock}，${isLateNight(ownRecord.sleptAt) ? '过点 +1' : '准点'}。`
-      : '你还没交凭证，白天补昨夜可从下方夜账进入。';
+      ? `你已交 ${sleepClockParts(ownRecord.sleptAt).clock}，${isLateNight(ownRecord.sleptAt) ? '过点 +1' : '准点'}。`
+      : '你还没交，可从夜账补记。';
     const nightNote = currentNightCompetes
-      ? `本周比拼第 ${weekDayIndex} 天 / 本周只算周日~周四 5 个夜，今晚${currentWeekday}夜算比拼夜（01:00 整不算，01:01 起算过点）。`
-      : `本周只算周日~周四 5 个夜，今晚${currentWeekday}夜是早睡夜，不计入过点。`;
+      ? `今晚${currentWeekday}算比拼夜：01:01 起算过点。`
+      : `今晚${currentWeekday}不算比拼夜。`;
     currentNightNote = `${nightNote}${ownNote}`;
   }
 
@@ -196,7 +195,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
 
           <div className={styles.desktopHeroDetails}>
             <p className={styles.heroLead}>
-              摸鱼和 Owen 的入睡时间，都存进这张卡带。周日至周四共 5 个夜比拼早睡，周五晚、周六晚熬夜不算；第二天白天记下入睡时间，<span className={styles.nowrap}>「屏幕使用时间」</span>截图选填，忘了也能入账。周日 18:00 自动开新一周。
+              第二天白天记下入睡时间，<span className={styles.nowrap}>「屏幕使用时间」</span>截图选填；周日 18:00 自动开新一周。
             </p>
 
             <div className={styles.heroSteps} aria-label="玩法分三步">
@@ -376,14 +375,12 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
                   )}
                 </div>
 
-                <p className={styles.saveFoot}>截图选填 · 过 01:00 才算加餐</p>
               </div>
             </aside>
           </div>
 
           {/* 手机端首屏下方：双人合照卡（以露出完整头部为准） */}
           <div className={styles.mobileSceneWrap}>
-            <p className={styles.mobileSceneCaption} aria-hidden="true">— 2号桌 · 两位常客 —</p>
             <div className={styles.mobileSceneBanner}>
               <PixelDuoScene compact className={styles.duoCompact} />
             </div>
@@ -400,10 +397,7 @@ export function HeroSection({ vm, data, playerId, offline, onRecord, onOpenNight
             </summary>
             <div className={styles.mobileAboutBody}>
               <p>
-              周日~周四 5 夜比拼，周五晚、周六晚不计入过点；周五 18:00 封账，周日 18:00 自动开新周。第二天白天记下这一夜几点睡，「屏幕使用时间」截图选填；01:00 整不算，01:01 起算过点。
-              </p>
-              <p>
-                过点次数更多的一方请吃饭；平局（含开账后的 0:0）按老规矩算摸鱼请。不晚于次日 18:00 交算按时，晚交能补，记「迟交」。周五 18:00 封账后已有记录不能改，遗漏的比拼夜仍可在周日 18:00 前补交。
+                周日~周四比拼，过点多的人请客（平局、含 0:0 归摸鱼）；01:00 整不算，01:01 起算。截图选填，晚交能补。
               </p>
               <a href="#ledger" className={styles.mobileJumpLink}>
                 {weekStatus === 'open' ? '去夜账明细补昨夜 ▶' : weekStatus === 'not_started' ? '看开账安排 ▶' : '翻本周夜账 ▶'}

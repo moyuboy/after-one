@@ -58,12 +58,11 @@
 
 /* —— A. 本周之最条 —— */
 .awards {
-  margin-bottom: 22px;
-  padding: 12px 14px 14px;
-  border: 3px solid var(--ink);
-  border-radius: 0;
-  background: var(--paper-2);
-  box-shadow: var(--pixel-shadow-lg);
+  margin-bottom: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink);
 }
 
@@ -77,11 +76,9 @@
 
 .awardsTitle {
   display: inline-block;
-  padding: 1px 8px;
-  border: 2px solid #261c18;
-  border-radius: 0;
+  padding: 2px 9px;
+  border: 0;
   background: #ffd964;
-  box-shadow: 2px 2px 0 #261c18;
   color: #261c18;
   font-family: var(--font-display);
   font-size: 14px;
@@ -108,11 +105,10 @@
 .awardChip {
   display: inline-block;
   max-width: 100%;
-  padding: 5px 10px;
-  border: 1px solid var(--ink-line);
-  border-left: 5px solid #ffc928;
-  border-radius: 0;
-  background: var(--paper-3);
+  padding: 3px 0 3px 9px;
+  border: 0;
+  border-left: 3px solid #ffc928;
+  background: transparent;
   color: var(--ink);
   font-size: 12px;
   line-height: 1.6;
@@ -189,7 +185,7 @@
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 0 28px;
   align-items: stretch;
 }
 
@@ -198,24 +194,12 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 16px 16px 18px;
-  border: 3px solid var(--ink);
-  border-radius: 0;
-  background: var(--paper-2);
-  box-shadow: var(--pixel-shadow-lg);
+  padding: 16px 0 24px;
+  border: 0;
+  border-top: 2px dashed var(--ink-line);
+  background: transparent;
+  box-shadow: none;
   color: var(--ink);
-}
-
-/* 卡片顶部一条像素色带：给四张卡一点柜机分区感，不参与交互识别。 */
-.card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 5px;
-  background: var(--card-accent, #ffc928);
-  pointer-events: none;
 }
 
 .cardPrediction {
@@ -250,19 +234,15 @@
 }
 
 .cardNo {
-  display: inline-grid;
-  place-items: center;
+  display: inline-block;
   flex: 0 0 auto;
-  width: 28px;
-  height: 26px;
-  border: 2px solid #261c18;
-  border-radius: 0;
-  background: #ffd964;
-  box-shadow: 2px 2px 0 #261c18;
+  padding: 1px 6px;
+  border: 0;
+  background: var(--card-accent, #ffd964);
   color: #261c18;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .cardTitle {
@@ -272,16 +252,6 @@
   font-weight: 400;
   line-height: 1.25;
   letter-spacing: 0.01em;
-}
-
-.cardCode {
-  margin-left: auto;
-  color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.3;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
 }
 
 .cardDesc {
@@ -393,7 +363,7 @@
 .predictRows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
 .predictRow {
@@ -403,10 +373,10 @@
   justify-content: space-between;
   gap: 6px 10px;
   min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--ink-line);
-  border-radius: 0;
-  background: var(--paper-3);
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px dotted var(--ink-line);
+  background: transparent;
   color: var(--ink);
 }
 
@@ -499,29 +469,29 @@
 }
 
 .hitBadge {
-  border: 2px solid #261c18;
+  border: 0;
   background: #ffd964;
-  box-shadow: 2px 2px 0 #261c18;
+  box-shadow: none;
   color: #261c18;
 }
 
 .missBadge {
-  border: 1px solid var(--tag-neutral-line);
+  border: 0;
   background: var(--tag-neutral-bg);
   color: var(--tag-neutral-fg);
 }
 
 .voidBadge {
-  border: 1px solid var(--tag-info-line);
+  border: 0;
   background: var(--tag-info-bg);
   color: var(--tag-info-fg);
 }
 
 .finalVerdict {
   margin-top: 10px;
-  padding: 9px 10px;
-  border: 2px solid #261c18;
-  border-radius: 0;
+  padding: 7px 0;
+  border: 0;
+  border-top: 1px dotted var(--ink-line);
   font-family: var(--font-display);
   font-size: 15px;
   line-height: 1.55;
@@ -531,12 +501,11 @@
 
 .finalVerdictPay {
   background: #ffd964;
-  box-shadow: 3px 3px 0 #261c18;
+  box-shadow: none;
   color: #261c18;
 }
 
 .finalVerdictEmpty {
-  border-color: var(--ink-line);
   background: var(--tag-neutral-bg);
   color: var(--tag-neutral-fg);
 }
@@ -661,10 +630,9 @@
   display: inline-block;
   max-width: 100%;
   padding: 3px 9px;
-  border: 2px solid var(--tone-line);
-  border-radius: 0;
+  border: 0;
   background: var(--tone-bg);
-  box-shadow: 2px 2px 0 var(--play-control-shadow);
+  box-shadow: none;
   color: var(--tone-fg);
   font-family: var(--font-display);
   font-size: 13px;
@@ -782,11 +750,11 @@
 
 .goalRow {
   min-width: 0;
-  padding: 9px 11px;
-  border: 1px solid var(--ink-line);
-  border-left: 5px solid var(--ink-line);
-  border-radius: 0;
-  background: var(--paper-3);
+  padding: 9px 0 9px 10px;
+  border: 0;
+  border-bottom: 1px dotted var(--ink-line);
+  border-left: 3px solid var(--ink-line);
+  background: transparent;
   color: var(--ink);
 }
 
@@ -795,7 +763,7 @@
 }
 
 .goalRowEmpty {
-  background: var(--paper-2);
+  background: transparent;
 }
 
 .goalHead {
@@ -832,7 +800,7 @@
   max-width: 100%;
   margin-top: 7px;
   padding: 3px 7px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 0;
   font-family: var(--font-display);
   font-size: 12px;
@@ -841,9 +809,8 @@
 }
 
 .goalGold {
-  border-color: #261c18;
   background: #ffd964;
-  box-shadow: 2px 2px 0 #261c18;
+  box-shadow: none;
   color: #261c18;
 }
 
@@ -1158,7 +1125,7 @@
   border: 2px solid #ffc928;
   border-radius: 0;
   background: #1d1b2e;
-  box-shadow: 3px 3px 0 var(--play-control-shadow);
+  box-shadow: none;
   color: #ffd964;
   overflow: hidden;
 }
@@ -1191,11 +1158,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px 10px;
-  margin-top: 10px;
-  padding: 7px 9px;
-  border: 1px solid var(--ink-line);
-  border-radius: 0;
-  background: var(--paper-3);
+  margin-top: 8px;
+  padding: 7px 0 0;
+  border: 0;
+  border-top: 1px dotted var(--ink-line);
+  background: transparent;
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 13px;
@@ -1223,11 +1190,10 @@
   flex-direction: column;
   gap: 10px;
   margin-top: 22px;
-  padding: 14px;
-  border: 3px solid var(--ink);
-  border-radius: 0;
-  background: var(--paper-2);
-  box-shadow: var(--pixel-shadow-lg);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink);
 }
 
@@ -1319,21 +1285,21 @@
 
   .awards {
     margin-bottom: 16px;
-    padding: 10px 12px 12px;
-    box-shadow: var(--pixel-shadow);
+    padding: 0;
+    box-shadow: none;
   }
 
   .awardChips {
-    gap: 6px;
+    gap: 7px 8px;
   }
 
   .awardChip {
-    padding: 5px 8px;
+    padding: 3px 0 3px 9px;
   }
 
   .card {
-    padding: 13px 13px 15px;
-    box-shadow: var(--pixel-shadow);
+    padding: 14px 0 20px;
+    box-shadow: none;
   }
 
   .cardTitle {
@@ -1360,8 +1326,8 @@
 
   .footerBar {
     margin-top: 18px;
-    padding: 12px;
-    box-shadow: var(--pixel-shadow);
+    padding: 0;
+    box-shadow: none;
   }
 
   /* 手机上两枚入口各占一整行：320 不挤，390 也不让「进行中」小签把按钮文字挤换行。 */
@@ -1376,7 +1342,7 @@
   }
 
   .card {
-    padding: 12px 11px 14px;
+    padding: 12px 0 18px;
   }
 
   .cardTitle {
@@ -1384,7 +1350,7 @@
   }
 
   .awardChip {
-    padding: 5px 7px;
+    padding: 3px 0 3px 8px;
   }
 
   .stickerOption {
@@ -1422,11 +1388,11 @@
 
 /* —— 未开账：紧凑的支线预告卡（开账后再展开四张完整互动卡） —— */
 .preview {
-  padding: 14px 14px 12px;
-  border: 2px solid var(--ink-line-strong);
-  background: var(--paper-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
-  box-shadow: 4px 4px 0 var(--ink-line-strong);
+  box-shadow: none;
 }
 
 .previewHead {
@@ -1474,9 +1440,10 @@
   align-items: center;
   gap: 4px 7px;
   min-width: 0;
-  padding: 8px 9px;
-  border: 2px solid var(--ink-line);
-  background: var(--paper-3);
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px dotted var(--ink-line);
+  background: transparent;
   color: var(--ink);
   line-height: 1.35;
 }

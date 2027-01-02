@@ -83,7 +83,7 @@ function YearbookContent({
             把每一夜，翻成一本旧账。
             <span className="visuallyHidden">（同桌年鉴）</span>
           </h2>
-          <p className={ui.sheetSub}>从第一张凭证到没兑现的饭票，都夹在这本旧账里。</p>
+          <p className={ui.sheetSub}>第一张凭证、没兑现的饭票，都夹在这里。</p>
         </div>
         <button type="button" className="iconBtn" aria-label="关闭同桌年鉴" onClick={close}>
           <IconClose size={20} />
@@ -93,7 +93,6 @@ function YearbookContent({
       <section className={styles.ybSection} data-testid="yearbook-stats" aria-labelledby="yearbook-stats-heading">
         <div className={styles.sectionHead}>
           <h3 id="yearbook-stats-heading" className={styles.sectionTitle}>同桌档案</h3>
-          <span className={styles.sectionNote}>ALL NIGHT LEDGER</span>
         </div>
         <div className={styles.statGrid}>
           <div className={styles.statCard}>
@@ -186,7 +185,7 @@ function YearbookContent({
         )}
         {book.tickets.length === 0 ? (
           <p className={styles.emptyNote}>
-            还没有饭票——等某一周交出凭证、封账后，这里会多一张待兑现的饭票。
+          还没有饭票。某一周交出第一张凭证后会生成一张，封账后可盖戳。
           </p>
         ) : (
           <ul className={styles.ticketList}>
@@ -222,7 +221,7 @@ function YearbookContent({
                   {redeemed && ticket.redeemedAt ? (
                     <>
                       <p className={styles.ticketStatus}>
-                        已兑现 · {formatSubmittedAt(ticket.redeemedAt)} · {redeemerName} 盖戳
+                        {formatSubmittedAt(ticket.redeemedAt)} · {redeemerName} 盖戳
                       </p>
                       {/* 饭票夹里每张已兑现的票都能补记/修改；归档周同样可改，旧票没有字段时显示空提示。 */}
                       <MealNoteEditor
@@ -261,7 +260,6 @@ function YearbookContent({
                   ) : (
                     <p className={styles.ticketLocked}>
                       <span className={styles.ticketLockedTag}>封账后可兑现</span>{' '}
-                      <span>本周封账后，这张饭票才能盖戳。</span>
                     </p>
                   )}
                 </li>
@@ -272,7 +270,7 @@ function YearbookContent({
       </section>
 
       <p className={styles.yearbookFoot}>
-        {PLAYER_META[playerId].name} 正在翻这本旧账 · 所有时间按北京时间（UTC+8）记
+          {PLAYER_META[playerId].name} 正在翻这本旧账
       </p>
 
       <div className={styles.yearbookActions}>

@@ -120,7 +120,7 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
           </button>
         </div>
         <div className={styles.report} data-testid="weekly-report">
-          <p className={styles.missingNote}>这周的战报找不到了，合上抽屉，回账本再看看别的周。</p>
+          <p className={styles.missingNote}>可能换了新的一本，回账本看看别的周。</p>
           <div className={styles.missingActions}>
             <button
               type="button"
@@ -352,15 +352,10 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
               <strong className={styles.scoreNum}>{tally.late.owen}</strong>{' '}
               <span className={styles.scorePlayer}>Owen</span>
             </div>
-            <p className={styles.scoreCaption}>过点比分 · 01:00 后入睡算过点</p>
+            <p className={styles.scoreCaption}>过点比分 · 01:01 起算过点</p>
           </>
         )}
         <div className={styles.resultBody}>
-          {settlement.hasRecords && (
-            <span className={styles.tieChip}>
-              {settlement.tie ? '平局 · 老规矩归摸鱼' : `过点差 ${settlement.gap} 次 · 多的人请客`}
-            </span>
-          )}{' '}
           <p className={styles.resultVerdict}>{copy.verdict}</p>
           {' '}
           {settlement.hasRecords && streakText && (
@@ -372,7 +367,6 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
       <section className={styles.section} data-testid="weekly-report-awards" aria-labelledby="weekly-awards-heading">
         <div className={styles.sectionHead}>
           <h3 id="weekly-awards-heading" className={styles.sectionTitle}>本周之最</h3>
-          <span className={styles.sectionNote}>WEEKLY PICKS</span>
         </div>
         {!awards.hasRecords ? (
           <p className={styles.emptyNote}>这一周没有凭证入账，本周之最空缺。</p>
@@ -478,7 +472,6 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
       <section className={styles.section} data-testid="weekly-report-play" aria-labelledby="weekly-play-heading">
         <div className={styles.sectionHead}>
           <h3 id="weekly-play-heading" className={styles.sectionTitle}>本周支线回放</h3>
-          <span className={styles.sectionNote}>SIDE QUESTS</span>
         </div>
         <div className={styles.playGrid}>
           <div className={styles.playBlock}>

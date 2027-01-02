@@ -28,9 +28,9 @@
 }
 
 .meta {
-  padding: 6px 10px;
-  border: 1px solid #3f3b63;
-  background: #262442;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #fff4d4;
   box-shadow: none;
   font-family: var(--font-mono);
@@ -121,9 +121,9 @@
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  padding: 12px 12px 12px;
-  border: 1px solid #3f3b63;
-  background: #262442;
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
   box-shadow: none;
   border-radius: 0;
 }
@@ -353,9 +353,10 @@
 
 .pendingNote {
   margin-top: 12px;
-  padding: 8px 10px;
-  border: 1px solid #3f3b63;
-  background: #17152c;
+  padding: 6px 0 6px 10px;
+  border: 0;
+  border-left: 3px solid #ffd964;
+  background: transparent;
   color: #e8e0f5;
   box-shadow: none;
   font-size: 12px;
@@ -477,9 +478,10 @@
 
 .payerNote {
   margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid #e5cf9e;
-  background: #fff9eb;
+  padding: 6px 0 6px 10px;
+  border: 0;
+  border-left: 3px solid #d97724;
+  background: transparent;
   color: #261c18;
   box-shadow: none;
   font-size: 14px;
