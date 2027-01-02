@@ -3,7 +3,7 @@
   isolation: isolate;
   min-height: 100dvh;
   /* 手机底部分类栏高度（含安全区的部分由 env() 额外叠加）；与 BottomTabBar.module.css 保持一致。 */
-  --tabbar-h: 64px;
+  --tabbar-h: 52px;
 }
 
 .skipLink {

@@ -13,7 +13,7 @@
   padding-right: env(safe-area-inset-right, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
-  border-top: 3px solid #090812;
+  border-top: 2px solid #090812;
   background-color: #141326;
   background-image: none;
   box-shadow: 0 -4px 0 rgba(13, 12, 22, 0.32);
@@ -25,10 +25,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
-  min-height: 64px;
-  padding: 7px 2px 6px;
+  min-height: 50px;
+  padding: 4px 2px 3px;
   border: 0;
   border-right: 2px solid #2b2844;
   border-radius: 0;
@@ -49,7 +49,7 @@
   display: block;
   color: #ffd964;
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 11px;
   line-height: 1;
 }
 
@@ -57,10 +57,10 @@
   display: block;
   color: inherit;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: 0.03em;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
@@ -68,7 +68,7 @@
 .tab[aria-selected='true'] {
   background-color: #ffd964;
   background-image: none;
-  box-shadow: inset 0 4px 0 #c9321e;
+  box-shadow: inset 0 3px 0 #c9321e;
   color: #261c18;
 }
 
@@ -83,11 +83,11 @@
 /* 选中指示：槽位底部的小方块，颜色清晰但不依赖动画。 */
 .tabMark {
   position: absolute;
-  bottom: 3px;
+  bottom: 2px;
   left: 50%;
   display: none;
-  width: 6px;
-  height: 3px;
+  width: 5px;
+  height: 2px;
   background-color: #261c18;
   transform: translateX(-50%);
 }
@@ -116,7 +116,7 @@
   }
 
   .tabLabel {
-    font-size: 14px;
+    font-size: 12px;
   }
 }
 
@@ -124,18 +124,18 @@
 @media (max-height: 640px) {
   .tab {
     min-height: 46px;
-    gap: 1px;
-    padding-top: 4px;
-    padding-bottom: 3px;
+    gap: 0;
+    padding-top: 3px;
+    padding-bottom: 2px;
   }
 
   .tabIcon {
-    font-size: 12px;
+    font-size: 10px;
   }
 
   .tabLabel {
-    font-size: 14px;
-    line-height: 1.1;
+    font-size: 12px;
+    line-height: 1.05;
   }
 }
 
