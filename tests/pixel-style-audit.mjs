@@ -1,10 +1,11 @@
 /**
- * 像素风一致性审计：
+ * 像素风一致性门禁（发现问题以非零退出）：
  * 1) 检查所有主要 UI 元素（按钮、输入框、面板、卡片、抽屉）计算 border-radius 为 0；
  * 2) 检查不存在柔和阴影（box-shadow 模糊半径 > 0 或含 blur）和 filter drop-shadow；
  * 3) 检查像素字体已加载生效（font-family 含 Fusion Pixel）；
  * 4) 检查角色像素头像与双人场景 SVG 的 shape-rendering 为 crispEdges。
  */
+import assert from 'node:assert/strict';
 import { launchMobileAudit } from './mobile-probe.mjs';
 
 const env = await launchMobileAudit({ clockIso: '2026-12-23T18:30:00.000Z' });
@@ -15,7 +16,6 @@ try {
   await page.waitForTimeout(800);
 
   const auditResult = await page.evaluate(() => {
-    const selectors = 'button, a.btn, input, select, .btn, dialog[open] div, section[id] > div > div, article';
     const els = Array.from(document.querySelectorAll('main button, main input, header button, article, .btn'));
     const rounded = [];
     const softShadow = [];
@@ -65,6 +65,12 @@ try {
     }).map((el) => ({ tag: el.tagName, cls: el.className, br: getComputedStyle(el).borderTopLeftRadius }));
   });
   console.log('交凭证抽屉内非零圆角控件数：', sheetAudit.length, sheetAudit);
+  assert.ok(auditResult.crisp > 0, '页面应存在 shape-rendering="crispEdges" 的像素 SVG');
+  assert.ok(auditResult.fonts.some((f) => f.includes('Fusion Pixel')), `像素字体未生效：${JSON.stringify(auditResult.fonts)}`);
+  assert.deepEqual(auditResult.rounded, [], `发现非零圆角元素：${JSON.stringify(auditResult.rounded.slice(0, 8))}`);
+  assert.deepEqual(auditResult.softShadow, [], `发现柔和阴影：${JSON.stringify(auditResult.softShadow.slice(0, 8))}`);
+  assert.deepEqual(sheetAudit, [], `抽屉内发现非零圆角控件：${JSON.stringify(sheetAudit.slice(0, 8))}`);
+  console.log('像素风一致性门禁通过：方角、硬阴影、像素字体与 crispEdges 全部符合要求。');
 } finally {
   await env.close();
 }

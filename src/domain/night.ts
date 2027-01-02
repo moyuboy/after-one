@@ -8,7 +8,6 @@ import type { SleepRecord } from './model';
 
 export const NIGHT_OPEN_HOUR = 18;
 export const LEDGER_UTC_OFFSET_MINUTES = 8 * 60;
-export const LEDGER_TIMEZONE_LABEL = '北京时间';
 
 const OFFSET_MS = LEDGER_UTC_OFFSET_MINUTES * 60_000;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

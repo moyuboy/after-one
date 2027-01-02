@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   PLAYER_META,
   formatRoundNumber,
@@ -18,7 +18,8 @@ import { LedgerSection } from './ui/sections/LedgerSection';
 import { RulesSection } from './ui/sections/RulesSection';
 import { Brand } from './ui/components/Brand';
 import { BottomTabBar, tabForSection, type TabId } from './ui/components/BottomTabBar';
-import { IconMoon, IconSettings, IconSun } from './ui/components/Icons';
+import { IconSettings } from './ui/components/Icons';
+import { ThemeToggleButton } from './ui/components/ThemeToggleButton';
 import { Toast, type ToastState } from './ui/components/Toast';
 import { StampBurst, type StampState } from './ui/components/StampBurst';
 import { ConfirmProvider } from './ui/sheets/ConfirmProvider';
@@ -59,6 +60,15 @@ interface NightDetailState {
   nightDate: string;
 }
 
+/** 单一弹层状态：从类型层面保证同一时刻至多打开一个抽屉，替代原先分散的 5 个布尔/对象 state。 */
+type ActiveSheet =
+  | { kind: 'evidence'; value: EvidenceSheetState }
+  | { kind: 'night'; value: NightDetailState }
+  | { kind: 'settings' }
+  | { kind: 'report'; roundId: string }
+  | { kind: 'yearbook' }
+  | null;
+
 /** 分类面板断点：与 App.module.css / BottomTabBar 的窄屏规则保持一致。 */
 const COMPACT_QUERY = '(max-width: 900px)';
 
@@ -92,18 +102,19 @@ function readInitialTab(): TabId {
 
 function AppView() {
   const state = useLedgerState(store);
-  const { theme, toggleTheme } = useTheme();
+  useTheme(); // 主界面挂载时确保主题 store 绑定并同步 <html data-theme>（按钮用共享 ThemeToggleButton）
   const now = useNow(20_000, state.serverOffsetMs);
   const data = state.snapshot?.data ?? null;
   const vm = useMemo(() => (data ? selectViewModel(data, now) : null), [data, now]);
   const compact = useCompactLayout();
   const [activeTab, setActiveTab] = useState<TabId>(readInitialTab);
 
-  const [evidenceSheet, setEvidenceSheet] = useState<EvidenceSheetState | null>(null);
-  const [nightDetail, setNightDetail] = useState<NightDetailState | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [reportRoundId, setReportRoundId] = useState<string | null>(null);
-  const [yearbookOpen, setYearbookOpen] = useState(false);
+  const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
+  const evidenceSheet = activeSheet?.kind === 'evidence' ? activeSheet.value : null;
+  const nightDetail = activeSheet?.kind === 'night' ? activeSheet.value : null;
+  const reportRoundId = activeSheet?.kind === 'report' ? activeSheet.roundId : null;
+  const settingsOpen = activeSheet?.kind === 'settings';
+  const yearbookOpen = activeSheet?.kind === 'yearbook';
   const [toast, setToast] = useState<ToastState | null>(null);
   const [stamp, setStamp] = useState<StampState | null>(null);
   const toastSeq = useRef(0);
@@ -135,11 +146,7 @@ function AppView() {
   // 离开已入座状态时收起所有弹层，避免换了邀请函又冒出旧弹层。
   useEffect(() => {
     if (state.phase !== 'ready') {
-      setEvidenceSheet(null);
-      setNightDetail(null);
-      setSettingsOpen(false);
-      setReportRoundId(null);
-      setYearbookOpen(false);
+      setActiveSheet(null);
     }
   }, [state.phase]);
 
@@ -219,60 +226,50 @@ function AppView() {
     // 不再把用户送进一整张禁用的交凭证表单。
     if (!vm.canSubmit) {
       setToast(null);
-      setNightDetail(null);
       // 周末封账期有遗漏比拼夜：主 CTA 直接打开 selectBackfillNight 选出的那一个遗漏比拼夜（锁定夜晚、只补不改）。
       if (vm.canBackfill) {
         const missedNight = selectBackfillNight(data, state.playerId, now);
         if (missedNight) {
-          setEvidenceSheet({ nonce: Date.now(), nightDate: missedNight, lockNight: true });
+          setActiveSheet({ kind: 'evidence', value: { nonce: Date.now(), nightDate: missedNight, lockNight: true } });
           return;
         }
       }
+      setActiveSheet(null);
       const target = vm.week.status === 'not_started' ? 'ledger' : 'bill';
       navigateToSection(target);
       return;
     }
     setToast(null);
-    setNightDetail(null);
     const chosen = selectDefaultNight(data, state.playerId, now);
-    setEvidenceSheet({ nonce: Date.now(), nightDate: chosen.nightDate, lockNight: false });
+    setActiveSheet({ kind: 'evidence', value: { nonce: Date.now(), nightDate: chosen.nightDate, lockNight: false } });
   }, [vm, data, state.playerId, now, navigateToSection]);
 
   const openNightDetail = useCallback((roundId: string, nightDate: string) => {
     setToast(null);
-    setNightDetail({ nonce: Date.now(), roundId, nightDate });
+    setActiveSheet({ kind: 'night', value: { nonce: Date.now(), roundId, nightDate } });
   }, []);
 
   const openSettings = useCallback(() => {
     setToast(null);
-    setSettingsOpen(true);
+    setActiveSheet({ kind: 'settings' });
   }, []);
 
   const openEditFromDetail = useCallback((nightDate: string) => {
-    setNightDetail(null);
-    setEvidenceSheet({ nonce: Date.now(), nightDate, lockNight: true });
+    setActiveSheet({ kind: 'evidence', value: { nonce: Date.now(), nightDate, lockNight: true } });
   }, []);
 
   const openReport = useCallback((roundId: string) => {
     setToast(null);
-    setNightDetail(null);
-    setEvidenceSheet(null);
-    setSettingsOpen(false);
-    setYearbookOpen(false);
-    setReportRoundId(roundId);
+    setActiveSheet({ kind: 'report', roundId });
   }, []);
 
   const openYearbook = useCallback(() => {
     setToast(null);
-    setNightDetail(null);
-    setEvidenceSheet(null);
-    setSettingsOpen(false);
-    setReportRoundId(null);
-    setYearbookOpen(true);
+    setActiveSheet({ kind: 'yearbook' });
   }, []);
 
   const handleEvidenceSaved = useCallback((info: SavedEvidenceInfo) => {
-    setEvidenceSheet(null);
+    setActiveSheet(null);
     const meta = PLAYER_META[info.playerId];
     const other = PLAYER_META[otherPlayer(info.playerId)];
     const clock = info.clock;
@@ -308,8 +305,7 @@ function AppView() {
   }, [navigateToSection]);
 
   const handleOwnEvidenceDeleted = useCallback((nightDate: string) => {
-    setNightDetail(null);
-    setEvidenceSheet(null);
+    setActiveSheet(null);
     const name = state.playerId ? PLAYER_META[state.playerId].name : '你';
     pushToast(`已撤回 ${name} 在 ${formatNumericDate(nightDate)} 这一夜的凭证，对账单已重算。`, 'success', 6200);
   }, [pushToast, state.playerId]);
@@ -469,16 +465,7 @@ function AppView() {
             </span>
             <IconSettings size={18} />
           </button>
-          <button
-            type="button"
-            className={styles.themeBtn}
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? '切换到开灯模式（浅色）' : '切换到关灯模式（深色）'}
-            title={theme === 'dark' ? '开灯（浅色）' : '关灯（夜间深色）'}
-            data-testid="toggle-theme"
-          >
-            {theme === 'dark' ? <IconSun size={22} /> : <IconMoon size={22} />}
-          </button>
+          <ThemeToggleButton className={styles.themeBtn} dataTestId="toggle-theme" size={22} />
         </div>
       </header>
 
@@ -529,27 +516,25 @@ function AppView() {
       )}
 
       <main id="main-content" className={styles.main} tabIndex={-1}>
-        {compact ? (
-          panels.map((panel) => {
+        {panels.map((panel) => {
             const selected = activeTab === panel.id;
+            // 两种布局都用同一层 <div> 宿主与同一 key，跨 900px 断点 resize 时不会卸载重挂子面板，
+            // 从而保留夜账筛选、桌规展开与请客记录草稿等本地状态。
             return (
               <div
                 key={panel.id}
                 id={`panel-${panel.id}`}
-                className={styles.tabPanel}
-                role="tabpanel"
-                aria-labelledby={`tab-${panel.id}`}
-                hidden={!selected}
-                tabIndex={-1}
-                data-testid={`tabpanel-${panel.id}`}
+                className={compact ? styles.tabPanel : undefined}
+                role={compact ? 'tabpanel' : undefined}
+                aria-labelledby={compact ? `tab-${panel.id}` : undefined}
+                hidden={compact ? !selected : undefined}
+                tabIndex={compact ? -1 : undefined}
+                data-testid={compact ? `tabpanel-${panel.id}` : undefined}
               >
                 {panel.node}
               </div>
             );
-          })
-        ) : (
-          panels.map((panel) => <Fragment key={panel.id}>{panel.node}</Fragment>)
-        )}
+          })}
       </main>
 
       <footer className={styles.footer}>
@@ -599,7 +584,7 @@ function AppView() {
           initialNight={evidenceSheet.nightDate}
           lockNight={evidenceSheet.lockNight}
           serverOffsetMs={state.serverOffsetMs}
-          onClose={() => setEvidenceSheet(null)}
+          onClose={() => setActiveSheet(null)}
           onSaved={handleEvidenceSaved}
           onDeleted={handleOwnEvidenceDeleted}
         />
@@ -614,7 +599,7 @@ function AppView() {
           roundId={nightDetail.roundId}
           nightDate={nightDetail.nightDate}
           playerId={playerId}
-          onClose={() => setNightDetail(null)}
+          onClose={() => setActiveSheet(null)}
           onEditOwn={openEditFromDetail}
           onDeleted={handleOwnEvidenceDeleted}
         />
@@ -626,7 +611,7 @@ function AppView() {
           data={data}
           vm={vm}
           roundId={reportRoundId}
-          onClose={() => setReportRoundId(null)}
+          onClose={() => setActiveSheet(null)}
           onNotify={pushToast}
         />
       )}
@@ -638,7 +623,7 @@ function AppView() {
           vm={vm}
           playerId={playerId}
           offline={state.sync === 'offline'}
-          onClose={() => setYearbookOpen(false)}
+          onClose={() => setActiveSheet(null)}
           onNotify={pushToast}
         />
       )}
@@ -648,7 +633,7 @@ function AppView() {
           store={store}
           vm={vm}
           state={state}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setActiveSheet(null)}
           onNotify={(message, tone) => pushToast(message, tone ?? 'success')}
         />
       )}

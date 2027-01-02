@@ -1,3 +1,5 @@
+> 历史归档约定（像素风首轮改造时的临时分工说明，已完成；现行规范以 README.md、DESIGN.md 与 docs/EXTENDING.md 为准）。
+
 # 像素风改造公共约定（所有 agent 必读，严格遵守）
 
 ## 背景

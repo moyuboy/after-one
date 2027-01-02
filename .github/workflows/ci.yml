@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Install server dependencies (for scripts/tests that require @cloudbase/node-sdk)
+        run: npm ci --prefix server
+      - name: Build and sync docs
+        run: |
+          npm run build
+          npm run docs:sync
+      - name: Check committed build output is in sync
+        run: git diff --exit-code docs/index.html
+      - name: Run complete automated suites (uses preinstalled Edge on Windows runners)
+        run: npm run test:all

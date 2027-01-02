@@ -128,25 +128,6 @@
   line-height: 1.85;
 }
 
-.ruleFoot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 18px;
-  color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.dotRule {
-  width: 10px;
-  height: 10px;
-  background: var(--red);
-  flex: 0 0 auto;
-}
-
 .cutoffVisual {
   display: flex;
   flex-wrap: wrap;

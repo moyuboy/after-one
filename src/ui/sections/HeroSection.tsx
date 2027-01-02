@@ -28,7 +28,8 @@ import { selectMissedNights, selectNightRecords, type ViewModel } from '../../ap
 import { stickerChoice, type StickerTone } from '../../domain/play';
 import { AvatarAccessory } from '../components/AvatarAccessory';
 import { IconArrowDown, IconCamera, IconHeart, IconImage } from '../components/Icons';
-import { PixelDuoScene, PixelMoyu, PixelOwen } from '../components/PixelAvatars';
+import { PixelDuoScene } from '../components/PixelAvatars';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import styles from './HeroSection.module.css';
 
 /** 首屏小票上的贴纸气泡：tone → 本文件内定义的浅底深字配色（深色主题另有覆盖）。 */
@@ -48,14 +49,6 @@ interface HeroSectionProps {
   offline: boolean;
   onRecord: () => void;
   onOpenNight: (nightDate: string) => void;
-}
-
-function PlayerAvatar({ playerId, size = 32, mood = 'normal' }: { playerId: PlayerId; size?: number; mood?: 'normal' | 'happy' | 'tired' }) {
-  return playerId === 'moyu' ? (
-    <PixelMoyu size={size} mood={mood} fitParent />
-  ) : (
-    <PixelOwen size={size} mood={mood} fitParent />
-  );
 }
 
 function ReceiptRow({
@@ -78,7 +71,7 @@ function ReceiptRow({
       <div className={styles.row}>
         <span className={styles.rowWho}>
           <span className={styles.avatarBox} aria-hidden="true">
-            <PlayerAvatar playerId={playerId} size={32} mood="normal" />
+            <PlayerAvatar playerId={playerId} size={32} mood="normal" fitParent />
             <AvatarAccessory accessories={accessories} size="sm" />
           </span>
           <span className={styles.nameText}>{meta.name}</span>
@@ -96,7 +89,7 @@ function ReceiptRow({
     <div className={styles.row}>
       <span className={styles.rowWho}>
         <span className={styles.avatarBox} aria-hidden="true">
-          <PlayerAvatar playerId={playerId} size={32} mood={late ? 'tired' : 'happy'} />
+          <PlayerAvatar playerId={playerId} size={32} mood={late ? 'tired' : 'happy'} fitParent />
           <AvatarAccessory accessories={accessories} size="sm" />
         </span>
         <span className={styles.nameText}>{meta.name}</span>

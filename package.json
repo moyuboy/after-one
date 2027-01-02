@@ -12,8 +12,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:api": "node --test server/tests/api.test.cjs",
-    "test:all": "npm run build && npm run test && npm run test:api && npm run test:quality && npm run test:e2e && npm run test:mobile && npm run test:tabs && npm run test:meal-notes && npm run test:round3-backfill && npm run test:fun && npm run test:fixes && npm run test:ui-review && npm run test:ui-r2 && npm run test:optional-image && npm run test:contrast",
+    "test:api": "node --test \"server/tests/*.test.cjs\"",
+    "test:all": "npm run build && npm run test && npm run test:api && npm run test:quality && npm run test:e2e && npm run test:mobile && npm run test:tabs && npm run test:meal-notes && npm run test:round3-backfill && npm run test:structure && npm run test:fun && npm run test:fixes && npm run test:ui-review && npm run test:ui-r2 && npm run test:optional-image && npm run test:contrast && npm run test:affordance && npm run test:pixel-style",
     "test:e2e": "node tests/e2e.mjs",
     "test:mobile": "node tests/mobile-e2e.mjs",
     "test:tabs": "node tests/tab-layout-e2e.mjs",
@@ -25,7 +25,11 @@
     "test:ui-r2": "node tests/round2-ui-e2e.mjs",
     "test:optional-image": "node tests/optional-image-e2e.mjs",
     "test:contrast": "node tests/contrast-audit.mjs",
-    "test:quality": "node --test tests/round2-quality.test.mjs"
+    "test:affordance": "node tests/affordance-audit.mjs",
+    "test:pixel-style": "node tests/pixel-style-audit.mjs",
+    "test:structure": "node tests/structure-fixes-e2e.mjs",
+    "test:quality": "node --test tests/round2-quality.test.mjs",
+    "check:font": "node -e \"import('./tests/font-coverage.mjs').then(m=>{const x=m.findMissingFontChars();if(x.length){console.error('字体子集缺字:',x.join(''));process.exit(1)}console.log('字体覆盖检查通过')})\""
   },
   "dependencies": {
     "react": "^19.3.1",

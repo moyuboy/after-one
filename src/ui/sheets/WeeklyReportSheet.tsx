@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   PLAYER_META,
   PLAYERS,
@@ -32,9 +32,10 @@ import {
 } from '../../application/funSelectors';
 import type { ViewModel } from '../../application/selectors';
 import { copyText } from '../../lib/clipboard';
-import { IconCheck, IconClose, IconCopy } from '../components/Icons';
+import { IconCheck, IconCopy } from '../components/Icons';
+import { SheetHeader } from '../components/SheetHeader';
+import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import { Sheet, useSheetClose } from './Sheet';
-import ui from './Sheets.module.css';
 import styles from './FunSheets.module.css';
 
 export interface WeeklyReportSheetProps {
@@ -94,31 +95,22 @@ export function WeeklyReportSheet(props: WeeklyReportSheetProps) {
 
 function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyReportSheetProps) {
   const close = useSheetClose(onClose);
-  const [copied, setCopied] = useState(false);
+  const { copied, markCopied } = useCopyFeedback(2400);
   const [textOpen, setTextOpen] = useState(false);
-  const resetTimer = useRef<number | null>(null);
   const textDetailsRef = useRef<HTMLDetailsElement>(null);
-
-  useEffect(() => {
-    return () => {
-      if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
-    };
-  }, []);
 
   const round = getRound(data, roundId);
   if (!round) {
     return (
       <>
-        <div className={ui.sheetHeader}>
-          <div>
-            <p className={`kicker ${ui.kicker}`}>WEEKLY REPORT / 本周周报</p>
-            <h2 id="weekly-report-title" className={ui.sheetTitle}>这周的战报找不到了</h2>
-            <p className={ui.sheetSub}>账本里没有这一周的记录，可能换了新的一本。</p>
-          </div>
-          <button type="button" className="iconBtn" aria-label="关闭周报" onClick={close}>
-            <IconClose size={20} />
-          </button>
-        </div>
+        <SheetHeader
+          titleId="weekly-report-title"
+          closeLabel="关闭周报"
+          onClose={close}
+          kicker="WEEKLY REPORT / 本周周报"
+          title="这周的战报找不到了"
+          sub="账本里没有这一周的记录，可能换了新的一本。"
+        />
         <div className={styles.report} data-testid="weekly-report">
           <p className={styles.missingNote}>可能换了新的一本，回账本看看别的周。</p>
           <div className={styles.missingActions}>
@@ -293,10 +285,8 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
       ok = false;
     }
     if (ok) {
-      setCopied(true);
+      markCopied();
       onNotify?.('本周周报已复制，可以发给同桌了。');
-      if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
-      resetTimer.current = window.setTimeout(() => setCopied(false), 2400);
       return;
     }
     setTextOpen(true);
@@ -306,27 +296,19 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
 
   return (
     <div className={styles.report} data-testid="weekly-report">
-      <div className={ui.sheetHeader}>
-        <div>
-          <p className={`kicker ${ui.kicker}`}>
-            WEEKLY REPORT · 第 {numberLabel} 周{range ? ` · ${range}` : ''}
-          </p>
-          <h2 id="weekly-report-title" className={ui.sheetTitle}>
+      <SheetHeader
+        titleId="weekly-report-title"
+        closeLabel="关闭周报"
+        onClose={close}
+        kicker={`WEEKLY REPORT · 第 ${numberLabel} 周${range ? ` · ${range}` : ''}`}
+        title={
+          <>
             第 {numberLabel} 周 · 打烊结算
             <span className="visuallyHidden">（本周周报）</span>
-          </h2>
-          <p className={ui.sheetSub}>
-            {!final
-              ? '比赛进行中 · 封账后定稿'
-              : archived
-                ? '封存周报 · 只读回看'
-                : '本周已封账 · 周末休息'}
-          </p>
-        </div>
-        <button type="button" className="iconBtn" aria-label="关闭周报" onClick={close}>
-          <IconClose size={20} />
-        </button>
-      </div>
+          </>
+        }
+        sub={!final ? '比赛进行中 · 封账后定稿' : archived ? '封存周报 · 只读回看' : '本周已封账 · 周末休息'}
+      />
 
       <section className={styles.resultCard} data-testid="weekly-report-result" aria-labelledby="weekly-result-heading">
         <div className={styles.resultTop}>
@@ -602,7 +584,7 @@ function WeeklyReportContent({ data, vm, roundId, onClose, onNotify }: WeeklyRep
           onClick={() => void handleCopy()}
         >
           {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-          {copied ? '已复制 ✓' : '复制本周战报'}
+          {copied ? '已复制' : '复制本周战报'}
         </button>
         <button
           type="button"

@@ -1,7 +1,6 @@
 import {
   PLAYERS,
   getActiveRound,
-  getRound,
   type LedgerData,
   type PlayerId,
   type Round,
@@ -66,22 +65,25 @@ export interface ViewModel {
 
 /**
  * 某一周 Sunday~Thursday 5 个比拼夜中，本人尚无记录的日期（升序）。
- * 现代周按 round.startNight 计算；旧局 startNight 为 null 时没有固定周起点，返回空数组（安全兼容）。
+ * 现代周按 round.startNight 计算；旧局 startNight 为 null 时可用 anchorStartNight 显式提供自然周锚点，
+ * 未提供锚点时安全返回空数组（纯函数，不读系统时钟）。
  * 只按 roundId + playerId 判断是否已有记录，不区分是否有截图；旧周记录不会混入。
  */
 export function selectMissedNights(
   data: LedgerData,
   round: Round,
   playerId: PlayerId,
+  anchorStartNight?: string,
 ): readonly string[] {
-  if (round.startNight === null) return [];
+  const startNight = round.startNight ?? anchorStartNight;
+  if (!startNight) return [];
   const recorded = new Set<string>();
   for (const record of data.records) {
     if (record.roundId === round.id && record.playerId === playerId) {
       recorded.add(record.nightDate);
     }
   }
-  return competingNightsOfWeek(round.startNight).filter((nightDate) => !recorded.has(nightDate));
+  return competingNightsOfWeek(startNight).filter((nightDate) => !recorded.has(nightDate));
 }
 
 export function selectNightRecords(
@@ -127,24 +129,6 @@ export function selectRecentNights(
     });
   }
 
-  // 如果因为 startNight 靠后（如周日刚开局）列表为空，补上周日这一周的起始夜作为首项方便查看
-  if (result.length === 0 && start !== null) {
-    for (let offset = 0; offset < Math.min(count, 5); offset += 1) {
-      const nightDate = addDays(start, offset);
-      if (nightDate > nightDateNow) break;
-      const records = selectNightRecords(data, round.id, nightDate);
-      const recordedCount = PLAYERS.filter((playerId) => records[playerId] !== undefined).length;
-      result.push({
-        nightDate,
-        records,
-        recordedCount,
-        complete: recordedCount === PLAYERS.length,
-        anyLate: false,
-        isCurrent: nightDate === nightDateNow,
-        inCompetition: true,
-      });
-    }
-  }
   return result;
 }
 
@@ -229,6 +213,8 @@ export function selectViewModel(data: LedgerData, now: Date): ViewModel {
     submitMaxNight: maxNight,
     weekNights: competingNightsOfWeek(weekAnchor),
     canSubmit: week.isOpen,
+    // 视图级周窗口标志：仅表示当前周处于周末封账期（不含个人维度，playerId 无关）；
+    // 个人是否有遗漏夜由 selectMissedNights(data, round, playerId, anchor) 计算。
     canBackfill: week.status === 'weekend_closed',
     weekStatusLabel,
   };
@@ -242,11 +228,30 @@ function buildWeekNightsList(
 ): readonly RecentNight[] {
   if (round.startNight === null) return selectRecentNights(data, currentNight, 7);
 
-  // 列表展示本周已经到来的比拼夜（周日至周四）倒序；在周末封账期展示本周全部 5 夜，另外如果周五/周六有旧记录也附后标 inCompetition=false。
+  // 列表展示本周比拼夜（周日~周四，周末封账期展示全部 5 夜）按日期倒序；
+  // 防御性兼容：若周五/周六存在历史记录（不在比拼夜内，不计比分），排在最前并标 inCompetition=false 供查看。
   const maxDisplayNight = week.status === 'weekend_closed'
     ? addDays(round.startNight, 4) // 周四夜
     : currentNight < addDays(round.startNight, 4) ? currentNight : addDays(round.startNight, 4);
   const out: RecentNight[] = [];
+  const lastCalendarNight = addDays(round.startNight, 6);
+  const upperRestNight = currentNight < lastCalendarNight ? currentNight : lastCalendarNight;
+  const restStart = addDays(round.startNight, 5); // 周五
+  for (let d = upperRestNight; d >= restStart; d = addDays(d, -1)) {
+    const records = selectNightRecords(data, round.id, d);
+    const hasAny = PLAYERS.some((p) => records[p] !== undefined);
+    if (!hasAny) continue;
+    const recordedCount = PLAYERS.filter((p) => records[p] !== undefined).length;
+    out.push({
+      nightDate: d,
+      records,
+      recordedCount,
+      complete: recordedCount === PLAYERS.length,
+      anyLate: PLAYERS.some((p) => (records[p] ? isLateNight(records[p]!.sleptAt) : false)),
+      isCurrent: false,
+      inCompetition: false,
+    });
+  }
   for (let d = maxDisplayNight; d >= round.startNight; d = addDays(d, -1)) {
     const records = selectNightRecords(data, round.id, d);
     const recordedCount = PLAYERS.filter((p) => records[p] !== undefined).length;
@@ -261,8 +266,4 @@ function buildWeekNightsList(
     });
   }
   return out;
-}
-
-export function findRound(data: LedgerData, roundId: string): Round | undefined {
-  return getRound(data, roundId);
 }

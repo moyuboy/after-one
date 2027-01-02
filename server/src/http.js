@@ -114,12 +114,6 @@ function parseJsonBody(event, maxChars = 160_000) {
   return parsed;
 }
 
-function asText(value, max, fallback = '') {
-  if (typeof value !== 'string') return fallback;
-  const clean = value.replace(/\u0000/g, '').trim();
-  return Array.from(clean).slice(0, max).join('');
-}
-
 function getQueryString(value) {
   return typeof value === 'string' ? value : null;
 }
@@ -128,12 +122,8 @@ function randomId(prefix) {
   return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
 }
 
-function safeEqualString(a, b) {
-  return typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-}
-
 module.exports = {
   BASE_HEADERS, originAllowed, corsHeaders, json, httpError, sha256, sha256Buffer, tokenMatches,
-  getHeader, isPlausibleToken, getBearerToken, isPlainObject, parseJsonBody, asText, getQueryString,
-  randomId, safeEqualString,
+  getHeader, isPlausibleToken, getBearerToken, isPlainObject, parseJsonBody, getQueryString,
+  randomId,
 };

@@ -7,7 +7,7 @@ type Migration = (document: Record<string, unknown>) => unknown;
  * v1 是首版，暂无迁移；以后改结构时，只在这里追加纯函数迁移并升
  * SCHEMA_VERSION，UI 与领域逻辑无需感知旧格式。
  */
-export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+const MIGRATIONS: Readonly<Record<number, Migration>> = {};
 
 export function migrateToVersion(raw: unknown, targetVersion: number): Result<unknown, AppError> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {

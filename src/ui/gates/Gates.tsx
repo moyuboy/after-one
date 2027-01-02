@@ -2,24 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { PLAYER_META, PLAYERS, type PlayerId } from '../../domain/model';
 import type { Result } from '../../application/ports';
 import { Brand } from '../components/Brand';
-import { IconArrowRight, IconMoon, IconRefresh, IconSeat, IconSun } from '../components/Icons';
+import { IconArrowRight, IconRefresh, IconSeat } from '../components/Icons';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { PixelDuoScene, PixelFullBody, PixelMoyu } from '../components/PixelAvatars';
-import { useTheme } from '../hooks/useTheme';
 import styles from './Gates.module.css';
 
 function GateThemeButton() {
-  const { theme, toggleTheme } = useTheme();
-  return (
-    <button
-      type="button"
-      className={styles.gateThemeBtn}
-      onClick={toggleTheme}
-      aria-label={theme === 'dark' ? '切换到开灯模式（浅色）' : '切换到关灯模式（深色）'}
-      title={theme === 'dark' ? '开灯' : '关灯'}
-    >
-      {theme === 'dark' ? <IconSun size={22} /> : <IconMoon size={22} />}
-    </button>
-  );
+  return <ThemeToggleButton className={styles.gateThemeBtn} shortTitle size={22} />;
 }
 
 interface InviteGateProps {

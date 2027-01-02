@@ -1,5 +1,5 @@
 /**
- * 移动端专项测量与截图工具（不访问外网、不写真实云端）。
+ * 本地浏览器测试共享 harness（不访问外网、不写真实云端）。
  * 将浏览器对线上 CloudBase API 的请求在 Playwright 内直接交给 server/src/app.js 处理，
  * 数据落在内存 MockCloud 中，可直接测量任意时间与手机视口。
  */
@@ -48,19 +48,36 @@ export async function hasBottomTabs(page) {
 
 /** 点击底栏分类标签；桌面端（没有底栏）返回 false，不做任何事。 */
 export async function openTab(page, tab) {
+  // 注意：setViewportSize 后 CSS 媒体查询立即生效，但 React 的 compact state 由 matchMedia 事件异步更新。
+  // 在这一过渡帧里 BottomTabBar 尚未挂载（count===0），若仅凭 DOM 判断会把“正在进入分类模式”误当桌面而漏点，
+  // 随后 compact 生效并按旧 location.hash 切回原分类，导致后续断言偶发失败。这里以 CSS 同口径断点为准。
+  const isCompactViewport = await page.evaluate(() => window.matchMedia('(max-width: 900px)').matches);
+  if (!isCompactViewport) return false;
+
   const target = page.locator(`[data-testid="tab-${tab}"]`);
-  if ((await target.count()) === 0) return false;
   try {
-    await target.waitFor({ state: 'visible', timeout: 800 });
+    await target.waitFor({ state: 'visible', timeout: 4_000 });
   } catch {
     return false;
   }
-  try {
-    await target.click({ timeout: 5000 });
-  } catch (error) {
-    // 视口刚切到桌面时 React 会移除底栏；此时没有分类可点，按桌面总览继续。
-    if (!(await hasBottomTabs(page))) return false;
-    throw error;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await target.click({ timeout: 5000 });
+    } catch (error) {
+      // 视口又切回桌面时 React 会移除底栏；此时没有分类可点，按桌面总览继续。
+      const stillCompact = await page.evaluate(() => window.matchMedia('(max-width: 900px)').matches);
+      if (!stillCompact) return false;
+      throw error;
+    }
+    // 若首次点击撞上 compact 挂载初期的 hash 同步，确认选中未生效时重试一次。
+    try {
+      await target.locator('xpath=..').waitFor({ state: 'visible', timeout: 1_000 });
+      const selected = await target.getAttribute('aria-selected');
+      if (selected === 'true') break;
+    } catch {
+      // 继续检查选中态
+    }
+    await page.waitForTimeout(80);
   }
   await page.waitForTimeout(140);
   return true;
@@ -187,7 +204,7 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
         roundId: doc.data.activeRoundId,
         playerId: item.playerId,
         nightDate: item.nightDate,
-        sleptAt: `${item.nightDate < item.sleptClock ? item.nightDate : item.nightDate}T${item.sleptClock}`,
+        sleptAt: `${item.nightDate}T${item.sleptClock}`,
         createdAt: item.submittedAt || serverNow.toISOString(),
         updatedAt: item.submittedAt || serverNow.toISOString(),
         evidence: {
@@ -240,7 +257,7 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
     }),
   });
 
-  const browser = await chromium.launch({ executablePath: EDGE_PATH, headless: true });
+  const browser = await chromium.launch({ executablePath: EDGE_PATH, headless: true, args: ['--disable-gpu'] });
   const baseUrl = `http://127.0.0.1:${port}/`;
 
   async function newMobilePage({ width = 390, height = 844, playerId = 'moyu', invite = true, timezoneId = 'Asia/Shanghai' } = {}) {
@@ -315,64 +332,4 @@ export async function launchMobileAudit({ clockIso = '2026-12-24T03:00:00.000Z',
       await new Promise((resolve) => server.close(resolve));
     },
   };
-}
-
-// CLI 直接运行：输出当前基线的关键指标与截图
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const env = await launchMobileAudit({ clockIso: '2026-12-24T03:00:00.000Z' }); // 北京时间 12-24 11:00
-  const outDir = path.join(ROOT, 'tests', '.artifacts', 'mobile-baseline');
-  fs.mkdirSync(outDir, { recursive: true });
-  try {
-    for (const [label, width, height] of [['375x667', 375, 667], ['390x844', 390, 844], ['430x932', 430, 932], ['320x568', 320, 568]]) {
-      const { page, context, baseUrl } = await env.newMobilePage({ width, height, playerId: 'moyu' });
-      await page.goto(baseUrl);
-      await page.locator('[data-testid="hero-evidence-cta"]').waitFor({ state: 'visible' });
-      await page.waitForTimeout(900);
-      const metrics = await page.evaluate(() => {
-        const q = (s) => document.querySelector(s);
-        const hero = q('section#top');
-        const bill = q('section#bill');
-        const heroCta = q('[data-testid="hero-evidence-cta"]');
-        const topbar = q('header');
-        const r = (el) => el ? el.getBoundingClientRect().toJSON() : null;
-        return {
-          docHeight: document.documentElement.scrollHeight,
-          heroBottom: r(hero)?.bottom,
-          billTop: r(bill)?.top,
-          heroCtaTopInDoc: heroCta ? r(heroCta).top + window.scrollY : null,
-          topbarHeight: r(topbar)?.height,
-        };
-      });
-      console.log(label, JSON.stringify(metrics));
-      await page.screenshot({ path: path.join(outDir, `home-${label}.png`) });
-      await page.locator('[data-testid="hero-evidence-cta"]').click();
-      await page.locator('dialog[open] [data-testid="evidence-submit"]').waitFor({ state: 'visible' });
-      await page.waitForTimeout(400);
-      const sheetMetrics = await page.evaluate(() => {
-        const dialog = document.querySelector('dialog[open]');
-        const panel = dialog.querySelector('div');
-        const time = dialog.querySelector('input[type="time"]');
-        const date = dialog.querySelector('input[type="date"]');
-        const cta = dialog.querySelector('[data-testid="evidence-submit"]');
-        const r = (el) => el.getBoundingClientRect();
-        return {
-          dialogRect: r(dialog).toJSON(),
-          panelRect: r(panel).toJSON(),
-          panelScrollHeight: panel.scrollHeight,
-          panelClientHeight: panel.clientHeight,
-          ctaVisibleInViewport: r(cta).top >= 0 && r(cta).bottom <= window.innerHeight,
-          ctaRect: r(cta).toJSON(),
-          timeFontSize: getComputedStyle(time).fontSize,
-          timeWidth: r(time).width,
-          dateFontSize: getComputedStyle(date).fontSize,
-          dateHeight: r(date).height,
-        };
-      });
-      console.log(label, 'sheet', JSON.stringify(sheetMetrics));
-      await page.screenshot({ path: path.join(outDir, `sheet-${label}.png`) });
-      await context.close();
-    }
-  } finally {
-    await env.close();
-  }
 }

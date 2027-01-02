@@ -243,3 +243,28 @@ describe('cloudGateway 请求超时覆盖整个响应体', () => {
     }
   });
 });
+
+describe('网关错误码白名单与服务端细分错误码保留', () => {
+  it('服务端返回的 WEEKEND_CLOSED / ROUND_NOT_STARTED / NON_COMPETING_NIGHT / AUTO_WEEKLY 保留原 code 与 message', async () => {
+    const codes = ['WEEKEND_CLOSED', 'ROUND_NOT_STARTED', 'NON_COMPETING_NIGHT', 'AUTO_WEEKLY'] as const;
+    for (const code of codes) {
+      const server = createServer((_req, res) => {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, code, error: `服务端细分提示：${code}` }));
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const port = (server.address() as AddressInfo).port;
+      try {
+        const gateway = createCloudGateway(`http://127.0.0.1:${port}`);
+        const result = await withDeadline(gateway.getState(TOKEN), 2000, code);
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe(code);
+          expect(result.error.message).toBe(`服务端细分提示：${code}`);
+        }
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    }
+  });
+});

@@ -21,6 +21,7 @@ import {
   isFutureSleep,
   isSubmissionTimely,
   isValidClockString,
+  formatClockOfInstant,
   recordSubmittedAt,
   resolveSleptAt,
   sleepClockParts,
@@ -33,9 +34,10 @@ import { prepareEvidenceImage, type PreparedEvidenceImage } from '../../lib/imag
 import { useNow } from '../hooks/useNow';
 import { useConfirm } from './ConfirmProvider';
 import { Sheet, useSheetClose } from './Sheet';
-import { IconArrowRight, IconCamera, IconClose, IconImage, IconTrash } from '../components/Icons';
-import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
+import { IconArrowRight, IconCamera, IconImage, IconTrash } from '../components/Icons';
 import styles from './Sheets.module.css';
+import { SheetHeader } from '../components/SheetHeader';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 
 export { MIN_BACKFILL_NIGHT } from '../../application/defaultNight';
 
@@ -112,9 +114,8 @@ function EvidenceSheetForm({
   const minNight = vm.submitMinNight;
   const maxNight = vm.submitMaxNight;
   // 用北京时间计算「用此刻」；只在深夜时段给按钮，杜绝白天补昨夜填出 10:00 入睡。
-  const beijingNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);
-  const clockNow = `${String(beijingNow.getUTCHours()).padStart(2, '0')}:${String(beijingNow.getUTCMinutes()).padStart(2, '0')}`;
-  const nowHour = beijingNow.getUTCHours();
+  const clockNow = formatClockOfInstant(now);
+  const nowHour = Number(clockNow.slice(0, 2));
   const todayCalendarDate = formatLocalDateTime(now).slice(0, 10);
 
   const initialRecords = selectNightRecords(data, round.id, initialNight);
@@ -158,6 +159,8 @@ function EvidenceSheetForm({
   const backfillAllowed = backfillMode && !existing;
   const formAvailable = vm.canSubmit || backfillAllowed;
   const nightLocked = !formAvailable || submitting || processing;
+  const canEditForm = formAvailable && !submitting;
+  const canPickImage = canEditForm && !processing;
   // 无论 lockNight 与否都校验该夜属于本周比拼夜且在开放区间内，非开放窗口只读（周末遗漏夜除外）。
   const canEditNight =
     formAvailable &&
@@ -398,10 +401,12 @@ function EvidenceSheetForm({
 
   return (
     <>
-      <div className={styles.sheetHeader}>
-        <div>
-          <h2 id="evidence-sheet-title" className={styles.sheetTitle}>
-            {backfillAllowed
+      <SheetHeader
+        titleId="evidence-sheet-title"
+        closeLabel="关闭交凭证弹层"
+        onClose={closeSheet}
+        subTestId="evidence-night-summary"
+        title={backfillAllowed
               ? '补交遗漏'
               : !vm.canSubmit
               ? vm.week.status === 'weekend_closed'
@@ -410,8 +415,8 @@ function EvidenceSheetForm({
               : lockNight
                 ? '重交这张小票'
                 : '交凭证'}
-          </h2>
-          <p className={styles.sheetSub} data-testid="evidence-night-summary">
+        sub={
+          <>
             <b>{dateLabel}</b> · {meta.name} ·{' '}
             {canEditNight
               ? existing
@@ -424,12 +429,9 @@ function EvidenceSheetForm({
                   ? '只读查看 · 封账期不改凭证'
                   : '尚未开账 · 只读预览'
                 : '只读查看 · 非比拼夜不计过点'}
-          </p>
-        </div>
-        <button type="button" className="iconBtn" aria-label="关闭交凭证弹层" onClick={closeSheet}>
-          <IconClose size={20} />
-        </button>
-      </div>
+          </>
+        }
+      />
 
       {!formAvailable && (
         <section
@@ -576,7 +578,7 @@ function EvidenceSheetForm({
           <div className={styles.blockHead}>
             <span className={styles.fieldLabel}>
               <span className={styles.labelAvatar} aria-hidden="true">
-                {playerId === 'moyu' ? <PixelMoyu size={26} mood="normal" fitParent /> : <PixelOwen size={26} mood="normal" fitParent />}
+                <PlayerAvatar playerId={playerId} size={26} mood="normal" fitParent />
               </span>
               几点睡的
             </span>
@@ -601,7 +603,7 @@ function EvidenceSheetForm({
                   data-testid={`time-input-${playerId}`}
                   value={clock}
                   step={60}
-                  disabled={!formAvailable || submitting}
+                  disabled={!canEditForm}
                   onChange={(event) => {
                     setClock(event.target.value);
                     if (formError) setFormError(null);
@@ -617,7 +619,7 @@ function EvidenceSheetForm({
                   <button
                     type="button"
                     className={`${styles.clockChip} ${clock === clockNow ? styles.clockChipActive : ''}`}
-                    disabled={!formAvailable || submitting}
+                    disabled={!canEditForm}
                     onClick={() => {
                       setClock(clockNow);
                       setFormError(null);
@@ -635,7 +637,7 @@ function EvidenceSheetForm({
                     key={value}
                     type="button"
                     className={`${styles.clockChip}${active ? ` ${styles.clockChipActive}` : ''}`}
-                    disabled={!formAvailable || submitting}
+                    disabled={!canEditForm}
                     onClick={() => {
                       setClock(value);
                       setFormError(null);
@@ -675,7 +677,7 @@ function EvidenceSheetForm({
             type="file"
             accept="image/*"
             className={styles.hiddenFile}
-            disabled={!formAvailable || submitting}
+            disabled={!canEditForm}
             onChange={(event) => void handleFile(event)}
             tabIndex={-1}
             aria-hidden="true"
@@ -695,7 +697,7 @@ function EvidenceSheetForm({
                   <button
                     type="button"
                     className={styles.fileActionBtn}
-                    disabled={!formAvailable || processing || submitting}
+                    disabled={!canPickImage}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <IconImage size={15} />
@@ -706,7 +708,7 @@ function EvidenceSheetForm({
                     <button
                       type="button"
                       className={styles.cancelImageBtn}
-                      disabled={!formAvailable || processing || submitting}
+                      disabled={!canPickImage}
                       onClick={() => setImage(null)}
                     >
                       {existing.evidence ? '不用新图，只改时间' : '暂不选图，只记时间'}
@@ -722,7 +724,7 @@ function EvidenceSheetForm({
               <button
                 type="button"
                 className={`btn btn--small ${styles.keepImageBtn}`}
-                disabled={!formAvailable || processing || submitting}
+                disabled={!canPickImage}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <IconCamera size={15} />
@@ -730,40 +732,22 @@ function EvidenceSheetForm({
                 <span className={styles.btnGlyph} aria-hidden="true">▶</span>
               </button>
             </div>
-          ) : existing ? (
-            <button
-              type="button"
-              className={`${styles.uploadBox}${imageError || errorTarget === 'image' ? ` ${styles.uploadBoxError}` : ''}`}
-              disabled={!formAvailable || processing || submitting}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <span className={styles.uploadIcon} aria-hidden="true">
-                {processing ? <i className={styles.spinnerDark} /> : <IconCamera size={22} />}
-              </span>
-              <span className={styles.uploadText}>
-                <b>{processing ? '正在压缩截图…' : '补一张截图（选填）'}</b>
-                <small>没留图也可以直接保存时间；之后想补再选一张。</small>
-              </span>
-              <span className={styles.uploadActionTag} aria-hidden="true">
-                {processing ? '压缩中…' : '选图 ▶'}
-              </span>
-            </button>
           ) : (
             <button
               type="button"
               className={`${styles.uploadBox}${imageError || errorTarget === 'image' ? ` ${styles.uploadBoxError}` : ''}`}
-              disabled={!formAvailable || processing || submitting}
+              disabled={!canPickImage}
               onClick={() => fileInputRef.current?.click()}
             >
               <span className={styles.uploadIcon} aria-hidden="true">
                 {processing ? <i className={styles.spinnerDark} /> : <IconCamera size={22} />}
               </span>
               <span className={styles.uploadText}>
-                <b>{processing ? '正在压缩截图…' : '选一张屏幕使用时间截图（选填）'}</b>
-                <small>支持 PNG / JPG / HEIC</small>
+                <b>{processing ? '正在压缩截图…' : existing ? '补一张截图（选填）' : '选一张屏幕使用时间截图（选填）'}</b>
+                <small>{existing ? '没留图也可以直接保存时间；之后想补再选一张。' : '支持 PNG / JPG / HEIC'}</small>
               </span>
               <span className={styles.uploadActionTag} aria-hidden="true">
-                {processing ? '压缩中…' : '点这选图（可选）▶'}
+                {processing ? '压缩中…' : existing ? '选图 ▶' : '点这选图（可选）▶'}
               </span>
             </button>
           )}

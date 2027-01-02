@@ -2,7 +2,7 @@ import { fail, ok, type AppError, type EvidenceUpload, type LedgerGateway, type 
 import { extractInviteToken, extractTokenFromHash, generateInviteToken, isPlausibleInviteToken } from './invite';
 import { isPlayerId, type PlayerId } from '../domain/model';
 import type { DishId, GoalId, StickerId } from '../domain/play';
-import { parseLedgerDocument } from '../infrastructure/schema';
+import { parseRemoteSnapshotBody } from '../infrastructure/schema';
 
 export type { MealDetailsInput } from './ports';
 
@@ -36,7 +36,6 @@ export interface LedgerStore {
   ): Promise<Result<void>>;
   deleteEvidence(nightDate: string): Promise<Result<void>>;
   updateEvidenceTime(nightDate: string, clock: string): Promise<Result<void>>;
-  startNewRound(): Promise<Result<void>>;
   setPrediction(pick: PlayerId): Promise<Result<void>>;
   setSticker(sticker: StickerId): Promise<Result<void>>;
   setGoal(goal: GoalId | null): Promise<Result<void>>;
@@ -61,22 +60,12 @@ interface CreateLedgerStoreOptions {
 const MSG_OFFLINE = '现在连不上账本，先看上次同步的内容；交凭证要等联网后再试。';
 const MSG_OFFLINE_NO_CACHE = '现在连不上账本。请检查网络后再试一次；第一次入座需要联网。';
 const MSG_EXPIRED = '这张邀请函失效了。找对方要一张新的邀请链接，再回到 2 号桌。';
-const SERVER_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function validCachedSnapshot(raw: unknown): RemoteSnapshot | null {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  if (
-    typeof record.rev !== 'number' ||
-    !Number.isInteger(record.rev) ||
-    record.rev < 1 ||
-    typeof record.updatedAt !== 'string'
-  ) {
-    return null;
-  }
-  const data = parseLedgerDocument(record.data);
-  if (!data.ok) return null;
-  return { rev: record.rev, updatedAt: record.updatedAt, data: data.value };
+  // 缓存里本就不保存 serverNow；若外部塞入非法 serverNow 字段，normalizeIncoming 路径也会拒绝。
+  const parsed = parseRemoteSnapshotBody(raw);
+  if (!parsed.ok) return null;
+  return { rev: parsed.value.rev, updatedAt: parsed.value.updatedAt, data: parsed.value.data };
 }
 
 /**
@@ -122,34 +111,33 @@ export function createLedgerStore({
     : null;
   const hashToken = extractTokenFromHash(hash);
 
-  let token: string | null = savedToken;
+  let initialToken: string | null = savedToken;
   if (hashToken) {
     if (!savedToken || hashToken === savedToken) {
-      token = hashToken;
+      initialToken = hashToken;
       pendingToken = null;
       cache.clear();
-      writeSession({ token, playerId, pendingToken: null });
+      writeSession({ token: initialToken, playerId, pendingToken: null });
     } else {
       // 已经保存着另一张邀请函：先验证 #k=，验证通过前不覆盖 session/cache。
       // 这样旧书签/旧链接失效时还能回退到本机已保存的新会话；新链接有效时再无缝切换。
-      token = hashToken;
+      initialToken = hashToken;
       pendingToken = null;
       deferredHashToken = hashToken;
     }
     onHashConsumed?.();
   }
-  if (pendingToken === token) pendingToken = null;
+  if (pendingToken === initialToken) pendingToken = null;
 
-  let snapshot: RemoteSnapshot | null = null;
-  let phase: ClientPhase = token ? 'loading' : 'invite';
+  let initialSnapshot: RemoteSnapshot | null = null;
+  let phase: ClientPhase = initialToken ? 'loading' : 'invite';
   let sync: ClientSync = 'idle';
-  let message: string | null = null;
 
-  if (token) {
-    const cached = deferredHashToken ? null : validCachedSnapshot(cache.read(token));
+  if (initialToken) {
+    const cached = deferredHashToken ? null : validCachedSnapshot(cache.read(initialToken));
     if (cached) {
-      snapshot = cached;
-      snapshotOwner = token;
+      initialSnapshot = cached;
+      snapshotOwner = initialToken;
       phase = 'ready';
       sync = 'syncing';
     } else {
@@ -158,7 +146,7 @@ export function createLedgerStore({
     }
   }
 
-  let state: LedgerStoreState = { token, playerId, snapshot, phase, sync, serverOffsetMs: 0, message };
+  let state: LedgerStoreState = { token: initialToken, playerId, snapshot: initialSnapshot, phase, sync, serverOffsetMs: 0, message: null };
   sessionStorage.watch?.(handleExternalSession);
 
   function emit(): void {
@@ -194,7 +182,6 @@ export function createLedgerStore({
 
     if (replacement) {
       deferredHashToken = null;
-      token = replacement;
       // 采用已经落盘的新 token 时，保留它名下尚未确认的轮换；不能抹掉另一标签页留下的恢复凭据。
       pendingToken =
         storedTokenReplacement &&
@@ -220,7 +207,6 @@ export function createLedgerStore({
 
     deferredHashToken = null;
     cache.clear();
-    token = null;
     pendingToken = null;
     snapshotOwner = null;
     writeSession({ token: null, playerId: state.playerId, pendingToken: null });
@@ -235,28 +221,8 @@ export function createLedgerStore({
   }
 
   function normalizeIncoming(raw: RemoteSnapshot): RemoteSnapshot | null {
-    if (typeof raw !== 'object' || raw === null) return null;
-    if (typeof raw.rev !== 'number' || !Number.isInteger(raw.rev) || raw.rev < 1) return null;
-    if (typeof raw.updatedAt !== 'string') return null;
-    if (raw.serverNow !== undefined) {
-      if (
-        typeof raw.serverNow !== 'string' ||
-        !SERVER_UTC_RE.test(raw.serverNow) ||
-        Number.isNaN(Date.parse(raw.serverNow)) ||
-        new Date(raw.serverNow).toISOString() !== raw.serverNow
-      ) {
-        return null;
-      }
-    }
-    const serverNow = raw.serverNow;
-    const parsed = parseLedgerDocument(raw.data);
-    if (!parsed.ok) return null;
-    return {
-      rev: raw.rev,
-      updatedAt: raw.updatedAt,
-      ...(serverNow !== undefined ? { serverNow } : {}),
-      data: parsed.value,
-    };
+    const result = parseRemoteSnapshotBody(raw);
+    return result.ok ? result.value : null;
   }
 
   /**
@@ -329,9 +295,7 @@ export function createLedgerStore({
       cache.clear();
       snapshotEpoch += 1;
       deferredHashToken = null;
-      token = null;
       pendingToken = null;
-      snapshot = null;
       snapshotOwner = null;
       setState({
         token: null,
@@ -349,13 +313,11 @@ export function createLedgerStore({
     if (storedToken !== state.token) {
       snapshotEpoch += 1;
       deferredHashToken = null;
-      token = storedToken;
       pendingToken = nextPending;
       snapshotOwner = null;
       const cached = validCachedSnapshot(cache.read(storedToken));
       const nextPlayer = storedPlayer ?? state.playerId;
       playerId = nextPlayer;
-      snapshot = cached;
       if (cached) snapshotOwner = storedToken;
       setState({
         token: storedToken,
@@ -455,9 +417,7 @@ export function createLedgerStore({
       cache.clear();
       snapshotEpoch += 1;
       deferredHashToken = null;
-      token = nextToken;
       pendingToken = null;
-      snapshot = null;
       snapshotOwner = null;
       writeSession({ token: nextToken, playerId: state.playerId, pendingToken: null });
       setState({
@@ -478,25 +438,27 @@ export function createLedgerStore({
     emit();
   }
 
-  async function submitEvidence(
-    roundId: string,
-    nightDate: string,
-    clock: string,
-    image: EvidenceUpload['image'],
+  /**
+   * 所有写请求共用的结果分类与状态同步：
+   * - 邀请码中途更换 → CONFLICT 忽略旧写回包；
+   * - 成功 → acceptSnapshot；
+   * - 401 → expireSession；409 CONFLICT → 强刷最新快照后保留各接口原有重试文案；
+   * - 409 ROUND（已自动跨周）→ 立即强刷到当前周并明确提示换周，不再让抽屉停在旧周；
+   * - NETWORK / SERVER → 标记离线保留现有快照。
+   */
+  async function runGatewayWrite(
+    call: (token: string, playerId: PlayerId) => Promise<Result<RemoteSnapshot>>,
+    options: { conflictMessage: string; tokenChangedMessage?: string; onConflictRefreshed?: () => Promise<Result<void> | null> },
   ): Promise<Result<void>> {
     const activeToken = state.token;
     const activePlayer = state.playerId;
     if (!activeToken) return fail('UNAUTHORIZED', MSG_EXPIRED);
     if (!activePlayer) return fail('VALIDATION', '这台设备还没认领座位，先选你是摸鱼还是 Owen。');
 
-    const result = await gateway.submitEvidence(activeToken, {
-      roundId,
-      playerId: activePlayer,
-      nightDate,
-      clock,
-      image,
-    });
-    if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次结果没有写进账本。');
+    const result = await call(activeToken, activePlayer);
+    if (state.token !== activeToken) {
+      return fail('CONFLICT', options.tokenChangedMessage ?? '邀请函刚刚更换，这次结果没有写进账本。');
+    }
     if (result.ok) return acceptSnapshot(result.value, activeToken);
     if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
     else if (result.error.code === 'CONFLICT') {
@@ -504,80 +466,58 @@ export function createLedgerStore({
       // 不让“已刷新”的提示停留在旧快照上（表单里的图片和时间仍由调用方保留）。
       const refreshed = await refresh({ silent: true, force: true });
       if (!refreshed.ok) return refreshed;
-      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再交一次。');
+      const custom = await options.onConflictRefreshed?.();
+      if (custom) return custom;
+      return fail('CONFLICT', options.conflictMessage);
+    } else if (result.error.code === 'ROUND') {
+      const refreshed = await refresh({ silent: true, force: true });
+      if (!refreshed.ok) return refreshed;
+      return fail('ROUND', '已进入新的一周，已刷新到当前周，请重新选择本周的比拼夜再交。');
     } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
       if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
     }
     return result;
+  }
+
+  async function submitEvidence(
+    roundId: string,
+    nightDate: string,
+    clock: string,
+    image: EvidenceUpload['image'],
+  ): Promise<Result<void>> {
+    if (!state.playerId) {
+      if (!state.token) return fail('UNAUTHORIZED', MSG_EXPIRED);
+      return fail('VALIDATION', '这台设备还没认领座位，先选你是摸鱼还是 Owen。');
+    }
+    return runGatewayWrite(
+      (activeToken, activePlayer) => gateway.submitEvidence(activeToken, { roundId, playerId: activePlayer, nightDate, clock, image }),
+      { conflictMessage: '账本刚被对方更新过，已经刷新到最新内容，请再交一次。' },
+    );
   }
 
   async function deleteEvidence(nightDate: string): Promise<Result<void>> {
-    const activeToken = state.token;
-    const activePlayer = state.playerId;
     const baseRev = state.snapshot?.rev;
-    if (!activeToken || !state.snapshot || baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能撤回。');
-    if (!activePlayer) return fail('VALIDATION', '这台设备还没认领座位。');
-
-    const result = await gateway.deleteEvidence(activeToken, {
-      playerId: activePlayer,
-      nightDate,
-      baseRev,
-    });
-    if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次结果没有写进账本。');
-    if (result.ok) return acceptSnapshot(result.value, activeToken);
-    if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
-    else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true, force: true });
-      if (!refreshed.ok) return refreshed;
-      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再撤回一次。');
-    } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
-      if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
-    }
-    return result;
+    if (!state.token || baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能撤回。');
+    if (!state.playerId) return fail('VALIDATION', '这台设备还没认领座位。');
+    const revAtCall = baseRev;
+    return runGatewayWrite(
+      (activeToken, activePlayer) => gateway.deleteEvidence(activeToken, { playerId: activePlayer, nightDate, baseRev: revAtCall }),
+      { conflictMessage: '账本刚被对方更新过，已经刷新到最新内容，请再撤回一次。' },
+    );
   }
 
   async function updateEvidenceTime(nightDate: string, clock: string): Promise<Result<void>> {
-    const activeToken = state.token;
-    const activePlayer = state.playerId;
     const baseRev = state.snapshot?.rev;
-    if (!activeToken || !state.snapshot || baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能改时间。');
-    if (!activePlayer) return fail('VALIDATION', '这台设备还没认领座位。');
-
-    const result = await gateway.updateEvidenceTime(activeToken, {
-      playerId: activePlayer,
-      nightDate,
-      clock,
-      baseRev,
-    });
-    if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次修改没有写进账本。');
-    if (result.ok) return acceptSnapshot(result.value, activeToken);
-    if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
-    else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true, force: true });
-      if (!refreshed.ok) return refreshed;
-      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再保存一次时间。');
-    } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
-      if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
-    }
-    return result;
-  }
-
-  async function startNewRound(): Promise<Result<void>> {
-    const activeToken = state.token;
-    const baseRev = state.snapshot?.rev;
-    if (!activeToken || !state.snapshot || baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能开新局。');
-    const result = await gateway.startNewRound(activeToken, baseRev);
-    if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次结果没有写进账本。');
-    if (result.ok) return acceptSnapshot(result.value, activeToken);
-    if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
-    else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true, force: true });
-      if (!refreshed.ok) return refreshed;
-      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请确认后再开新局。');
-    } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
-      if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
-    }
-    return result;
+    if (!state.token || baseRev === undefined) return fail('UNAUTHORIZED', '账本还没连上，暂时不能改时间。');
+    if (!state.playerId) return fail('VALIDATION', '这台设备还没认领座位。');
+    const revAtCall = baseRev;
+    return runGatewayWrite(
+      (activeToken, activePlayer) => gateway.updateEvidenceTime(activeToken, { playerId: activePlayer, nightDate, clock, baseRev: revAtCall }),
+      {
+        conflictMessage: '账本刚被对方更新过，已经刷新到最新内容，请再保存一次时间。',
+        tokenChangedMessage: '邀请函刚刚更换，这次修改没有写进账本。',
+      },
+    );
   }
 
   /**
@@ -586,47 +526,39 @@ export function createLedgerStore({
    */
   async function sendPlay(
     action: PlayInput['action'],
-    extra: Pick<PlayInput, 'pick' | 'sticker' | 'goal' | 'dish' | 'restaurant' | 'dinedAt'> = {},
+    extra: Omit<PlayInput, 'action' | 'playerId' | 'roundId' | 'baseRev'> = {},
     roundIdOverride?: string,
   ): Promise<Result<void>> {
-    const activeToken = state.token;
-    const activePlayer = state.playerId;
     const baseRev = state.snapshot?.rev;
     const roundId = roundIdOverride ?? state.snapshot?.data.activeRoundId;
-    if (!activeToken || !state.snapshot || baseRev === undefined || !roundId) {
+    if (!state.token || baseRev === undefined || !roundId) {
       return fail('UNAUTHORIZED', '账本还没连上，暂时不能玩支线互动。');
     }
-    if (!activePlayer) return fail('VALIDATION', '这台设备还没认领座位。');
-    const result = await gateway.play(activeToken, {
-      action,
-      playerId: activePlayer,
-      roundId,
-      baseRev,
-      ...extra,
-    });
-    if (state.token !== activeToken) return fail('CONFLICT', '邀请函刚刚更换，这次互动没有写进账本。');
-    if (result.ok) return acceptSnapshot(result.value, activeToken);
-    if (result.error.code === 'UNAUTHORIZED') expireSession(activeToken, result.error);
-    else if (result.error.code === 'CONFLICT') {
-      const refreshed = await refresh({ silent: true, force: true });
-      if (!refreshed.ok) return refreshed;
-      if (action === 'predict' && extra.pick !== undefined) {
-        const target = state.snapshot?.data.rounds.find((round) => round.id === roundId);
-        const sealedPick = target?.play?.predictions?.[activePlayer];
-        if (sealedPick !== undefined && sealedPick !== extra.pick) {
-          return fail('CONFLICT', '本周预言已经封票，不能再改了；周末封账后揭晓。');
-        }
-      }
-      return fail('CONFLICT', '账本刚被对方更新过，已经刷新到最新内容，请再点一次。');
-    } else if (result.error.code === 'NETWORK' || result.error.code === 'SERVER') {
-      if (state.snapshot) setState({ sync: 'offline', message: MSG_OFFLINE });
-    }
-    return result;
+    if (!state.playerId) return fail('VALIDATION', '这台设备还没认领座位。');
+    const revAtCall = baseRev;
+    return runGatewayWrite(
+      (activeToken, activePlayer) =>
+        gateway.play(activeToken, { ...extra, action, playerId: activePlayer, roundId, baseRev: revAtCall }),
+      {
+        conflictMessage: '账本刚被对方更新过，已经刷新到最新内容，请再点一次。',
+        tokenChangedMessage: '邀请函刚刚更换，这次互动没有写进账本。',
+        onConflictRefreshed: async () => {
+          if (action === 'predict' && extra.pick !== undefined) {
+            const playerId = state.playerId;
+            const target = state.snapshot?.data.rounds.find((round) => round.id === roundId);
+            const sealedPick = playerId ? target?.play?.predictions?.[playerId] : undefined;
+            if (sealedPick !== undefined && sealedPick !== extra.pick) {
+              return fail('CONFLICT', '本周预言已经封票，不能再改了；周末封账后揭晓。');
+            }
+          }
+          return null;
+        },
+      },
+    );
   }
 
   /** 采用服务端已确认的新邀请函：先切本机会话，再用它返回的快照完成状态同步。 */
   function adoptRotatedToken(nextToken: string, nextSnapshot: RemoteSnapshot): Result<void> {
-    token = nextToken;
     pendingToken = null;
     cache.clear();
     writeSession({ token: nextToken, playerId: state.playerId, pendingToken: null });
@@ -784,9 +716,7 @@ export function createLedgerStore({
     cache.clear();
     snapshotEpoch += 1;
     deferredHashToken = null;
-    token = null;
     pendingToken = null;
-    snapshot = null;
     snapshotOwner = null;
     writeSession({ token: null, playerId: null, pendingToken: null });
     setState({ token: null, playerId: null, snapshot: null, phase: 'invite', sync: 'idle', serverOffsetMs: 0, message: null });
@@ -805,7 +735,6 @@ export function createLedgerStore({
     submitEvidence,
     deleteEvidence,
     updateEvidenceTime,
-    startNewRound,
     setPrediction: (pick: PlayerId) => sendPlay('predict', { pick }),
     setSticker: (sticker: StickerId) => sendPlay('sticker', { sticker }),
     setGoal: (goal: GoalId | null) => sendPlay('goal', { goal }),

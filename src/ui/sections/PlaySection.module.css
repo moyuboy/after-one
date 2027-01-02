@@ -86,15 +86,6 @@
   white-space: nowrap;
 }
 
-.awardsCode {
-  color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.4;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
 .awardChips {
   display: flex;
   flex-wrap: wrap;
@@ -274,18 +265,6 @@
   color: var(--red-text);
   font-size: 12px;
   line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.signNotice {
-  padding: 10px 12px;
-  border: 2px solid var(--ink-line);
-  border-radius: 0;
-  background: var(--paper-3);
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 13px;
-  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
@@ -1094,14 +1073,6 @@
   border-top: 2px dashed var(--ink-line);
 }
 
-/* —— E. 开饭事务所：这顿吃什么老虎机 —— */
-.slotDesc {
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-
 .reels {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1472,13 +1443,6 @@
   color: var(--ink-soft);
   font-size: 12px;
   line-height: 1.5;
-}
-
-.previewHint {
-  margin: 10px 0 0;
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 @media (max-width: 350px) {

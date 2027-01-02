@@ -6,7 +6,6 @@ import {
   maxNightForWeek,
   weekStartNightAt,
   competingNightsOfWeek,
-  weekClosedMessage,
 } from './week';
 
 function bj(isoWall: string): Date {
@@ -80,13 +79,12 @@ describe('按自然工作周比拼规则（周日~周四比拼，周五六休息
     expect(isNightInCompetingWeek('2026-12-26', '2026-12-23')).toBe(false); // 周六
   });
 
-  it('周末封账提示里的「起交新一周凭证」是下一周周日，而不是刚结束这一周的起始夜', () => {
-    const message = weekClosedMessage('2026-12-20');
-    expect(message).toContain('12.25（周五）18:00 封账');
-    expect(message).toContain('12.27（周日）18:00 起交新一周凭证');
-    expect(message).not.toContain('12.20（周日）18:00 起交新一周凭证');
-    // 跨年周同样指向下一周周日
-    expect(weekClosedMessage('2026-12-27')).toContain('1.3（周日）18:00 起交新一周凭证');
+  it('weekStartNightAt 在周末指向刚结束这一周的周日，下周日 18:00 后指向新周周日', () => {
+    // 2026-12-26 周六 12:00 北京 → 起始夜 2026-12-20
+    expect(weekStartNightAt(new Date('2026-12-26T04:00:00.000Z'))).toBe('2026-12-20');
+    // 2026-12-27 周日 17:59 北京仍属上周周末；18:00 进入新周
+    expect(weekStartNightAt(new Date('2026-12-27T09:59:00.000Z'))).toBe('2026-12-20');
+    expect(weekStartNightAt(new Date('2026-12-27T10:00:00.000Z'))).toBe('2026-12-27');
   });
 });
 

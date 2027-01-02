@@ -275,7 +275,7 @@ describe('selectBackfillNight：周末补交遗漏夜的入口', () => {
       activeRoundId: 'legacy',
       records: [],
     });
-    expect(selectBackfillNight(legacy, 'moyu', beijingInstant('2026-12-26T12:00'))).toBeNull();
+    expect(selectBackfillNight(legacy, 'moyu', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
   });
 });
 

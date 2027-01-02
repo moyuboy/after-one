@@ -1306,7 +1306,8 @@ test('周末封账边界：周五 18:00:00.000 整仍开放可 predict；18:00:0
   assert.equal(validateLedgerData(s.getDoc().data), null);
 });
 
-test('未开账周：五个支线动作全部 400 VALIDATION 且不改库；周日 18:00:00.000 整开账后开放态动作可用、菜单与兑现仍被拒', async () => {
+// 注：第 6 个动作 dine（补记请客吃饭）有独立的前置 meal 条件，由本文件后部 dine 专项用例覆盖；此处覆盖其余五个常规动作。
+test('未开账周：五个常规支线动作全部 400 VALIDATION 且不改库；周日 18:00:00.000 整开账后开放态动作可用、菜单与兑现仍被拒', async () => {
   const s = setup({ now: '2026-12-25T03:00:00.000Z', startNight: '2026-12-27' }); // 周五 11:00，周日 18:00 才开账
   const before = docSnapshot(s);
   const payloads = {
@@ -1491,7 +1492,7 @@ test('menu：仅 weekend_closed 且本周有比拼夜凭证的 active 周可摇�
   assert.deepEqual(docSnapshot(s), afterValid, '非法 dish 不得改库');
 });
 
-test('menu / redeem：空账周封账后仍拒绝；roundId 不存在时五个动作均 404 NOT_FOUND 且不改库', async () => {
+test('menu / redeem：空账周封账后仍拒绝；roundId 不存在时五个常规动作均 404 NOT_FOUND 且不改库', async () => {
   // 周末封账期但没有凭证的空账周
   const empty = setup({ now: FRIDAY_1801 });
   const emptyBefore = docSnapshot(empty);
@@ -1773,8 +1774,8 @@ test('凭证按周归属：旧周有比拼夜凭证不代表新周有；新周�
   assert.equal(validateLedgerData(old.body.data), null);
 });
 
-test('版本冲突：baseRev 过期时五个动作都返回 409 且不改 rev/数据；同版本并发只成功一个', async () => {
-  // 周末封账 + 有凭证：五动作在最新版本下都本可继续（或为幂等成功），但旧 baseRev 必须先 409
+test('版本冲突：baseRev 过期时五个常规动作都返回 409 且不改 rev/数据；同版本并发只成功一个', async () => {
+  // 周末封账 + 有凭证：这五个常规动作在最新版本下都本可继续（或为幂等成功），但旧 baseRev 必须先 409
   const s = await setupWithRecord({ now: FRIDAY_1801 });
   const before = docSnapshot(s);
   const staleRev = before.rev - 1;

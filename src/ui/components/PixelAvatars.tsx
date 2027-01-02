@@ -16,34 +16,6 @@ import {
  */
 export type AvatarMood = 'normal' | 'happy' | 'tired' | 'eating';
 
-export type PixelGrid = readonly string[];
-export type PixelPalette = Readonly<Record<string, string>>;
-
-export function gridToRects(
-  rows: PixelGrid,
-  palette: PixelPalette,
-  scale = 1,
-  ox = 0,
-  oy = 0,
-) {
-  const rects: { key: string; x: number; y: number; w: number; h: number; fill: string }[] = [];
-  for (let y = 0; y < rows.length; y++) {
-    const row = rows[y];
-    let x = 0;
-    while (x < row.length) {
-      const ch = row[x];
-      let end = x + 1;
-      while (end < row.length && row[end] === ch) end++;
-      const fill = palette[ch];
-      if (ch !== '.' && ch !== ' ' && fill) {
-        rects.push({ key: `${x}-${y}-${end - x}`, x: ox + x * scale, y: oy + y * scale, w: (end - x) * scale, h: scale, fill });
-      }
-      x = end;
-    }
-  }
-  return rects;
-}
-
 function moodMotion(mood: AvatarMood | undefined): CSSProperties {
   // 只做不超出容器范围的轻微状态变化，禁止 translate 导致贴边裁切或比例变形
   if (mood === 'happy') return { transform: 'scale(1.03)' };
@@ -182,16 +154,6 @@ export function PixelFullBody({
 
 
 
-/**
- * 双人合照框（以露出完整头部为准）：
- * 两个并排相框各放一张头肩胸像（MOYU_PORT_SRC / OWEN_PORT_SRC），完整露出鹿角/头发、脸和肩膀领口，
- * 下方配各自名字条；背景为简洁深靛蓝像素夜空 + 灯带与月亮点缀，干净整齐不再出现「截半个身子/切脚」的尴尬。
- */
-/**
- * 双人合照框（以露出完整头部与肩膀为准）：
- * - 两个并排相框各放一张头肩胸像（MOYU_PORT_SRC / OWEN_PORT_SRC），完整露出鹿角/头发、脸和肩膀领口；
- * - 下方配各自名字条，中间留一枚 02 像素桌号徽章，干净整齐不再截半个身子或切脚。
- */
 /**
  * 双人合照框（严格左右镜像对称 + 以露出完整头部与肩颈为准）：
  * - 左右相框宽高等大、距画布左右边缘与中线间距严格对称；

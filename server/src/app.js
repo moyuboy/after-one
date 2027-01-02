@@ -8,16 +8,15 @@ const {
 } = require('./http');
 const {
   PLAYERS, isValidDateString, isValidClockString, nightOfLocalDateTime, resolveSleptAt,
-  formatLedgerDateTime, currentNightDate, ensureWeeklyRounds,
+  formatLedgerDateTime, currentNightDate, ensureWeeklyRounds, isBoundedId, validateLedgerData,
 } = require('./ledger');
-const { checkNightWritable, getWeekInfo, isNightInCompetingWeek, weekStartNightAt } = require('./week');
+const { checkNightWritable, getWeekInfo, isNightInCompetingWeek, weekStartNightAt, WEEKEND_CLOSED_MESSAGE } = require('./week');
 const {
   DISH_IDS, GOAL_IDS, STICKER_IDS, validateRestaurantName, validateDinedAt, validateRoundPlay,
 } = require('./play');
 const { createStore, MAX_PENDING_DELETES } = require('./store');
 const { detectImage } = require('./images');
 
-const EVIDENCE_ID_RE = /^ev_[a-f0-9]{16}$/;
 const IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 /**
@@ -30,6 +29,10 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
   /** 带账本快照的响应统一附上服务端时间，客户端只用来校准周状态显示；计分与写入仍以服务端校验为准。 */
   function publicStateWithTime(doc) {
     return { ...store.publicState(doc), serverNow: now().toISOString() };
+  }
+
+  function respondState(respond, doc) {
+    return respond(200, { ok: true, ...publicStateWithTime(doc) });
   }
 
   function requireAuth(event, doc) {
@@ -48,15 +51,9 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
    * 周末封账期统一提示：可以补交遗漏，但已有记录只读。
    * 周末只读的 /api/update-time、/api/delete 也返回这条消息，避免用户误以为周末完全不能写。
    */
-  const WEEKEND_CLOSED_MESSAGE = '周末可补交遗漏，但已有记录不能修改、重交或撤回；周五晚和周六晚不纳入比拼。下周日 18:00 自动开启新一周。';
-
   /** 只改时间 / 撤回的窗口校验：周末仍一律只读拒绝，仅统一提示文案。 */
   function nightWritableError(nightDate, round, currentNow) {
-    const error = checkNightWritable(nightDate, round, currentNow);
-    if (error && error.code === 'WEEKEND_CLOSED') {
-      return { code: 'WEEKEND_CLOSED', message: WEEKEND_CLOSED_MESSAGE };
-    }
-    return error;
+    return checkNightWritable(nightDate, round, currentNow);
   }
 
   /**
@@ -73,6 +70,54 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       return { code: 'WEEKEND_CLOSED', message: WEEKEND_CLOSED_MESSAGE };
     }
     return null;
+  }
+
+  /** evidence / update-time 共用的入睡参数校验（clock 合法性 + 时间归属夜一致性）。 */
+  function parseEvidenceTime(payload) {
+    const { playerId, nightDate } = validateSlot(payload);
+    const clock = payload.clock;
+    if (!isValidClockString(clock)) throw httpError(400, 'VALIDATION', '还没填对入睡时间，请选一个有效时间');
+    const sleptAt = resolveSleptAt(nightDate, clock);
+    if (nightOfLocalDateTime(sleptAt) !== nightDate) {
+      throw httpError(400, 'VALIDATION', '入睡时间不属于这一夜，请检查日期');
+    }
+    return { playerId, nightDate, clock, sleptAt };
+  }
+
+  /** 取当前活动周并显式 guard，避免 activeRoundId 异常时抛无名 TypeError。 */
+  function requireActiveRound(data) {
+    const round = data.rounds.find((item) => item.id === data.activeRoundId);
+    if (!round) throw httpError(500, 'SERVER', '当前周不存在');
+    return round;
+  }
+
+  /**
+   * /api/evidence 窗口、夜归属与未来时间的统一校验：
+   * 上传前预检与 store.mutate 的 CAS transform 调用同一个函数，保证同输入同 code/message。
+   */
+  function assertEvidenceSlotWritable({ data, roundId, playerId, nightDate, sleptAt, nowDate, imageRequest, docForFiles }) {
+    const round = requireActiveRound(data);
+    if (roundId !== round.id && !isNightInCompetingWeek(nightDate, round.startNight || weekStartNightAt(nowDate))) {
+      throw httpError(409, 'ROUND', '已进入新的一周，请刷新后交到当前这一周');
+    }
+    const existing = data.records.find(
+      (item) => item.roundId === round.id && item.playerId === playerId && item.nightDate === nightDate,
+    );
+    const nightError = evidenceNightWritableError(nightDate, round, nowDate, existing);
+    if (nightError) throw httpError(400, nightError.code, nightError.message);
+    if (nightDate > currentNightDate(nowDate)) {
+      throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
+    }
+    if (sleptAt > formatLedgerDateTime(nowDate)) {
+      throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
+    }
+    if (imageRequest && existing?.evidence) {
+      const oldFileId = (docForFiles.evidenceFiles || {})[existing.evidence.id];
+      if (oldFileId && (docForFiles.pendingDeletes || []).length >= MAX_PENDING_DELETES) {
+        throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再换图或撤回。');
+      }
+    }
+    return { round, existing };
   }
 
   function requestBodyBytes(event) {
@@ -210,7 +255,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
     if (method === 'GET' && path === '/api/evidence-url') {
       const query = event.queryStringParameters || {};
       const evidenceId = getQueryString(query.evidenceId);
-      if (!evidenceId || !EVIDENCE_ID_RE.test(evidenceId)) {
+      if (!isBoundedId(evidenceId)) {
         return res(400, { ok: false, code: 'VALIDATION', error: '凭证编号格式无效' });
       }
       const record = doc.data.records.find((item) => item.evidence && item.evidence.id === evidenceId);
@@ -276,42 +321,15 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
 
     async function handleEvidence(payload, respond, tokenHashAtAuth, imageRequest) {
       if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
-      const { playerId, nightDate } = validateSlot(payload);
-      const clock = payload.clock;
-      if (!isValidClockString(clock)) throw httpError(400, 'VALIDATION', '还没填对入睡时间，请选一个有效时间');
-      const roundId = typeof payload.roundId === 'string' ? payload.roundId : '';
-      if (!roundId.trim() || roundId.length > 80) throw httpError(400, 'ROUND', '缺少要记账的那一局，请刷新后再试');
+      const { playerId, nightDate, sleptAt } = parseEvidenceTime(payload);
+      const rawRoundId = typeof payload.roundId === 'string' ? payload.roundId : '';
+      const roundId = rawRoundId.trim();
+      if (!roundId || roundId.length > 80) throw httpError(400, 'ROUND', '缺少要记账的那一局，请刷新后再试');
 
       const nowDate = now();
-      const sleptAt = resolveSleptAt(nightDate, clock);
-      if (nightOfLocalDateTime(sleptAt) !== nightDate) {
-        throw httpError(400, 'VALIDATION', '入睡时间不属于这一夜，请检查日期');
-      }
       // 上传前先做一次快速校验，明显不在可写窗口的请求不浪费云存储上传；权威校验仍在 CAS transform 内重跑。
       const preData = ensureWeeklyRounds(doc.data, nowDate).data;
-      const preRound = preData.rounds.find((item) => item.id === preData.activeRoundId);
-      if (roundId !== preRound.id && !isNightInCompetingWeek(nightDate, preRound.startNight || weekStartNightAt(nowDate))) {
-        throw httpError(409, 'ROUND', '已进入新的一周，请刷新后交到当前这一周');
-      }
-      // 先按玩家/夜查出已有记录：周末封账期只放行“本人尚未入账的比拼夜”的补交，已有记录仍拒绝。
-      const preExisting = preData.records.find(
-        (item) => item.roundId === preRound.id && item.playerId === playerId && item.nightDate === nightDate,
-      );
-      const preNightError = evidenceNightWritableError(nightDate, preRound, nowDate, preExisting);
-      if (preNightError) throw httpError(400, preNightError.code, preNightError.message);
-      if (nightDate > currentNightDate(nowDate)) {
-        throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
-      }
-      if (sleptAt > formatLedgerDateTime(nowDate)) {
-        throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
-      }
-      // 待删队列已满时，重交会再排入一个旧文件：在上传前先拦截，避免新上传的文件立刻变成孤儿（权威校验在 transform 内重做）。
-      const preOldFileId = preExisting && preExisting.evidence
-        ? (doc.evidenceFiles || {})[preExisting.evidence.id]
-        : null;
-      if (imageRequest && preOldFileId && (doc.pendingDeletes || []).length >= MAX_PENDING_DELETES) {
-        throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再换图或撤回。');
-      }
+      assertEvidenceSlotWritable({ data: preData, roundId, playerId, nightDate, sleptAt, nowDate, imageRequest: Boolean(imageRequest), docForFiles: doc });
 
       // 夜与时段规则确认允许写入后，有截图才解析校验二进制并上传。没截图不访问云存储。
       let image = null;
@@ -348,23 +366,9 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
             }
             const currentNow = now();
             const data = ensureWeeklyRounds(current.data, currentNow, () => randomId('round')).data;
-            const round = data.rounds.find((item) => item.id === data.activeRoundId);
-            if (!round) throw httpError(500, 'SERVER', '当前周不存在');
-            if (roundId !== round.id && !isNightInCompetingWeek(nightDate, round.startNight || weekStartNightAt(currentNow))) {
-              throw httpError(409, 'ROUND', '已进入新的一周，请刷新后交到当前这一周');
-            }
-            const existing = data.records.find(
-              (item) => item.roundId === round.id && item.playerId === playerId && item.nightDate === nightDate,
-            );
-            // 权威窗口校验：并发补交同夜时，后到者的 CAS 重试会在这里看到已入账记录并被拒（WEEKEND_CLOSED）。
-            const nightError = evidenceNightWritableError(nightDate, round, currentNow, existing);
-            if (nightError) throw httpError(400, nightError.code, nightError.message);
-            if (nightDate > currentNightDate(currentNow)) {
-              throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
-            }
-            if (sleptAt > formatLedgerDateTime(currentNow)) {
-              throw httpError(400, 'FUTURE', '这个入睡时间还没到，不能提前替未来的自己签字。');
-            }
+            const { round, existing } = assertEvidenceSlotWritable({
+              data, roundId, playerId, nightDate, sleptAt, nowDate: currentNow, imageRequest: Boolean(imageRequest), docForFiles: current,
+            });
             if (!existing && data.records.length >= config.maxRecords) {
               throw httpError(400, 'VALIDATION', '账本的记录数已达上限，请联系管理员处理');
             }
@@ -396,12 +400,12 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
               delete evidenceFiles[existing.evidence.id];
               const oldFileId = (current.evidenceFiles || {})[existing.evidence.id];
               if (oldFileId) {
-                if (pendingDeletes.length >= MAX_PENDING_DELETES) {
-                  throw httpError(503, 'SERVER', '旧截图清理还在排队，请稍后再换图或撤回。');
-                }
                 pendingDeletes.push({ evidenceId: existing.evidence.id, fileId: oldFileId, queuedAt: submittedAt });
               }
             }
+            // 写入前终检同样使用注入的 config 上限（保证调小 config.maxRecords 返回 400 而非终检 500）。
+            const ledgerLimitError = validateLedgerData({ ...data, records }, config);
+            if (ledgerLimitError) throw httpError(400, 'VALIDATION', ledgerLimitError);
             return {
               data: { ...data, records },
               evidenceFiles,
@@ -419,18 +423,16 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
 
       let latest = updated;
       try { latest = await store.flushPendingDeletes(updated); } catch (_) { latest = updated; }
-      return respond(200, { ok: true, ...publicStateWithTime(latest) });
+      return respondState(respond, latest);
     }
 
     async function handleDelete(payload, respond, currentDoc) {
       const { playerId, nightDate } = validateSlot(payload);
-      if (nightDate > currentNightDate(now())) {
+      const nowAtStart = now();
+      if (nightDate > currentNightDate(nowAtStart)) {
         throw httpError(400, 'VALIDATION', '这一夜还没到，不能提前开单。');
       }
       const baseRev = parseBaseRev(payload.baseRev);
-      if (currentDoc.rev !== baseRev) {
-        throw httpError(409, 'CONFLICT', '账本刚被对方更新过，请刷新后再撤回。');
-      }
       const updated = await store.mutate({
         baseRev,
         transform: (current) => {
@@ -472,20 +474,14 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
       });
       let latest = updated;
       try { latest = await store.flushPendingDeletes(updated); } catch (_) { latest = updated; }
-      return respond(200, { ok: true, ...publicStateWithTime(latest) });
+      return respondState(respond, latest);
     }
 
     async function handleUpdateTime(payload, respond) {
       if (!isPlainObject(payload)) throw httpError(400, 'VALIDATION', '请求体必须是 JSON 对象');
-      const { playerId, nightDate } = validateSlot(payload);
-      const clock = payload.clock;
-      if (!isValidClockString(clock)) throw httpError(400, 'VALIDATION', '还没填对入睡时间，请选一个有效时间');
+      const { playerId, nightDate, clock, sleptAt } = parseEvidenceTime(payload);
       const baseRev = parseBaseRev(payload.baseRev);
       const nowDate = now();
-      const sleptAt = resolveSleptAt(nightDate, clock);
-      if (nightOfLocalDateTime(sleptAt) !== nightDate) {
-        throw httpError(400, 'VALIDATION', '入睡时间不属于这一夜，请检查日期');
-      }
       const updated = await store.mutate({
         baseRev,
         transform: (current) => {
@@ -524,7 +520,7 @@ function createHandler({ cloud, config = CONFIG, now = () => new Date() }) {
           };
         },
       });
-      return respond(200, { ok: true, ...publicStateWithTime(updated) });
+      return respondState(respond, updated);
     }
 
     async function handleNewRound() {

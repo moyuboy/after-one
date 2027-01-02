@@ -6,13 +6,13 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
-import type { ConfirmOptions } from './ConfirmProvider';
-import { SheetInlineConfirmContext } from './SheetContext';
-import { SheetCloseContext } from './SheetCloseContext';
+import type { ConfirmOptions } from './confirmModel';
+import { ConfirmDialogBody } from './ConfirmDialogBody';
+import { SheetCloseContext, SheetInlineConfirmContext } from './SheetContext';
 import { acquireSheetHistory, releaseSheetHistory } from './SheetHistory';
 import styles from './Sheets.module.css';
 
-export { useSheetClose } from './SheetCloseContext';
+export { useSheetClose } from './SheetContext';
 
 type SheetSize = 'default' | 'wide' | 'compact';
 
@@ -345,21 +345,14 @@ export function Sheet({
             aria-describedby="sheet-inline-confirm-desc"
             onKeyDown={trapConfirmTab}
           >
-              <p className={`kicker ${styles.kicker}`}>{pendingConfirm.kicker || 'CONFIRM'}</p>
-              <h3 id="sheet-inline-confirm-title" className={styles.confirmTitle}>{pendingConfirm.title}</h3>
-              <p id="sheet-inline-confirm-desc" className={styles.confirmDesc}>{pendingConfirm.description}</p>
-              <div className={styles.confirmActions}>
-                <button type="button" className="btn" onClick={() => resolveConfirm(false)}>
-                  {pendingConfirm.cancelLabel || '取消'}
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${pendingConfirm.tone === 'danger' ? 'btn--primary' : ''}`}
-                  onClick={() => resolveConfirm(true)}
-                >
-                  {pendingConfirm.confirmLabel}
-                </button>
-              </div>
+              <ConfirmDialogBody
+                options={pendingConfirm}
+                onCancel={() => resolveConfirm(false)}
+                onConfirm={() => resolveConfirm(true)}
+                titleId="sheet-inline-confirm-title"
+                descId="sheet-inline-confirm-desc"
+                titleAs="h3"
+              />
           </div>
         </div>
       )}

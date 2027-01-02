@@ -1076,15 +1076,6 @@
   box-shadow: 0 2px 0 #8a7458 !important;
 }
 
-.primaryActionArrow {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  font-size: 14px;
-  line-height: 1;
-}
-
-.deleteBtn,
 .iconDeleteBtn {
   display: inline-flex;
   align-items: center;
@@ -1108,22 +1099,16 @@
   cursor: pointer;
   white-space: nowrap;
 }
-
-.deleteBtn:hover:not(:disabled),
 .iconDeleteBtn:hover:not(:disabled) {
   background: #ffd2c4;
   color: #8a1d1d;
   transform: none;
   box-shadow: 0 3px 0 #8a1d1d;
 }
-
-.deleteBtn:active:not(:disabled),
 .iconDeleteBtn:active:not(:disabled) {
   transform: translate(2px, 2px);
   box-shadow: 0 2px 0 #9c2828;
 }
-
-.deleteBtn:disabled,
 .iconDeleteBtn:disabled {
   opacity: 1;
   background: #efe5d2;
@@ -1518,27 +1503,6 @@
   box-shadow: 1px 1px 0 #000;
 }
 
-/* —— 账本管理：RPG 菜单与存档槽 —— */
-.settingsIntro {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border: 1px solid #dccab0;
-  border-radius: 0;
-  background: var(--tag-neutral-bg, #efe5d2);
-  color: var(--tag-neutral-fg, #5c4633);
-  box-shadow: none;
-  font-size: 12px;
-  line-height: 1.65;
-}
-
-.introMark {
-  flex: 0 0 auto;
-  color: var(--tag-neutral-fg, #5c4633);
-  font-weight: 700;
-}
-
 .settingsStats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1706,7 +1670,7 @@
 }
 
 .seatChoiceActive::before {
-  content: '✓';
+  content: '■';
   flex: 0 0 auto;
   color: #261c18;
   font-family: var(--font-mono);
@@ -2167,8 +2131,6 @@
     padding: 6px 8px;
     font-size: 16px;
   }
-
-  .deleteBtn,
   .iconDeleteBtn {
     flex: 0 0 78px;
     width: 78px;
@@ -2247,11 +2209,6 @@
   padding: 3px 6px;
   font-size: 12px;
   line-height: 18px;
-}
-
-:root[data-theme='dark'] .dockBtnArrow,
-.dockBtnArrow {
-  color: #fff9eb;
 }
 
 /* —— 周规则改造：交凭证封账提示卡、周几胶囊、账本管理本周节奏卡 —— */

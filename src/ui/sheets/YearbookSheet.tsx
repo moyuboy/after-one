@@ -13,7 +13,7 @@ import {
 } from '../../application/funSelectors';
 import type { ViewModel } from '../../application/selectors';
 import type { LedgerStore } from '../../application/ledgerStore';
-import { IconClose } from '../components/Icons';
+import { SheetHeader } from '../components/SheetHeader';
 import { MealNoteEditor } from '../components/MealNoteEditor';
 import { Sheet, useSheetClose } from './Sheet';
 import ui from './Sheets.module.css';
@@ -48,6 +48,7 @@ function YearbookContent({
 }: YearbookSheetProps) {
   const close = useSheetClose(onClose);
   const [busyRoundId, setBusyRoundId] = useState<string | null>(null);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
   const book = selectYearbook(data);
   const unlockedCount = book.badges.filter((badge) => badge.unlocked).length;
   const hasHighlights = book.totalRecords > 0 && book.earliest !== null && book.latest !== null;
@@ -60,15 +61,19 @@ function YearbookContent({
   async function handleRedeem(ticket: MealTicketView) {
     if (busyRoundId !== null) return;
     setBusyRoundId(ticket.roundId);
+    setRedeemError(null);
     try {
       const result = await store.redeemMeal(ticket.roundId);
       if (result.ok) {
         onNotify('饭票已兑现，这一顿画上句号。', 'success');
       } else {
+        setRedeemError(result.error.message);
         onNotify(result.error.message, 'error');
       }
     } catch (error) {
-      onNotify(error instanceof Error ? error.message : '盖戳失败，请稍后再试。', 'error');
+      const message = error instanceof Error ? error.message : '盖戳失败，请稍后再试。';
+      setRedeemError(message);
+      onNotify(message, 'error');
     } finally {
       setBusyRoundId(null);
     }
@@ -76,19 +81,24 @@ function YearbookContent({
 
   return (
     <div className={styles.yearbook} data-testid="yearbook">
-      <div className={ui.sheetHeader}>
-        <div>
-          <p className={`kicker ${ui.kicker}`}>YEARBOOK · 同桌年鉴</p>
-          <h2 id="yearbook-title" className={ui.sheetTitle}>
+      <SheetHeader
+        titleId="yearbook-title"
+        closeLabel="关闭同桌年鉴"
+        onClose={close}
+        kicker="YEARBOOK · 同桌年鉴"
+        title={
+          <>
             把每一夜，翻成一本旧账。
             <span className="visuallyHidden">（同桌年鉴）</span>
-          </h2>
-          <p className={ui.sheetSub}>第一张凭证、没兑现的饭票，都夹在这里。</p>
-        </div>
-        <button type="button" className="iconBtn" aria-label="关闭同桌年鉴" onClick={close}>
-          <IconClose size={20} />
-        </button>
-      </div>
+          </>
+        }
+        sub="第一张凭证、没兑现的饭票，都夹在这里。"
+      />
+      {redeemError && (
+        <p className={ui.formError} role="alert" data-testid="yearbook-redeem-error">
+          {redeemError}
+        </p>
+      )}
 
       <section className={styles.ybSection} data-testid="yearbook-stats" aria-labelledby="yearbook-stats-heading">
         <div className={styles.sectionHead}>

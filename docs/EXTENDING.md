@@ -20,7 +20,8 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 
 ### A. 只改外观 / 主题 / 动效
 - 动 `src/styles/tokens.css` 的变量、各 section/sheet 的 CSS Module；不动领域、存储与 API。
-- 新增文案/字号时若引入子集外的汉字，按 `scripts/subset-fonts.py` 顶部说明，把 Fusion Pixel 12px 比例版（简体中文）源 TTF 放到 `.font-sources/` 后运行 `python scripts/subset-fonts.py`；脚本只生成当前构建唯一引用的 `fusion-pixel-12px.woff2`（可选，未做会退回系统字体，不会崩）。
+- 新增文案时若引入子集外的汉字，**必须**把 Fusion Pixel 12px 比例版（简体中文）源 TTF 放到 `.font-sources/`（或 `--source` 指定）后运行 `python scripts/subset-fonts.py`；`npm run test:quality` 会解析 `fusion-pixel-12px.woff2` 的 cmap 强制校验全部界面用字（缺字直接非零失败，不允许退回系统字体混排）。注意官方源字体本身不含 `−`（U+2212）和 `✓`（U+2713）字形，减号请写 ASCII `-`、对勾语义请用中文或像素方块字符。
+- 新增 CSS Module 类必须真正被 TSX 引用（或登记进 `tests/check-css-modules.mjs` 的 `DYNAMIC_CLASS_ALLOWLIST`）：`check:css` 双向检查「未定义引用」与「未使用死类」，死类会卡住 `npm run build`。
 - 动效新加 `@keyframes` 时记得在 `prefers-reduced-motion: reduce` 下可用（全局会强制缩短，关键信息不能只靠动效传达）。
 - 视觉验收：`npm run test:all`（自动构建并跑本地自动化套件），看 `tests/screenshots/` 里的 390×844 与 1440×1000 关键状态。
 
@@ -37,7 +38,7 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 3. `server/src/ledger.js` 对应校验（服务端是最终写入门）。
 4. 表单（`EvidenceSheet.tsx`）→ `ports.ts` 的 `EvidenceUpload`（`image` 可选）→ `cloudGateway.ts` → `server/src/app.js`：有图走 query/二进制，无图走 JSON，只写入睡时间和 `evidence:null`。
 5. API `node --test`、前端 `vitest`、E2E 至少各加一条。
-6. 若旧账本没有新字段：当前 `schemaVersion=1` 无迁移，可以在 `schema.ts` 读取时给默认值，或提升 `SCHEMA_VERSION` 并在 `src/infrastructure/migrations.ts` 写 `n→n+1` 纯迁移，同时服务端 `ledger.js` 接收新版本。生产库只有一个文档，重置/迁移前先 `init-cloud.cjs --force` 或手工备份（注意当前未做含截图文件的导出）。
+6. 若旧账本没有新字段：当前 `schemaVersion=1` 无迁移，可以在 `schema.ts` 读取时给默认值，或提升 `SCHEMA_VERSION` 并在 `src/infrastructure/migrations.ts` 写 `n→n+1` 纯迁移，同时服务端 `ledger.js` 接收新版本。生产库只有一个文档且含两人真实数据，**不要**用 `init-cloud.cjs --force` 做迁移（它会清空账本）；迁移必须通过向后兼容读取 + 正常 CAS 写入渐进完成，或先手工备份云端文档。
 
 ### D. 导出 / 备份 / CSV
 - **不要**把结算结果当原始数据导出；只导出 `data.rounds`、`data.records`（含 `evidence` 摘要）与当时规则版本号。
@@ -70,16 +71,21 @@ server/src (CloudBase 函数)   只负责鉴权、HTTP、结构校验、持久�
 
 ### I. 手机底部分类 / 新面板
 - 窄屏断点是 `max-width: 900px`（`App.tsx` 的 `useCompactLayout` 与 CSS 保持一致）。分类统一定义在 `src/ui/components/BottomTabBar.tsx` 的 `TAB_ITEMS` / `tabForSection`；新增分类时同步补 `TabId`、面板节点、`tabpanel-<id>` 与对应 section id 映射。
-- 各面板在窄屏保持挂载、用 `hidden` 切换，保留表单与支线本地状态；跨分类跳转统一走 `navigateToSection(sectionId)`，不要直接 `document.getElementById(...).scrollIntoView()` 跳到 `display:none` 的区块。`#bill` / `#ledger` / `#rules` 等 hash 深链和 Toast「看比分」都依赖这层映射。
+- 各面板在窄屏与桌面**共用同一层稳定的 `<div key={panel.id}>` 包装**（不要因跨越 900px 断点切换父容器类型而卸载重挂）：窄屏下非活动面板加 `hidden` 保留表单草稿与支线本地状态；跨分类跳转统一走 `navigateToSection(sectionId)`，不要直接 `document.getElementById(...).scrollIntoView()` 跳到 `display:none` 的区块。`#bill` / `#ledger` / `#rules` 等 hash 深链和 Toast「看比分」都依赖这层映射。
+- 抽屉状态在 `App.tsx` 收敛为单一 `activeSheet` 联合类型（同一时刻至多一个抽屉）；打开新抽屉直接替换 `activeSheet`，不要维护多个并行布尔 state。抽屉头部复用 `SheetHeader`，确认层复用 `ConfirmDialogBody`（纯视图在 `ConfirmDialogBody.tsx`，避免 `ConfirmProvider ↔ Sheet` 循环引用）。
 - 底栏按钮必须保留 `role=tablist/tab`、`aria-selected`、`aria-controls`、方向键/Home/End 切换、≥44px 点击区域和底部安全区 padding；已有手机 E2E 直接点可见按钮，新增/移动区块后同步更新 `tests/tab-layout-e2e.mjs`。
 
 ### J. 周末补交与请客记录（本轮已有实现，改动时保持契约）
 - 补交判定在 `selectors.ts`：`ViewModel.canSubmit` 仍只代表开放期，`canBackfill` 只代表 active 周 `weekend_closed`；`selectMissedNights(data, round, playerId)` 返回本人缺失的周日~周四夜，`selectBackfillNight` 返回最晚遗漏夜。Hero/Ledger CTA 与 `NightDetailSheet`「补交这一夜」都只对本人缺失夜出现，最终边界必须由服务端预检 + `store.mutate` transform 的 `evidenceNightWritableError` 权威校验。
 - 请客字段是 `round.play.meal.restaurant?` / `dinedAt?`（成对、旧票兼容），写入只走 `LedgerStore.saveMealDetails(roundId, {restaurant,dinedAt})` → `/api/play` 的 `dine`；校验常量在 `src/domain/play.ts` 与 `server/src/play.js` 保持一致，UI 组件 `MealNoteEditor` 不做乐观写入。不要把这套记录混进 `records` 或计分字段。
 
-## 3. 时间与规则：别复制粘贴
+## 3. 时间、契约与状态写入约定
 
-- 北京时间工具在 `src/domain/night.ts`，服务端对应 `server/src/ledger.js`；两边都用**固定 UTC+8 偏移**而不是运行环境本地时区。不要用 `new Date().getHours()` 或 `getDate()` 判定“今天”。
+- 北京时间工具在 `src/domain/night.ts` 与 `src/domain/week.ts`；服务端时间原语统一在 `server/src/time.js`（`ledger.js` / `week.js` / `play.js` 共用，不各自复制日期函数），玩家与上限常量在 `server/src/constants.js` 与 `server/src/config.js`（`validateLedgerData(data, limits)` 直接读取 `config` 上限，不维护私有副本）。两边都用**固定 UTC+8 偏移**而不是运行环境本地时区。不要用 `new Date().getHours()` 或 `getDate()` 判定“今天”。
+- 时间戳字符串必须是带时区的规范 ISO（`Z` 或 `±HH:mm`，见 `schema.ts` 的 `ZONED_ISO_RE`）：禁止无时区的裸 `YYYY-MM-DDTHH:mm:ss` 被不同设备按各自时区解析成不同的「按时/迟交」结果。墙上入睡时间 `sleptAt` 仍是 `YYYY-MM-DDTHH:mm`（固定北京时间）。
+- **远端快照解析只有一个入口**：`src/infrastructure/schema.ts` 的 `parseRemoteSnapshotBody`（`cloudGateway`、`ledgerStore`、`sessionStorage` 缓存读取共用），不要再各写一份 `body.ok` / `body.data` 拆包。
+- **前端写后处理统一走 `ledgerStore.ts` 的 `runGatewayWrite`**；遇到 `ROUND`（409，例如跨周旧页面提交）会立即 `refresh({ silent: true, force: true })` 强刷到当前周并提示重新选择比拼夜，前端网关/状态层不再保留手动 `startNewRound`（服务端 `/api/round/new` 仅为旧缓存页面保留返回 `AUTO_WEEKLY`）。
+- **网关错误码映射要完整**：服务端返回的 `WEEKEND_CLOSED`、`ROUND_NOT_STARTED`、`NON_COMPETING_NIGHT`、`AUTO_WEEKLY`、`ROUND`、`AUTH` 等业务码必须在 `cloudGateway.ts` 显式映射，不能落进兜底 `VALIDATION` 掩盖真实原因。
 - 夜归属 `nightOfLocalDateTime`：`hour >= 18 ? 当天 : 前一天`；`resolveSleptAt(nightDate, clock)` 处理 `clock < 18:00` 落到次日。
 - 过点 `isLateNight` / `isLateClock`：`hour < 18 && minutes > 60`（严格大于 01:00）。测试必须包含 00:59 / 01:00 / 01:01 / 17:59 / 18:00 / 23:59。
 - 结算 `settle(late, hasRecords)`：`hasRecords=false → payer=null`；否则 `payer = late.moyu >= late.owen ? 'moyu' : 'owen'`；`tie = hasRecords && equal`。
@@ -109,29 +115,33 @@ CloudBase 默认网关：
 
 ```powershell
 npm test               # 领域/状态机/schema/对账展示等
-npm run test:api       # handler+store+mockCloud
+npm run test:api       # node --test "server/tests/*.test.cjs"（覆盖 server/tests 下全部 *.test.cjs）
 npm run build          # check:css + tsc + Vite 单文件
-npm run test:quality   # test:all 覆盖、docs 与 dist 一致、字体脚本/文档命令等工程门禁（需先 build）
+npm run test:quality   # test:all 与孤儿测试覆盖、禁 route.continue、字体 cmap 覆盖、docs/dist 一致、文档命令等（需先 build）
 npm run test:e2e       # 真实 Edge：双设备验收（手机 390 摸鱼 + 桌面 1440 Owen + 320 窄屏）
 npm run test:mobile    # 移动端专项（默认夜、草稿保护、滚动、抽屉等）
 npm run test:tabs      # 手机五分类标签：面板切换、键盘/aria、对比度与 320/390 无溢出
 npm run test:meal-notes # 请客记录：兑现后记录/修改餐厅与时间、离线、验证、归档旧票
 npm run test:round3-backfill # 周末补交：无图/有图、迟交计分、已有记录只读、归档/未开账拒绝
+npm run test:structure # 结构修复专项：跨 900px 不丢草稿、年鉴内错误与 modal Toast、跨周 ROUND 立即强刷
 npm run test:fun       # 互动玩法
 npm run test:fixes     # 修复回归
 npm run test:ui-review # 大图/确认层焦点、无邀请函轮换混淆、可访问性与时钟校准
 npm run test:ui-r2     # 主题共享状态、跨时区页脚年份、对话框内剪贴板回退
 npm run test:optional-image # 可选截图：无图入账、补图、改时间/撤回与无图计分
 npm run test:contrast  # 对比度扫描：先自检扫描器，任一低对比文本即非零退出
+npm run test:affordance # 可点击性门禁：五个分类面板与主要抽屉的立体边框/热区检查，违规即非零退出
+npm run test:pixel-style # 像素一致性门禁：0 圆角、0 柔和阴影、crispEdges 与像素字体，违规即非零退出
 npm run test:all       # 先 build，再跑当前已接入的本地自动化套件（不含真实云端 smoke）
-node scripts/smoke-cloud.cjs   # 真实 CloudBase API 冒烟（会撤回测试记录）
-node scripts/smoke-ui-live.mjs # 真实线上页面冒烟（会撤回测试记录）
 ```
 
 - 本地自动化测试不依赖 `.private`：截图由 `tests/mobile-probe.mjs` 在测试内生成，API 使用内存 MockCloud；不要给单测新增私有凭据/图片依赖。
+- 新增测试脚本放进 `tests/` 后必须在 `package.json` 建 `test:*` 并加进 `test:all`，否则 `test:quality` 会判为孤儿测试直接失败；`server/tests/` 下新增 `*.test.cjs` 会自动被 `test:api` 的 glob 执行。
+- **本地测试包装 `page.route` 时严禁 `route.continue()`**：`mobile-probe.mjs` 的 MockCloud 注册在 `context.route` 层，`page.route` 里的 `continue()` 会跳过它直连真实线上 API。需要延迟或改写时，本地处理后 `route.fulfill(...)`，或交给下一层用 `route.fallback()`（`test:quality` 已强制扫描拦截）。
+- Toast 统一挂载：`<Toast>` 用固定创建一次的 portal 容器渲染进当前最上层 modal `<dialog>`（若存在）或 `document.body`，宿主移动由原生 `appendChild` 完成，不重建 React 子树；`--tabbar-h` 定义在 `.appShell` 上，挂到 body 的 Toast 不能依赖该变量，因此底部偏移使用字面 `52px`（与底栏高度同步修改）。
 - 修改结算/时间/入账口径：三套测试都必须动；不能只改 UI 文案或只改单测。
 - 修改 `src/` 任意代码后 `npm run build` 会自动 `tsc --noEmit`；`docs/index.html` 是构建产物副本，发布前运行 `npm run docs:sync` 覆盖，`test:quality` 会校验两者字节一致。改文案若引入子集外的字，按 `scripts/subset-fonts.py` 说明重做字体子集。
-- 修改服务端后必须 `tcb fn deploy ...`；正式账本已有真实数据时只做只读验收或用内存 MockCloud 回归，不要运行会写入/撤回/重置的 `smoke-cloud.cjs`、`smoke-ui-live.mjs` 或 `init-cloud.cjs --force`。
+- 修改服务端后必须 `tcb fn deploy ...`；正式账本已有真实数据时只做只读验收或用内存 MockCloud 回归。`smoke-cloud.cjs` 与 `smoke-ui-live.mjs` 现在内置硬门槛（必须云端 `records.length === 0`、当前周 `open`、距封账 ≥30 分钟才写入，否则只读检查后 exit 0 跳过；失败提示绝不建议重置），但满足条件时 rev 仍会递增且跨封账撤回不保证成功，正式账本不建议跑；`init-cloud.cjs` 不带 `--force` 时若云端已存在绝不改本地链接，轮换 token 必须显式 `--force --rotate-token`（单独 `--rotate-token` 拒绝执行）。
 - 不要为“清测试数据”重置正式账本：测试写正式账本本身就是事故，清理还会丢掉两人的真实记录与截图。
 
 ## 7. 已知后续优先级建议

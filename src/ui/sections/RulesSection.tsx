@@ -3,24 +3,27 @@ import { IconCamera, IconClock, IconCoin } from '../components/Icons';
 import styles from './RulesSection.module.css';
 
 export function RulesSection() {
-  // 手机默认收起长规则卡，桌面默认展开；断点变化时跟随一次初始默认值，用户手动展开后不强行覆盖。
+  // 手机默认收起、桌面始终展开：showBody = !isMobile || expanded。
+  // expanded 初值 false，仅在手机上由用户点击翻转；跨断点 resize 只更新 isMobile、不重置 expanded——
+  // 这样桌面首次缩到手机仍是默认收起，而用户在手机上手动展开后跨断点来回切也不丢展开状态。
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 760px)').matches : false,
   );
-  const [expanded, setExpanded] = useState(() =>
-    typeof window !== 'undefined' ? !window.matchMedia('(max-width: 760px)').matches : true,
-  );
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 760px)');
     const onChange = (event: MediaQueryListEvent) => {
       setIsMobile(event.matches);
-      setExpanded(!event.matches);
     };
     setIsMobile(media.matches);
-    setExpanded(!media.matches);
-    media.addEventListener?.('change', onChange);
-    return () => media.removeEventListener?.('change', onChange);
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+    // 老 Safari 兼容兜底
+    media.addListener?.(onChange);
+    return () => media.removeListener?.(onChange);
   }, []);
 
   const showBody = !isMobile || expanded;
@@ -48,7 +51,7 @@ export function RulesSection() {
           onClick={() => setExpanded((value) => !value)}
         >
           <span>{showBody ? '收起桌规全文' : '展开桌规三则（周日~周四比拼 · 01:01 起算过点）'}</span>
-          <strong aria-hidden="true">{showBody ? '−' : '+'}</strong>
+          <strong aria-hidden="true">{showBody ? '-' : '+'}</strong>
         </button>
 
         {showBody && (

@@ -4,9 +4,10 @@
  * - 比拼夜共 5 个：周日、周一、周二、周三、周四（因为周一~周五要上班）。
  * - 周五晚、周六晚不纳入比拼。
  * - 交凭证开放时间：周日 18:00 ～ 周五 18:00（周五 18:00 整是周四夜按时交的截止线，含整点可交）。
- * - 周末封账休息：周五 18:00 ～ 下周日 18:00 关闭交凭证，只展示本周比拼结果；到周日 18:00 自动封账上一周并开启新一周。
+ * - 周末封账休息：周五 18:00 ～ 下周日 18:00 已有记录只读（不可改/重交/撤回），但本人尚未入账的本周比拼夜仍可补交；
+ *   到下周日 18:00 自动封账留档上一周并开启新一周。
  */
-import { addDays, currentNightDate, formatLocalDateTime, ledgerWallTimeToInstant } from './night';
+import { addDays, currentNightDate, ledgerWallTimeToInstant } from './night';
 
 export const WEEK_COMPETING_NIGHTS = 5; // 周日(0) ~ 周四(4)
 
@@ -37,10 +38,8 @@ export function isCompetingWeekday(nightDate: string): boolean {
 
 /** 任意时刻所属的「本周起始夜」（周日日期）：以周日 18:00 为分界。 */
 export function weekStartNightAt(now: Date): string {
-  const wall = formatLocalDateTime(now);
   const night = currentNightDate(now); // 18:00 切夜
   const w = weekdayOfDate(night); // night 的星期几（0=周日 ... 6=周六）
-  void wall;
   // night 为周日(0)..周四(4) → 本周起始就是该夜往前退 w 天的周日；
   // night 为周五(5) / 周六(6) → 仍属于刚过去的这一周（周末休息期），下周日 18:00 才切到下一周。
   return addDays(night, -w);
@@ -97,16 +96,4 @@ export function maxNightForWeek(startNight: string, currentNight: string): strin
 /** 一周 5 个比拼夜（周日→周四，按时间正序）。 */
 export function competingNightsOfWeek(startNight: string): readonly string[] {
   return Array.from({ length: WEEK_COMPETING_NIGHTS }, (_, i) => addDays(startNight, i));
-}
-
-/** 给用户看的「什么时候恢复交凭证」提示。 */
-export function weekClosedMessage(startNight: string): string {
-  const openTime = `${formatMonthDayShort(addDays(startNight, 7))}（周日）18:00`;
-  const closeTime = `${formatMonthDayShort(addDays(startNight, WEEK_COMPETING_NIGHTS))}（周五）18:00`;
-  return `比拼只在周日至周四这 5 个夜进行；${closeTime} 封账后周末休息，${openTime} 起交新一周凭证。`;
-}
-
-function formatMonthDayShort(day: string): string {
-  const [, m, d] = day.split('-').map(Number);
-  return `${m}.${d}`;
 }

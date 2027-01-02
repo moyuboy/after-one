@@ -98,7 +98,7 @@ function getServerTheme(): ThemeName {
  * - 手动切换后写入 localStorage，下次打开保持；
  * - 同步写到 <html data-theme>、color-scheme 与 <meta name="theme-color">，避免浏览器顶部栏刺眼。
  */
-export function useTheme(): { theme: ThemeName; toggleTheme: () => void; setTheme: (next: ThemeName) => void } {
+export function useTheme(): { theme: ThemeName; toggleTheme: () => void } {
   const theme = useSyncExternalStore(subscribe, getTheme, getServerTheme);
 
   // 首帧后把共享主题落到 DOM；门页与主界面任一实例切换时都会立即走 publishTheme。
@@ -106,13 +106,9 @@ export function useTheme(): { theme: ThemeName; toggleTheme: () => void; setThem
     applyTheme(getTheme(), false);
   }, [theme]);
 
-  const setTheme = useCallback((next: ThemeName) => {
-    publishTheme(next, true);
-  }, []);
-
   const toggleTheme = useCallback(() => {
     publishTheme(getTheme() === 'dark' ? 'light' : 'dark', true);
   }, []);
 
-  return { theme, toggleTheme, setTheme };
+  return { theme, toggleTheme };
 }

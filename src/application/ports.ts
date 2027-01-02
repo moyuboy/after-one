@@ -9,6 +9,10 @@ export type AppErrorCode =
   | 'NOT_FOUND'
   | 'FUTURE'
   | 'ROUND'
+  | 'WEEKEND_CLOSED'
+  | 'ROUND_NOT_STARTED'
+  | 'NON_COMPETING_NIGHT'
+  | 'AUTO_WEEKLY'
   | 'TOO_LARGE'
   | 'NETWORK'
   | 'SERVER'
@@ -93,7 +97,6 @@ export interface LedgerGateway {
     token: string,
     input: { playerId: PlayerId; nightDate: string; baseRev: number },
   ): Promise<Result<RemoteSnapshot>>;
-  startNewRound(token: string, baseRev: number): Promise<Result<RemoteSnapshot>>;
   play(token: string, input: PlayInput): Promise<Result<RemoteSnapshot>>;
   rotateInvite(
     token: string,

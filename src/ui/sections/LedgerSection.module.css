@@ -471,28 +471,6 @@
   color: #f7e7c4;
 }
 
-.ticketStatus {
-  display: block;
-  margin-top: auto;
-  padding-top: 7px;
-}
-
-.ticketStatusEmpty {
-  color: #9c2828;
-  font-size: 12px;
-  line-height: 1.3;
-}
-
-:global(:root[data-theme='dark']) .ticketStatusEmpty {
-  color: #ffb5a8;
-}
-
-.ticketStatusText {
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.3;
-}
-
 /* 卡片底部贯穿整卡宽度的实色操作条 */
 .ticketBottom {
   display: flex;
@@ -963,7 +941,7 @@
     flex-basis: auto;
   }
 
-  .headCopy .sectionLead {
+  .headCopy :global(.sectionLead) {
     display: none;
   }
 

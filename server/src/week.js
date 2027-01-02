@@ -4,42 +4,12 @@
  * - 每周日从 18:00 开始新一周；比拼夜为周日、周一、周二、周三、周四 5 个夜；
  * - 周五晚、周六晚不纳入比拼；
  * - 交凭证窗口：本周起始周日 18:00 ～ 下周周五 18:00（含 18:00 整，与周四夜按时截止一致）；
- * - 周五 18:00 ～ 下周日 18:00 为周末封账休息期，自动拒绝提交/改时间；
+ * - 周五 18:00 ～ 下周日 18:00 为周末封账休息期：已有记录只读（不可改时间/重交/撤回），本人未入账的本周比拼夜仍可补交；
  * - 到周日 18:00 由服务端 ensureCurrentWeek 自动封账上一周并开启新一周（无需手动开新局）。
  */
 
 const WEEK_COMPETING_NIGHTS = 5;
-const OFFSET_MS = 8 * 60 * 60 * 1000;
-const NIGHT_OPEN_HOUR = 18;
-
-const pad2 = (v) => String(v).padStart(2, '0');
-
-function addDays(dateString, delta) {
-  const [year, month, day] = dateString.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + delta));
-  return `${String(date.getUTCFullYear()).padStart(4, '0')}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
-}
-
-function formatLedgerDateTime(now) {
-  const shifted = new Date(now.getTime() + OFFSET_MS);
-  return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}T${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`;
-}
-
-function nightOfLocalDateTime(sleptAt) {
-  const [datePart, clock] = sleptAt.split('T');
-  return Number(clock.slice(0, 2)) >= NIGHT_OPEN_HOUR ? datePart : addDays(datePart, -1);
-}
-
-function currentNightDate(now) {
-  return nightOfLocalDateTime(formatLedgerDateTime(now));
-}
-
-function ledgerWallTimeToInstant(wallTime) {
-  const [datePart, clockPart] = wallTime.split('T');
-  const [year, month, day] = datePart.split('-').map(Number);
-  const [hour, minute] = clockPart.split(':').map(Number);
-  return new Date(Date.UTC(year, month - 1, day, hour, minute) - OFFSET_MS);
-}
+const { addDays, currentNightDate, ledgerWallTimeToInstant, formatLedgerDateTime } = require('./time');
 
 function weekdayOfDate(dayString) {
   const [y, m, d] = dayString.split('-').map(Number);
@@ -71,11 +41,14 @@ function getWeekInfo(startNight, now) {
 }
 
 function isNightInCompetingWeek(nightDate, startNight) {
-  return nightDate >= startNight && nightDate <= addDays(startNight, WEEK_COMPETING_NIGHTS - 1);
+  return weekdayOfDate(nightDate) <= 4 && nightDate >= startNight && nightDate <= addDays(startNight, WEEK_COMPETING_NIGHTS - 1);
 }
 
+/** 周末封账窗口的统一提示（app.js 与 policy 共用同一常量，避免两处文案漂移）。 */
+const WEEKEND_CLOSED_MESSAGE = '周末可补交遗漏，但已有记录不能修改、重交或撤回；周五晚和周六晚不纳入比拼。下周日 18:00 自动开启新一周。';
+
 /**
- * 校验某一夜在当前时刻是否允许写入凭证（用于交凭证、只改时间）。
+ * 校验某一夜在当前时刻是否允许常规写入（非周末补交）窗口（用于改时间/撤回，以及非周末交凭证）。
  * 返回 null 表示允许；否则返回 { code, message }。
  */
 function checkNightWritable(nightDate, activeRound, now) {
@@ -90,7 +63,7 @@ function checkNightWritable(nightDate, activeRound, now) {
   if (info.status === 'weekend_closed') {
     return {
       code: 'WEEKEND_CLOSED',
-      message: '周五 18:00 已封账，周五晚和周六晚不纳入比拼，周末安心休息。下周日 18:00 自动开启新一周。首页只展示本周结果。',
+      message: WEEKEND_CLOSED_MESSAGE,
     };
   }
   if (!isNightInCompetingWeek(nightDate, startNight)) {
@@ -104,6 +77,7 @@ function checkNightWritable(nightDate, activeRound, now) {
 
 module.exports = {
   WEEK_COMPETING_NIGHTS,
+  WEEKEND_CLOSED_MESSAGE,
   addDays,
   formatLedgerDateTime,
   currentNightDate,

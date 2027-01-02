@@ -1,158 +1,117 @@
-/* 初始化 2 号桌的云端账本与私人邀请函（首次运行或 --force 重置）。
- * 本机 CloudBase 登录态只用于服务端管理操作，不写入前端，也不进入公开仓库。
+#!/usr/bin/env node
+/* 初始化 / 显式重建 2 号桌云端账本与邀请函。
  *
- * 用法：
- *   node scripts/init-cloud.cjs                 初始化（已有账本则保留，只补齐邀请函）
- *   node scripts/init-cloud.cjs --force         清空账本与凭证文件，重新给一张干净桌子（保留邀请 token）
- *   node scripts/init-cloud.cjs --force --start-night=2026-12-27   指定新第 1 周的起始夜（必须是周日）
- *   node scripts/init-cloud.cjs --force --rotate-token   连邀请 token 一起换新
+ * 安全规则（由 scripts/lib/init-cloud-core.cjs 强制执行）：
+ * - 先连接云端读取现状，再决定是否写本地 `.private`；连接/参数失败绝不改动本地邀请函。
+ * - 已有账本且不加 `--force`：不写任何文件；本地邀请函与云端不一致时退出码 2 并给出说明。
+ * - `--force`（不加 `--rotate-token`）：保留云端当前 `tokenHash`（绝不把本地旧 token 写回云端复活旧链接）。
+ * - `--force --rotate-token`：显式轮换新邀请函（云端确认写入成功后才写本地 `.private`）。
+ * - 单独 `--rotate-token`（不加 `--force`）：拒绝执行，零副作用；只换邀请函请用网页「账本管理 → 换新邀请函」。
+ *
+ * 首次在本机运行前需先安装服务端依赖：`cd server && npm ci`（或 `npm install`）。
  */
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const {
+  normalizeInitFlags,
+  executeInitCloud,
+} = require('./lib/init-cloud-core.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
-const cloudbase = require(path.join(ROOT, 'server', 'node_modules', '@cloudbase', 'node-sdk'));
-const { CONFIG } = require(path.join(ROOT, 'server', 'src', 'config'));
-const { createInitialData, validateLedgerData, isValidDateString } = require(path.join(ROOT, 'server', 'src', 'ledger'));
-const { weekStartNightAt, weekdayOfDate } = require(path.join(ROOT, 'server', 'src', 'week'));
-const { sha256, randomId } = require(path.join(ROOT, 'server', 'src', 'http'));
+const PAGES_BASE = process.env.AFTERONE_PAGE_BASE || 'https://moyuboy.github.io/after-one/';
 
-const PAGES_BASE = 'https://moyuboy.github.io/after-one/';
-const authFile = path.join(process.env.USERPROFILE || process.env.HOME || '', '.config', '.cloudbase', 'auth.json');
-const args = new Set(process.argv.slice(2));
-const force = args.has('--force');
-const rotateToken = args.has('--rotate-token') || force && args.has('--new-token') || args.has('--rotate');
-const startNightArg = process.argv.slice(2).find((arg) => arg.startsWith('--start-night='));
-const requestedStartNight = startNightArg
-  ? startNightArg.slice('--start-night='.length)
-  : (process.env.AFTERONE_START_NIGHT || '').trim();
-
-function resolveStartNight(now) {
-  const startNight = requestedStartNight || weekStartNightAt(now);
-  if (!isValidDateString(startNight) || weekdayOfDate(startNight) !== 0) {
-    throw new Error(`--start-night 必须是合法的周日日期（YYYY-MM-DD），收到：${startNight || '(空)'}`);
-  }
-  return startNight;
-}
-
-function loadCredential() {
-  if (!fs.existsSync(authFile)) throw new Error('找不到本机 CloudBase 登录态：' + authFile);
+function loadCredential(authFile) {
+  if (!fs.existsSync(authFile)) throw new Error('找不到本机 CloudBase 登录态：' + authFile + '，请先运行 tcb login。');
   const raw = JSON.parse(fs.readFileSync(authFile, 'utf8'));
   const credential = raw.credential || raw;
-  if (!credential.secretId || !credential.secretKey) throw new Error('CloudBase 登录态缺少 secretId / secretKey，请先运行 tcb login');
+  if (!credential.secretId || !credential.secretKey) throw new Error('CloudBase 登录态缺少 secretId / secretKey，请先运行 tcb login。');
   return credential;
 }
 
-function firstDoc(result) {
-  const data = result && result.data;
-  return Array.isArray(data) ? (data[0] || null) : (data || null);
-}
-
-async function main() {
-  // 在读写任何云端数据、清理旧文件之前先确定并校验起始周日，避免参数错误造成半重置。
-  const now = new Date();
-  const startNight = resolveStartNight(now);
-
-  const privateDir = path.join(ROOT, '.private');
-  fs.mkdirSync(privateDir, { recursive: true });
-  const accessFile = path.join(privateDir, 'access.json');
-  const linkFile = path.join(privateDir, 'share-link.txt');
-
-  let access = fs.existsSync(accessFile) ? JSON.parse(fs.readFileSync(accessFile, 'utf8')) : null;
-  if (!access || !access.token || rotateToken) {
-    access = {
-      token: crypto.randomBytes(32).toString('base64url'),
-      createdAt: new Date().toISOString(),
-      envId: CONFIG.envId,
-    };
-    fs.writeFileSync(accessFile, JSON.stringify(access, null, 2), { encoding: 'utf8', mode: 0o600 });
+async function runCli(argv = process.argv.slice(2)) {
+  const flags = normalizeInitFlags(argv, process.env);
+  // 参数级错误先由核心纯校验拦截（在加载凭据、创建目录之前）。
+  if (flags.rotateToken && !flags.force) {
+    return executeInitCloud(flags, {
+      now: () => new Date(),
+      warn: (msg) => console.warn(msg),
+    });
   }
-  const shareUrl = `${PAGES_BASE}#k=${access.token}`;
-  fs.writeFileSync(linkFile, shareUrl + '\n', { encoding: 'utf8', mode: 0o600 });
 
-  const credential = loadCredential();
+  const { CONFIG } = require(path.join(ROOT, 'server', 'src', 'config'));
+  const { createInitialData, validateLedgerData, isValidDateString } = require(path.join(ROOT, 'server', 'src', 'ledger'));
+  const { weekStartNightAt, weekdayOfDate } = require(path.join(ROOT, 'server', 'src', 'week'));
+  const { randomId } = require(path.join(ROOT, 'server', 'src', 'http'));
+
+  const authFile = path.join(process.env.USERPROFILE || process.env.HOME || '', '.config', '.cloudbase', 'auth.json');
+  const credential = loadCredential(authFile);
+  const cloudbase = require(path.join(ROOT, 'server', 'node_modules', '@cloudbase', 'node-sdk'));
   const app = cloudbase.init({ env: CONFIG.envId, secretId: credential.secretId, secretKey: credential.secretKey });
   const db = app.database();
   const coll = db.collection(CONFIG.collection);
+  const docRef = coll.doc(CONFIG.docId);
 
-  let existing = null;
-  let collectionExists = true;
-  try {
-    existing = firstDoc(await coll.doc(CONFIG.docId).get());
-  } catch (err) {
-    const message = String((err && err.message) || err);
-    if (!/not find|not found|不存在|not exist|collection/i.test(message)) throw err;
-    collectionExists = false;
-  }
-  if (!collectionExists) {
-    try {
-      await db.createCollection(CONFIG.collection);
-      console.log('已创建集合 ' + CONFIG.collection);
-    } catch (err) {
-      const message = String((err && err.message) || err);
-      if (!/exist|已存在/i.test(message)) throw err;
-    }
-  }
-
-  if (existing && !force) {
-    const data = existing.data || {};
-    console.log('already-initialized rev=' + existing.rev + ' records=' + (data.records ? data.records.length : 0) + ' rounds=' + (data.rounds ? data.rounds.length : 0));
-    console.log('邀请函已保存在 .private/access.json 与 .private/share-link.txt；没有改动云端数据。');
-    return;
-  }
-
-  // --force：先把旧凭证文件加入清理，再把文档重建为干净的初始账本（rev 递增，避免旧客户端 ABA 覆盖）。
-  if (existing && force) {
-    const oldFiles = new Set();
-    for (const fileId of Object.values(existing.evidenceFiles || {})) oldFiles.add(fileId);
-    for (const item of existing.pendingDeletes || []) if (item && item.fileId) oldFiles.add(item.fileId);
-    const list = [...oldFiles].filter((fileId) => typeof fileId === 'string');
-    for (let index = 0; index < list.length; index += 50) {
-      try {
-        const result = await app.deleteFile({ fileList: list.slice(index, index + 50) });
-        const items = Array.isArray(result && result.fileList) ? result.fileList : [];
-        const failed = items.filter((item) => item && item.code && item.code !== 'SUCCESS' && !/NONEXIST/i.test(String(item.code)));
-        if (failed.length) console.warn(`旧凭证文件有 ${failed.length} 个未删除成功（不阻塞重置）：`, failed.map((item) => `${item.fileID}:${item.code}`).join(', '));
-      } catch (err) {
-        console.warn('旧凭证文件清理失败（不阻塞重置）：', err && err.message);
-      }
-    }
-    console.log(`--force 已清理旧凭证文件 ${list.length} 个`);
-  }
-
-  const roundId = randomId('round');
-  const data = createInitialData(now, roundId, startNight);
-  const invalid = validateLedgerData(data);
-  if (invalid) throw new Error('初始账本校验失败：' + invalid);
-
-  const nextRev = existing && Number.isInteger(existing.rev) ? existing.rev + 1 : 1;
-  const doc = {
-    kind: 'after-one-ledger',
-    rev: nextRev,
-    tokenHash: sha256(access.token),
-    data,
-    evidenceFiles: {},
-    pendingDeletes: [],
-    createdAt: existing && existing.createdAt ? existing.createdAt : now.toISOString(),
-    updatedAt: now.toISOString(),
+  const firstDoc = (result) => {
+    const data = result && result.data;
+    return Array.isArray(data) ? (data[0] || null) : (data || null);
   };
-  await coll.doc(CONFIG.docId).set(doc);
 
-  access.updatedAt = now.toISOString();
-  fs.writeFileSync(accessFile, JSON.stringify(access, null, 2), { encoding: 'utf8', mode: 0o600 });
-
-  const verify = firstDoc(await coll.doc(CONFIG.docId).get());
-  if (!verify || verify.rev !== nextRev || !verify.data || verify.data.records.length !== 0 || verify.data.rounds[0].startNight !== startNight) {
-    throw new Error('账本写入后的复核没有通过，请检查 CloudBase 控制台。');
-  }
-  console.log('initialized ledger docId=' + CONFIG.docId + ' rev=' + nextRev + ' rounds=1 records=0 startNight=' + startNight);
-  console.log('邀请函已写入 .private/share-link.txt；请只私聊发给摸鱼和 Owen。');
+  return executeInitCloud(flags, {
+    now: () => new Date(),
+    privateDir: path.join(ROOT, '.private'),
+    pagesBase: PAGES_BASE,
+    defaultStartNight: (now) => weekStartNightAt(now),
+    validateStartNight: (value) => isValidDateString(value) && weekdayOfDate(value) === 0,
+    ensureCollection: async () => {
+      try {
+        await docRef.get();
+      } catch (err) {
+        const message = String((err && err.message) || err);
+        if (!/not find|not found|不存在|not exist|collection/i.test(message)) throw err;
+        try {
+          await db.createCollection(CONFIG.collection);
+        } catch (createErr) {
+          const m = String((createErr && createErr.message) || createErr);
+          if (!/exist|已存在/i.test(m)) throw createErr;
+        }
+      }
+    },
+    getDoc: async () => {
+      try {
+        return firstDoc(await docRef.get());
+      } catch (err) {
+        const message = String((err && err.message) || err);
+        if (/not find|not found|不存在|not exist/i.test(message)) return null;
+        throw err;
+      }
+    },
+    writeCloudDoc: async (doc) => {
+      await docRef.set(doc);
+    },
+    deleteCloudFiles: async (fileIds) => {
+      for (let index = 0; index < fileIds.length; index += 50) {
+        await app.deleteFile({ fileList: fileIds.slice(index, index + 50) });
+      }
+    },
+    buildInitialData: (now, startNight) => createInitialData(now, randomId('round'), startNight),
+    validateData: (data) => validateLedgerData(data),
+    newToken: () => crypto.randomBytes(32).toString('base64url'),
+    newRoundId: () => randomId('round'),
+    log: (msg) => console.log(msg),
+    warn: (msg) => console.warn(msg),
+  });
 }
 
-main().then(() => process.exit(0)).catch((err) => {
-  console.error('初始化失败：', err && err.message ? err.message : err);
-  process.exit(1);
-});
+if (require.main === module) {
+  runCli()
+    .then((result) => process.exit(result?.exitCode ?? 0))
+    .catch((err) => {
+      console.error('初始化失败：', err && err.message ? err.message : err);
+      process.exit(1);
+    });
+}
+
+module.exports = { runCli };

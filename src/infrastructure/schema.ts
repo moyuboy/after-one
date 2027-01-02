@@ -1,4 +1,4 @@
-import { fail, ok, type AppError, type Result } from '../application/ports';
+import { fail, ok, type AppError, type RemoteSnapshot, type Result } from '../application/ports';
 import {
   EVIDENCE_MIMES,
   SCHEMA_VERSION,
@@ -38,13 +38,62 @@ export const MAX_EVIDENCE_EDGE = 6_000;
 const PLAYER_ORDER: Record<PlayerId, number> = { moyu: 0, owen: 1 };
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const PLAY_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const SERVER_UTC_RE = PLAY_UTC_RE;
+// 必须带时区标记（Z 或 ±HH:mm），避免无时区裸时间在不同设备时区解析出不同「按时/迟交」结果。
+const ZONED_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value));
+  return typeof value === 'string' && value.length <= 40 && ZONED_ISO_RE.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * 解析快照信封（rev / updatedAt / serverNow / data）。
+ * 网关 HTTP 回包、ledgerStore 接收外部网关结果与本地缓存读取共用同一套校验，杜绝三处正则/规则漂移。
+ */
+export function parseRemoteSnapshotBody(
+  raw: unknown,
+  options: { requireLedgerData?: boolean } = {},
+): Result<RemoteSnapshot, AppError> {
+  const requireLedgerData = options.requireLedgerData !== false;
+  if (!isRecord(raw)) return fail('SERVER', '账本响应不是有效对象。');
+  if (typeof raw.rev !== 'number' || !Number.isInteger(raw.rev) || raw.rev < 1) {
+    return fail('SERVER', '账本版本号异常，请稍后再试。');
+  }
+  if (typeof raw.updatedAt !== 'string' || raw.updatedAt.length === 0) {
+    return fail('SERVER', '账本返回的时间异常，请稍后再试。');
+  }
+  if (raw.serverNow !== undefined) {
+    if (
+      typeof raw.serverNow !== 'string' ||
+      !SERVER_UTC_RE.test(raw.serverNow) ||
+      Number.isNaN(Date.parse(raw.serverNow)) ||
+      new Date(raw.serverNow).toISOString() !== raw.serverNow
+    ) {
+      return fail('SERVER', '账本返回的时间异常，请稍后再试。');
+    }
+  }
+  if (!requireLedgerData) {
+    return ok({
+      rev: raw.rev,
+      updatedAt: raw.updatedAt,
+      ...(typeof raw.serverNow === 'string' ? { serverNow: raw.serverNow } : {}),
+      data: raw.data as LedgerData,
+    });
+  }
+  const parsed = parseLedgerDocument(raw.data);
+  if (!parsed.ok) {
+    return fail('SERVER', `账本内容没有通过校验：${parsed.error.message}`);
+  }
+  return ok({
+    rev: raw.rev,
+    updatedAt: raw.updatedAt,
+    ...(typeof raw.serverNow === 'string' ? { serverNow: raw.serverNow } : {}),
+    data: parsed.value,
+  });
 }
 
 /** 支线时间只接受服务端生成的规范 UTC 时间（如 2026-12-25T10:01:00.000Z），不接受模糊日期。 */

@@ -809,14 +809,6 @@
   box-shadow: 2px 2px 0 #261c18;
 }
 
-.saveFoot {
-  margin-top: 10px;
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.5;
-  text-align: center;
-}
-
 .mobileSceneBanner {
   display: none;
 }
@@ -1000,15 +992,6 @@
     margin: 12px auto 0;
   }
 
-  .mobileSceneCaption {
-    margin-bottom: 6px;
-    color: var(--ink-soft);
-    font-size: 12px;
-    line-height: 1.4;
-    letter-spacing: 0.06em;
-    text-align: center;
-  }
-
   .duoCompact {
     display: block;
     width: 100%;
@@ -1082,7 +1065,7 @@
   }
 
   .mobileAbout[open] summary::after {
-    content: '−';
+    content: '-';
   }
 
   .mobileAbout[open] summary {

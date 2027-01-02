@@ -396,21 +396,6 @@
   min-width: 0;
 }
 
-.tieChip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 2px 8px;
-  border: 1px solid var(--fs-pending-line);
-  border-radius: 0;
-  background: var(--fs-pending-bg);
-  color: var(--fs-pending-fg);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
 .resultVerdict {
   margin: 0;
   font-size: 13px;

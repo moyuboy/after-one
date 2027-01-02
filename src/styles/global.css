@@ -188,10 +188,6 @@ section[id] {
   background: var(--yolk);
 }
 
-.kicker--plain::before {
-  display: none;
-}
-
 .sectionTitle {
   font-family: var(--font-display);
   font-weight: 400;
@@ -286,24 +282,6 @@ a.btn:active:not(.btn--disabled) {
   box-shadow: 0 2px 0 #090812;
 }
 
-/* 次级按键：浅金米实色底 + 深字 + 2px 深框 + 硬底边（绝不透明） */
-.btn--ghost {
-  min-height: 44px;
-  padding: 4px 14px;
-  background-color: var(--btn-menu-bg);
-  background-image: none;
-  color: var(--btn-face-fg);
-  border: 2px solid var(--btn-border);
-  box-shadow: 0 3px 0 var(--btn-lip), 2px 4px 0 rgba(29, 27, 46, 0.14);
-  font-size: 13px;
-  text-decoration: none;
-}
-
-.btn--ghost:active:not(:disabled) {
-  transform: translate(0, 2px);
-  box-shadow: 0 1px 0 var(--btn-lip);
-}
-
 .btn--small {
   min-height: 44px;
   padding: 4px 14px;
@@ -327,20 +305,6 @@ a.btn:active:not(.btn--disabled) {
 
 .btn--block {
   width: 100%;
-}
-
-/* 深底上的按键：同样保持实色面与厚底边（不做透明幽灵键） */
-.btn--light {
-  background-color: var(--btn-dark-bg);
-  background-image: none;
-  border-color: var(--btn-dark-border);
-  color: var(--btn-dark-fg);
-  box-shadow: 0 4px 0 #090812, 3px 5px 0 rgba(0, 0, 0, 0.28);
-}
-
-.btn--light:active:not(:disabled) {
-  transform: translate(0, 2px);
-  box-shadow: 0 2px 0 #090812;
 }
 
 /* 图标方键（关闭、切换等）：实色面 + 2px 深框 + 3px 底边 */
@@ -375,38 +339,6 @@ a.btn:active:not(.btn--disabled) {
   box-shadow: 0 2px 0 #8a6f55;
 }
 
-/* 文字链接：像素小箭头 ▶ + 链接色加粗 + 实线底/浅实色小按键感，绝不和正文融为一体 */
-.textLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 3px 10px;
-  border: 2px solid var(--btn-border);
-  border-radius: 0;
-  background-color: var(--link-btn-bg);
-  background-image: none;
-  color: var(--link-btn-fg);
-  box-shadow: 0 3px 0 var(--btn-lip);
-  font-family: var(--font-body);
-  font-weight: 400;
-  font-size: 13px;
-  line-height: 1.35;
-  text-decoration: none;
-}
-
-.textLink::before {
-  content: '▶';
-  flex: 0 0 auto;
-  color: var(--link-btn-fg);
-  font-size: 12px;
-}
-
-.textLink:active {
-  transform: translate(0, 2px);
-  box-shadow: 0 1px 0 var(--btn-lip);
-}
-
 .visuallyHidden {
   position: absolute !important;
   width: 1px;
@@ -417,60 +349,6 @@ a.btn:active:not(.btn--disabled) {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
-}
-
-/* —— 像素阶梯虚线与像素标签 —— */
-
-/* 分隔线保持纯装饰，不带框/阴影 */
-.ruleDotted {
-  height: 2px;
-  border: 0;
-  background-image: linear-gradient(90deg, var(--ink-line) 50%, transparent 50%);
-  background-size: 6px 2px;
-  background-repeat: repeat-x;
-}
-
-/* =========================================================
- * 可点击性铁律 B：不能点的展示标签 = 平面贴纸
- * 去掉 2~3px 黑粗框与一切硬阴影！方角 + 浅底色块 + 深字 + 1px 同色暗边（或无外边）
- * ========================================================= */
-.tinyStamp {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 24px;
-  padding: 2px 8px;
-  border: 1px solid var(--tag-late-line);
-  border-radius: 0;
-  background-color: var(--tag-late-bg);
-  background-image: none;
-  box-shadow: none;
-  color: var(--tag-late-fg);
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.25;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  cursor: default;
-  transform: none;
-  pointer-events: none;
-}
-
-.tinyStamp--calm {
-  border-color: var(--tag-calm-line);
-  background-color: var(--tag-calm-bg);
-  color: var(--tag-calm-fg);
-  box-shadow: none;
-  transform: none;
-}
-
-.tinyStamp--light {
-  border: 1px solid #5c5686;
-  background-color: #232240;
-  color: #ffd964;
-  box-shadow: none;
-  transform: none;
 }
 
 /* —— 折叠面板 <summary> 与展开按钮：兜底实色游戏菜单选项条（0 优先级，不覆盖组件局部定制） —— */
@@ -542,24 +420,34 @@ dialog::backdrop {
 
 @keyframes riseIn {
   from { opacity: 1; transform: translateY(12px); }
+
   to { opacity: 1; transform: translateY(0); }
+
 }
 
 @keyframes softFade {
   from { opacity: 0.5; }
+
   to { opacity: 1; }
+
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+
 }
 
 @keyframes stampPop {
   0% { opacity: 0; transform: scale(1.25); }
+
   30% { opacity: 1; transform: scale(0.96); }
+
   60% { opacity: 1; transform: scale(1); }
+
   88% { opacity: 1; transform: scale(1); }
+
   100% { opacity: 0; transform: scale(1.08); }
+
 }
 
 @media (hover: hover) {
@@ -585,25 +473,15 @@ dialog::backdrop {
     box-shadow: 0 5px 0 #1d1b2e, 2px 6px 0 rgba(29, 27, 46, 0.16);
   }
 
-  .btn--light:hover:not(:disabled) {
-    background-color: var(--btn-dark-bg-hover);
-    color: var(--btn-dark-fg);
-    box-shadow: 0 5px 0 #090812, 3px 6px 0 rgba(0, 0, 0, 0.28);
-  }
-
   .iconBtn:hover:not(:disabled) {
     background-color: var(--btn-face-hover);
     color: var(--btn-face-fg);
   }
 
-  .textLink:hover {
-    background-color: var(--btn-face-hover);
-    color: var(--link-btn-fg);
-  }
-
   :where(summary:not([class]):hover, button[class*='mobileToggle']:hover, a[class*='mobileJumpLink']:hover) {
     background-color: var(--btn-menu-bg-hover);
   }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -625,6 +503,7 @@ dialog::backdrop {
   .grainLayer {
     display: none;
   }
+
 }
 
 @media (max-width: 760px) {
@@ -650,9 +529,6 @@ dialog::backdrop {
     min-height: 44px;
   }
 
-  .textLink {
-    min-height: 44px;
-  }
 }
 
 /* —— 触屏交互与粗指针优化 —— */
@@ -698,6 +574,7 @@ button {
   .grainLayer {
     display: none;
   }
+
 }
 
 @media (pointer: coarse) {
@@ -708,4 +585,5 @@ button {
   dialog::backdrop {
     backdrop-filter: none;
   }
+
 }

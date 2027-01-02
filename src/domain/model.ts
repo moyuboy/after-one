@@ -1,7 +1,6 @@
 import type { RoundPlay } from './play';
 
 export const SCHEMA_VERSION = 1 as const;
-export const APP_ID = 'after-one' as const;
 
 export const PLAYERS = ['moyu', 'owen'] as const;
 export type PlayerId = (typeof PLAYERS)[number];
@@ -77,18 +76,6 @@ export interface LedgerData {
   readonly records: readonly SleepRecord[];
 }
 
-export interface SaveEvidenceInput {
-  readonly roundId: string;
-  readonly playerId: PlayerId;
-  readonly nightDate: string;
-  readonly clock: string;
-  readonly image: {
-    readonly base64: string;
-    readonly width: number;
-    readonly height: number;
-  };
-}
-
 export function getRound(data: LedgerData, roundId: string): Round | undefined {
   return data.rounds.find((round) => round.id === roundId);
 }
@@ -99,13 +86,6 @@ export function getActiveRound(data: LedgerData): Round {
     throw new Error(`账本损坏：找不到当前局 ${data.activeRoundId}`);
   }
   return round;
-}
-
-export function findRecordByEvidence(
-  data: LedgerData,
-  evidenceId: string,
-): SleepRecord | undefined {
-  return data.records.find((record) => record.evidence?.id === evidenceId);
 }
 
 export function formatRoundNumber(roundNumber: number): string {

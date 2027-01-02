@@ -12,7 +12,8 @@ import { buildInviteUrl } from '../../application/invite';
 import { copyText } from '../../lib/clipboard';
 import { useConfirm } from './ConfirmProvider';
 import { Sheet, useSheetClose } from './Sheet';
-import { IconCheck, IconClose, IconCopy, IconRefresh, IconSettings, IconTrash } from '../components/Icons';
+import { IconCheck, IconCopy, IconRefresh, IconSettings, IconTrash } from '../components/Icons';
+import { SheetHeader } from '../components/SheetHeader';
 import styles from './Sheets.module.css';
 
 interface SettingsSheetProps {
@@ -169,21 +170,15 @@ function SettingsContent({ store, vm, state, onClose }: SettingsSheetProps) {
 
   return (
     <>
-      <div className={styles.sheetHeader}>
-        <div>
-          <p className={`kicker ${styles.kicker}`}>LEDGER DESK / 账本管理</p>
-          <div className={styles.titleRow}>
-            <span className={styles.titleAvatar} aria-hidden="true">
-              <IconSettings size={20} />
-            </span>
-            <h2 id={titleId} className={styles.sheetTitle}>2 号桌的抽屉</h2>
-          </div>
-          <p className={styles.sheetSub}>账本和截图都在云端，只给摸鱼和 Owen 的邀请函看。</p>
-        </div>
-        <button type="button" className="iconBtn" aria-label="关闭账本管理" onClick={closeSheet}>
-          <IconClose size={20} />
-        </button>
-      </div>
+      <SheetHeader
+        titleId={titleId}
+        closeLabel="关闭账本管理"
+        onClose={closeSheet}
+        kicker="LEDGER DESK / 账本管理"
+        title="2 号桌的抽屉"
+        titlePrefix={<IconSettings size={20} />}
+        sub="账本和截图都在云端，只给摸鱼和 Owen 的邀请函看。"
+      />
 
       <div className={styles.settingsStats} aria-label="当前账本概况">
         <div className={styles.statBox}>

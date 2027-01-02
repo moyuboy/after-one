@@ -488,6 +488,8 @@ async function main() {
   const browser = await chromium.launch({
     executablePath: EDGE_PATH,
     headless: true,
+    // Windows headless Edge 在截图/Canvas 压缩高负载下偶发 GPU 进程断开；禁用 GPU 走软件光栅化避免 Target closed 抖动。
+    args: ['--disable-gpu'],
   });
 
   try {

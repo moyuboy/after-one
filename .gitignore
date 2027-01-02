@@ -10,3 +10,5 @@ tests/.artifacts/
 .private/
 .font-sources/
 .impeccable/
+__pycache__/
+*.pyc

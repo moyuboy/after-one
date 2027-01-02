@@ -1,12 +1,11 @@
 import {
   PLAYERS,
-  formatRoundNumber,
   type LedgerData,
   type PlayerId,
   type Round,
   type SleepRecord,
 } from '../domain/model';
-import { addDays } from '../domain/night';
+import { addDays, clockOf } from '../domain/night';
 import {
   LATE_OFFSET_MINUTES,
   minutesIntoNight,
@@ -24,10 +23,6 @@ import type { GoalId } from '../domain/play';
 /** 00:30 入睡 = 从 18:00 起第 390 分钟（早睡契约「00:30 前」含 00:30）。 */
 export const EARLY_SLEEP_OFFSET_MINUTES = 390;
 const PLAYER_INDEX: Record<PlayerId, number> = { moyu: 0, owen: 1 };
-
-function clockOf(sleptAt: string): string {
-  return sleptAt.slice(11, 16);
-}
 
 /**
  * 只保留某一周里「参与比拼」的凭证（周日~周四，且属于该周起始夜）。
@@ -576,17 +571,9 @@ export function selectYearbook(data: LedgerData): Yearbook {
   };
 }
 
-export function formatRoundLabel(round: Pick<Round, 'number'>): string {
-  return `第 ${formatRoundNumber(round.number)} 周`;
-}
-
 /** 周报里一周的日期范围短标签，如「12.27–12.31」。 */
 export function formatWeekRange(startNight: string | null): string {
   if (!startNight) return '';
   const fmt = (day: string) => day.slice(5).replace('-', '.');
   return `${fmt(startNight)}–${fmt(addDays(startNight, 4))}`;
-}
-
-export function isCompetingNight(nightDate: string): boolean {
-  return isCompetingWeekday(nightDate);
 }

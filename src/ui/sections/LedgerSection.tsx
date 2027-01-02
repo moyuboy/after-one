@@ -19,10 +19,11 @@ import {
 } from '../../domain/night';
 import { isLateNight } from '../../domain/rules';
 import { tallyRound, type NightTally } from '../../domain/tally';
-import { isCompetingWeekday, isNightInCompetingWeek } from '../../domain/week';
+import { isCompetingWeekday } from '../../domain/week';
 import { selectMissedNights, type RecentNight, type ViewModel } from '../../application/selectors';
+import { recordsForRound } from '../../application/funSelectors';
 import { IconCamera } from '../components/Icons';
-import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import styles from './LedgerSection.module.css';
 
 interface LedgerSectionProps {
@@ -40,7 +41,7 @@ type LedgerView = 'recent' | 'all';
 function MiniAvatar({ playerId }: { playerId: PlayerId }) {
   return (
     <span className={styles.miniAvatar} aria-hidden="true">
-      {playerId === 'moyu' ? <PixelMoyu size={32} fitParent /> : <PixelOwen size={32} fitParent />}
+      <PlayerAvatar playerId={playerId} size={32} fitParent />
     </span>
   );
 }
@@ -225,17 +226,7 @@ export function LedgerSection({ vm, data, playerId, onRecord, onOpenNight, onOpe
   const selectedTally = selectedIsActive
     ? vm.tally
     : tallyRound(
-        selectedRound.startNight === null
-          ? data
-          : {
-              ...data,
-              records: data.records.filter(
-                (record) =>
-                  record.roundId !== selectedRound.id ||
-                  (isCompetingWeekday(record.nightDate) &&
-                    isNightInCompetingWeek(record.nightDate, selectedRound.startNight!)),
-              ),
-            },
+        { ...data, records: recordsForRound(data, selectedRound) },
         selectedRound.id,
       );
   const activeTally = vm.tally;

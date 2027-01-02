@@ -46,7 +46,7 @@
 | --- | --- |
 | ![夜账](docs/preview-desktop-ledger.png) | ![账本管理](docs/preview-desktop-settings.png) |
 
-风格是 **2 号桌夜宵铺的油墨小票**：米纸、墨黑、印泥红、葱青（摸鱼）与酱棕（Owen），巨幅 01:00 打烊线、锯齿票边、硬投影、“请客 / 老规矩”章、两副碗筷的线稿。亲近感藏在“两位常客、2 号桌、照旧、老规矩”里，不靠爱心、彩虹或直白标签；语气是损友互怼但有温度。
+视觉是 **2 号桌像素街机 + 夜账小票骨架**：FC 卡带米黄与暖黑硬边框（关灯模式为深夜靛紫底）、巨幅像素 `01:00` 打烊线、方角像素票根、0 模糊硬投影与“请客 / 老规矩”像素标签；立绘素材保留定制的像素胸像与全身像（`pixelSpriteAssets.ts` 内联）。亲近感藏在“两位常客、2 号桌、照旧、老规矩”里；语气是损友互怼但有温度。
 
 ## 像素立绘与角色辨认
 
@@ -77,11 +77,13 @@
 - **同桌活动室（支线互动）**：本周之最 + 头像挂件、本周预言家、本周贴纸、早睡契约、饭票存根 + 请客老虎机、周报小票、同桌年鉴与徽章墙；全部不参与计分，详见上文「支线互动」。
 - **离线与失败兜底**：缓存只保存账本元数据，离线可看上次同步内容、交凭证要等联网；失效邀请函自动回到入席登记并说明原因；不把异常当空账。
 - **可访问性**：原生 `<dialog>` 模态与焦点圈定、Esc/点背景关闭、按钮动词化、`aria-pressed`/`aria-label`/`aria-live`、不靠颜色单独传意；支持键盘完成全流程。
-- **趣味细节**：提交后的过点章、手机打开即见的交凭证底栏、可复制的“对账联”胶带、错位油墨边框与纸张颗粒。
+- **趣味细节**：提交后的像素过点标记、首屏小票直接可见的「交凭证」主按钮、可复制的“对账联”文字战报与像素贴纸挂件。
 
 ## 快速开始
 
 环境：Node.js ≥ 22（本机 v24.16.0）、npm；本地浏览器测试依赖本机 Microsoft Edge（可通过 `EDGE_PATH` 指定路径）。测试用凭证截图由测试内生成，不读取 `.private`。
+
+若要运行 `scripts/init-cloud.cjs` 或 `scripts/smoke-cloud.cjs`（它们直接 require `server/node_modules/@cloudbase/node-sdk` 与 `server/src/*`），还需先装服务端依赖：`npm ci --prefix server`。
 
 ```powershell
 npm install
@@ -96,35 +98,39 @@ npm run preview   # 预览构建产物
 ### 测试
 
 ```powershell
-npm run check:css # 校验所有 TSX 引用的 CSS Modules 类名在 .module.css 中均已定义
+npm run check:css # 双向校验 CSS Modules：无未定义类引用、无未使用死类、动态键走白名单、无孤儿 CSS Module
 npm test          # Vitest：领域规则 / 对账展示 / 默认夜策略 / 邀请解析 / 同步状态机 / schema / 支线派生
-npm run test:api  # Node test：真实 handler + 内存 CloudBase 替身（含只改时间、周自动滚动、/api/play 互动、服务端对时）
+npm run test:api  # node --test "server/tests/*.test.cjs"：全部服务端测试（handler、周滚动、/api/play、时间策略、运维脚本安全）
 npm run build
-npm run test:quality # 工程门禁：test:all 覆盖所有套件、docs 与 dist 一致、字体子集脚本只产出被引用字体、文档命令存在等（需先 build）
+npm run test:quality # 工程门禁：test:all 覆盖所有套件与测试文件、禁 route.continue、字体 cmap 覆盖界面全部用字、docs 与 dist 一致、文档命令存在等（需先 build）
+npm run check:font   # 单独检查内嵌像素字体子集是否覆盖全部界面用字（纯 Node 解析 WOFF2 cmap）
 npm run test:e2e  # Playwright + Edge：生产版 dist 走双设备真实浏览器验收
-npm run test:mobile # 移动端专项：默认夜矩阵、只改时间、深色对比度、键盘压缩、草稿保护、返回手势、真实触摸滑动、头像不被裁切、未开账/封账带路
+npm run test:mobile # 移动端专项：默认夜矩阵、只改时间、键盘压缩、草稿保护、返回手势、真实触摸滑动、头像不被裁切、未开账/封账带路
 npm run test:tabs # 手机底部分类标签布局：五个面板真正切换、aria/键盘、深浅对比度、320/390 无溢出与安全区
 npm run test:meal-notes # 请客记录专项：兑现后记录餐厅与用餐时间、修改/归档、校验/离线与旧票兼容
 npm run test:round3-backfill # 周末补交专项：无图/有图补交、迟交计分、已有记录只读、归档与未开账拒绝
+npm run test:structure # 结构修复专项：跨 900px 断点不丢表单草稿、年鉴内错误可见与 modal Toast、跨周 409 ROUND 立即强刷
 npm run test:fun  # 互动玩法：预言封票与揭晓、贴纸、早睡契约、饭票/老虎机、周报、年鉴、跨周清零
 npm run test:fixes # 修复回归：预览与定稿周报、时钟偏差与减少动效、跨标签页封票提示、年鉴合法凭证口径
 npm run test:ui-review # UI 回归：大图灯箱、草稿确认焦点、复制失败文案、无障碍选图、跳转与时钟校准
 npm run test:ui-r2 # 第二轮 UI 回归：主题共享状态、跨时区页脚年份、dialog 内剪贴板回退与焦点
 npm run test:optional-image # 可选截图专项：只交时间零上传、无图改时间/撤回、补图同记录挂证据、无图照常计分
 npm run test:contrast # 浅色/深色各页面与抽屉的 WCAG 对比度全量文本扫描；先跑合成页面自检，发现任一低对比文本即非零退出
+npm run test:affordance # 可点击性门禁：五个分类面板与主要抽屉的边框/硬阴影/热区（≥44×40）全部达标，否则非零退出
+npm run test:pixel-style # 像素一致性门禁：全站 0 非零圆角、0 柔和阴影、SVG crispEdges 与像素字体生效，否则非零退出
 npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本地自动化套件（含 test:quality 与对比度门禁）
 ```
 
 - `npm run test:api` 直接驱动生产用的 `server/src/app.js` 与 `store.js`，只把 CloudBase 的数据库/存储换成内存替身。
-- `npm run test:quality` 是不启动浏览器的工程门禁：校验 `test:all` 没有漏掉任何 `test:*` 套件、`build` 含 CSS 配对检查与 `tsc --noEmit`、`docs/index.html` 与刚构建的 `dist/index.html` 字节一致、本地测试不读取 `.private`、字体子集脚本只生成 CSS 实际引用的字体、README/EXTENDING 里的 `npm run` 命令真实存在，以及对比度门禁的违规→非零退出映射。
+- `npm run test:quality` 是不启动浏览器的工程门禁：校验 `test:all` 没有漏掉任何 `test:*` 套件和 `tests/*.mjs` 测试脚本（孤儿测试直接失败）、`build` 含 CSS 配对检查与 `tsc --noEmit`、`docs/index.html` 与刚构建的 `dist/index.html` 字节一致、本地测试不读取 `.private` 且不使用 `route.continue()`（防止绕过 MockCloud 直连线上）、内嵌像素字体子集 cmap 覆盖全部界面用字、字体子集脚本只生成 CSS 引用的字体、README/EXTENDING 里的 `npm run` 与 `node scripts/...` 真实存在，以及对比度门禁的违规→非零退出映射。CI 配置在 `.github/workflows/ci.yml`（Windows runner，用系统自带 Edge 跑完整 `test:all`）。
 - `npm run test:contrast` 内置一张合成页面的扫描器自检（16px 低对比必须被检出，正常文本与 24px 大字不得误报）；6 个真实页面/抽屉场景发现任一低于 WCAG 阈值的文本时以退出码 1 结束，不再只打印告警。
-- 本地浏览器测试（`test:e2e`、`test:mobile`、`test:tabs`、`test:meal-notes`、`test:round3-backfill`、`test:fun`、`test:fixes`、`test:ui-review`、`test:ui-r2`、`test:optional-image`、`test:contrast`）使用测试内生成的截图与本地内存 CloudBase 替身，不读取 `.private`、不访问真实云端；单独运行前需先 `npm run build`，`npm run test:all` 会自动构建并依次执行这些套件。
+- 本地浏览器测试（`test:e2e`、`test:mobile`、`test:tabs`、`test:meal-notes`、`test:round3-backfill`、`test:structure`、`test:fun`、`test:fixes`、`test:ui-review`、`test:ui-r2`、`test:optional-image`、`test:contrast`、`test:affordance`、`test:pixel-style`）使用测试内生成的截图与本地内存 CloudBase 替身，不读取 `.private`、不访问真实云端；单独运行前需先 `npm run build`，`npm run test:all` 会自动构建并依次执行这些套件。自定义 `page.route` 包装 API 时只能用 `route.fallback()` 交回下一层 MockCloud，绝不能用 `route.continue()`（后者会跳过 context 拦截直达线上）。
 - 所有账本状态/写入响应额外带 `serverNow`（服务端 UTC 时间）：前端用它校准周状态显示，缺失或格式不对不会污染快照。旧版服务端不返回该可选字段时兼容；离线缓存不保存该字段。
 - 读请求以发出时的快照代次作废过期回包：写入成功或更新快照之后，旧轮询的响应（含失败）不得覆盖状态、缓存或离线标记；换邀请函仍清除旧 token 的结果。
 - 支线内部时间戳只接受规范 UTC 时间（`YYYY-MM-DDTHH:mm:ss.sssZ`）；菜单、饭票禁止未知字段，客户端与服务端执行同一校验。请客记录的 `meal.restaurant` / `meal.dinedAt` 必须成对出现：餐厅去首尾空白后 1–40 个 Unicode 字符且无控制/换行，`dinedAt` 为严格的北京时间墙上时间 `YYYY-MM-DDTHH:mm`；旧饭票两字段都缺省仍合法。
 - `npm run test:fixes` 修复回归：周报预览仅显示契约当前进度、封账后才定稿；本机时钟快/慢由服务端时间校准；减少动效设置下老虎机直接定格但仍落库；旧标签页改押被拒时提示已封票；年鉴只统计比拼夜凭证。
 - `npm run test:e2e` 会起本地静态页（路径 `/after-one/`）和本地替身 API，把浏览器对生产 API 域名的请求用 Playwright 路由转到本地，因此同样经过真实的 CORS、预检、二进制上传与两套 `localStorage` 上下文。截图输出到 `tests/screenshots/`（已忽略）。
-- 线上真机链路另有两个小脚本（会真实读写云端，正常结束会撤回测试记录）：`node scripts/smoke-cloud.cjs`、`node scripts/smoke-ui-live.mjs`。详见下文。
+- 线上真链路另有两个冒烟脚本：`node scripts/smoke-cloud.cjs`、`node scripts/smoke-ui-live.mjs`。**它们有严格只读前置门槛**（仅当云端账本 0 条记录、处于开放期且距周五封账 ≥30 分钟才会尝试写入；否则只读检查后直接退出 0 跳过，不写任何数据；即使满足条件，周末封账等异常也可能使撤回失败而留下测试记录，rev 也会递增）。正式有数据的账本日常验收请用只读检查，详见下文第 4 节。
 
 ## 目录结构
 
@@ -135,50 +141,58 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 │  ├─ main.tsx / App.tsx         # 组装根：唯一 store、弹层与 toast、4.5s 轮询、手机五分类面板切换
 │  ├─ domain/                    # 纯函数，不碰 React/DOM/网络
 │  │  ├─ model.ts                # 玩家、局、记录、凭证类型；SleepRecord.evidence 可为 null（无图）
-│  │  ├─ night.ts                # 北京时间墙上时间：夜归属、次日、截止、按时判定
+│  │  ├─ week.ts / night.ts       # 周/比拼夜窗口、封账判定（week）与北京时间夜归属/截止/按时判定（night）
 │  │  ├─ rules.ts                # HOUSE_RULE：18:00 开夜、01:00 整不算
 │  │  ├─ tally.ts                # 按局聚合：已入账夜、过点、待交
-│  │  └─ settlement.ts           # 唯一结算函数：多者请客；平局 -> HOUSE_RULE.tiePayer
+│  │  ├─ settlement.ts           # 唯一结算函数：多者请客；平局 -> HOUSE_RULE.tiePayer
+│  │  └─ play.ts                 # 支线互动字段约束与常量（贴纸/契约/餐厅与用餐时间）
 │  ├─ application/               # 用例与端口
 │  │  ├─ ports.ts                # LedgerGateway / SessionStorage / SnapshotCache / Result
 │  │  ├─ invite.ts               # 邀请链接/邀请码解析与生成（只收合法 token）
-│  │  ├─ ledgerStore.ts          # 会话+同步状态机：刷新、提交、撤回、开局、轮换、离线
+│  │  ├─ defaultNight.ts         # 默认夜 / 补交默认夜选择策略（纯函数）
+│  │  ├─ ledgerStore.ts          # 会话+同步状态机：刷新、提交、撤回、只改时间、支线、轮换、离线、跨周强刷
 │  │  ├─ billPresentation.ts     # 对账单文案/进度条标签，只消费 Settlement（不重算规则）
-│  │  └─ selectors.ts            # 派生 ViewModel / 近 7 夜 / 局选项
+│  │  ├─ funSelectors.ts         # 支线派生 ViewModel（本周之最、年鉴、贴纸、契约等）
+│  │  └─ selectors.ts            # 派生 ViewModel / 近 7 夜 / 周列表与遗漏夜
 │  ├─ infrastructure/            # 可替换的浏览器/网络实现
 │  │  ├─ cloudGateway.ts         # fetch 封装、错误码映射、二进制证据上传、响应 schema 复验
 │  │  ├─ sessionStorage.ts       # localStorage：会话、座位、仅元数据的缓存
-│  │  ├─ schema.ts               # 账本结构校验与规范化（客户端最后一道门）
+│  │  ├─ schema.ts               # 账本结构校验与共享回包解析 parseRemoteSnapshotBody（网关/store/缓存三处共用）
 │  │  └─ migrations.ts           # 版本迁移表（v1 为空，预留 n→n+1）
 │  ├─ lib/
 │  │  ├─ image.ts                # 截图在本地缩放、铺白底、JPEG 压缩、EXIF 去除
 │  │  └─ clipboard.ts            # 剪贴板写入与兼容回退
 │  ├─ styles/                    # tokens / global / 字体 @font-face
+│  ├─ assets/fonts/              # 内嵌像素字体子集 fusion-pixel-12px.woff2（必须覆盖全部界面用字）
 │  └─ ui/
 │     ├─ sections/               # HeroSection（小票）、BillSection（对账）、PlaySection（活动）、Ledger、Rules
-│     ├─ gates/                  # InviteGate、IdentityGate、Loading、Error
-│     ├─ sheets/                 # Sheet、ConfirmProvider、EvidenceSheet、NightDetail、Yearbook、Settings
-│     ├─ components/             # Brand、BottomTabBar、MealNoteEditor、Icons、Toast、StampBurst
-│     └─ hooks/                  # useNow（北京时间/回前台校准）
+│     ├─ gates/                  # Gates.tsx（入席登记、认座、加载与错误门）
+│     ├─ sheets/                 # Sheet、SheetContext、SheetHistory、ConfirmProvider、ConfirmDialogBody、confirmModel、各业务抽屉
+│     ├─ components/             # Brand、BottomTabBar、PlayerAvatar、PixelAvatars、SheetHeader、ThemeToggleButton、Toast、Icons 等
+│     └─ hooks/                  # useNow（北京时间/回前台校准）、useTheme、useCopyFeedback
 ├─ server/                       # CloudBase 云函数（CommonJS，独立部署）
 │  ├─ index.js                   # 只做运行时装配
 │  ├─ cloudbaserc.json           # 函数名 afterone-api / Nodejs20.19 / 30s / 256MB
 │  ├─ src/
-│  │  ├─ config.js               # env、集合、白名单、限制、超时
-│  │  ├─ http.js                 # CORS、JSON 响应、鉴权、随机 ID
-│  │  ├─ ledger.js               # 服务端口径（时间/边界/结构校验/规范化）+ 初始文档
+│  │  ├─ config.js / constants.js # env 配置上限（config）与共享常量 PLAYERS/尺寸上限等（constants）
+│  │  ├─ time.js / http.js       # 时间原语（time）与 CORS、JSON 响应、鉴权、随机 ID（http）
+│  │  ├─ week.js                 # 周窗口、比拼夜/封账判定、WEEKEND_CLOSED_MESSAGE
+│  │  ├─ ledger.js               # 结构校验（读 config 上限）+ 初始文档 + 周滚动 ensureWeeklyRounds
+│  │  ├─ play.js                 # 支线动作校验与应用（含 dine 请客记录）
 │  │  ├─ images.js               # 仅校验图片容器边界，不解码像素
 │  │  ├─ store.js                # 唯一写入口：CAS、追加重试、待删队列
 │  │  └─ app.js                  # HTTP 语义、鉴权、路由；不直接拼库字段
-│  └─ tests/                     # node:test API 测试 + 内存 CloudBase 替身
+│  └─ tests/                     # node:test API 测试（api / time-and-policy / ops-scripts）+ 内存 CloudBase 替身
 ├─ scripts/
-│  ├─ init-cloud.cjs             # 初始化/重置云端账本、生成邀请 token、写入 .private/
-│  ├─ smoke-cloud.cjs            # 真云端 API：提交→取原图验 SHA→撤回
-│  ├─ smoke-ui-live.mjs          # 真线上页面 + 真云端：交凭证/看原图/撤回
+│  ├─ lib/                       # init-cloud-core.cjs（纯决策与安全写入顺序）、smoke-common.cjs（前置门槛与安全撤回）
+│  ├─ init-cloud.cjs             # 初始化/重置云端账本的安全 CLI（先写并复核云端，再写本地 .private）
+│  ├─ smoke-cloud.cjs            # 真实云端 API 冒烟（受空账本/开放期/提前 30 分钟门槛保护）
+│  ├─ smoke-ui-live.mjs          # 真实线上页面冒烟（支持 AFTERONE_API / AFTERONE_TOKEN，同样受安全门槛保护）
 │  ├─ sync-docs.mjs              # 把 dist/index.html 字节级同步到 docs/index.html
-│  └─ subset-fonts.py            # 按页面实际用字重建唯一被引用的 Fusion Pixel 子集（新增文案生僻字后可选）
-├─ tests/                         # 浏览器 E2E（e2e / mobile / tabs / meal-notes / round3-backfill / fun / fixes / ui-review）、对比度门禁、工程门禁（round2-quality.test.mjs）与测试内截图生成
-├─ docs/                         # GitHub Pages 发布目录（index.html）+ 设计/扩展文档和预览图
+│  └─ subset-fonts.py            # 按可渲染文案原子重建 fusion-pixel-12px.woff2 子集（新增汉字后必须跑）
+├─ tests/                         # 浏览器 E2E（全部接入 test:all）、对比度/可点击性/像素门禁、字体 cmap 检查与工程门禁
+├─ .github/workflows/ci.yml      # CI：Windows runner 安装依赖、构建、校验 docs 同步并跑完整 npm run test:all
+├─ docs/                         # GitHub Pages 发布目录（index.html）、EXTENDING.md、archive/ 历史归档与预览图
 ├─ licenses/                     # 字体 OFL 文本（当前构建只使用 FusionPixel-OFL.txt）
 └─ .private/                     # 邀请 token、分享链接、测试原图；绝不入库、绝不部署
 ```
@@ -189,7 +203,7 @@ npm run test:all  # 先 build（含 check:css 与 tsc），再依次跑上述本
 
 | 主题 | 决策与原因 |
 | --- | --- |
-| 视觉 | 采用视觉提案里的「一点以后 · 2 号桌小票」：把对赌寄在一张夜宵小票上。首屏巨幅 `01:00` + 右侧锯齿票，深色对账台 + 纸白待结账单，票根架替代通用数据卡片。 |
+| 视觉 | 像素街机面板 + 夜账小票骨架：首屏巨幅像素 `01:00` 与方角小票面板，深/浅双主题硬边框与硬阴影，票根架替代通用数据卡片；全站 0 圆角、0 柔和阴影由 `test:pixel-style` 强制保证。 |
 | 时间口径 | 统一 **北京时间（UTC+8）固定墙上时间**，不依赖设备本地时区。`sleptAt` 存 `YYYY-MM-DDTHH:mm`，`nightDate` 落库但由单一函数派生并复验；不依赖 DST。 |
 | 结算 | `settle(late, hasRecords)`：空账 `payer=null`；否则 `late.moyu >= late.owen ? 'moyu' : 'owen'`。**次数多的人买单**不是“次数少的人赢”；平局归摸鱼。`billPresentation.ts` 只消费 Settlement，不重算；该规则同时被前端单测与浏览器 E2E 覆盖。 |
 | 可选截图与入账口径 | 一条记录由本人确认的入睡时间入账，截图选填：有图时 `SleepRecord.evidence` 为完整元数据，无图为 `null`；两种记录都按 `sleptAt` 计算过点与比分。没图以首次记时 `createdAt` 判按时，之后可只改时间，也可给同一条记录补图；补图不改记录 ID 与 `createdAt`。旧有图记录原样兼容。 |
@@ -269,21 +283,32 @@ tcb fn deploy afterone-api --dir . --force --deployMode zip --install-dependency
 
 ### 3. 初始化 / 重置云端账本
 
+前置：已执行 `npm ci --prefix server`（脚本 require `server/node_modules/@cloudbase/node-sdk`）。
+
 ```powershell
-node scripts/init-cloud.cjs                 # 首次：建集合、写初始账本、生成访问 token 与分享链接
-node scripts/init-cloud.cjs --force         # 清空账本与截图文件，保留邀请 token（账号已入座，不用重发链接）
+node scripts/init-cloud.cjs                 # 首次初始化：仅在云端不存在 main 文档时创建并生成新 token；已存在则绝不覆盖本地链接
+node scripts/init-cloud.cjs --force         # 显式清空重建云端数据：保留云端原有 tokenHash（不重发链接、不复活本地旧 token）
 node scripts/init-cloud.cjs --force --rotate-token   # 重置并换一张新邀请函
-node scripts/smoke-cloud.cjs                # 真实云端 API 冒烟（提交 → 抓回原图校验 SHA-256 → 撤回）
-node scripts/smoke-ui-live.mjs              # 真实 GitHub Pages + 真实云端浏览器冒烟
 ```
 
-脚本只读写 `.private/` 与 `after_one_ledgers/main`；不触碰同一环境里的其他项目集合/函数。`--force` 后客户端需要刷新页面拿新 `rev`；旧邀请 token 会保留，除非加 `--rotate-token`。
+`init-cloud.cjs` 的安全约束（由 `scripts/lib/init-cloud-core.cjs` 与 `server/tests/ops-scripts.test.cjs` 固定）：
+
+- **顺序**：先读取云端文档 → 决策 → **先写并复核云端成功** → 最后才更新本地 `.private/`（不会再出现本地先写新 token 而云端失败导致链接失效）。
+- **不带 `--force` 且云端已存在**：绝不写本地 `.private/` 文件；若本地 token 与云端 `tokenHash` 不一致，以退出码 `2` 报错退出并提示核对链接（不会悄悄改掉你本地保存的邀请函）。
+- **`--force` 不带 `--rotate-token`**：保留云端已有的 `tokenHash`（把云端状态重新对齐，绝不把本地旧 token 写回云端复活已废弃链接）。
+- **轮换 token 必须显式组合 `--force --rotate-token`**：单独传 `--rotate-token` 会被参数校验直接拒绝（退出非零，零副作用）。`--force` 会清空云端账本与截图，**正式账本严禁运行**。
+- 脚本只读写 `.private/` 与 `after_one_ledgers/main`；不触碰同一环境里的其他项目集合/函数。
 
 ### 4. 真机 / 真实线上验收
 
 - 真机建议：iPhone Safari 打开邀请链接 → 允许相册选图 → 交一次凭证；另一台打开同一链接确认 4.5 秒内看到。
 - 本地 E2E 覆盖了：邀请码校验、错误与未来时间提示、截图压缩、二进制上传、真实签名图加载、双设备自动同步、01:00/01:01 边界、平局归摸鱼、Owen 多熬请客、重交、撤回、封账开新局、周末遗漏补交与既有记录只读、请客餐厅/时间记录、手机底部分类切换、往期只读、轮换失效与重入、离线缓存恢复。
-- **注意（保护真实账本）**：账本里已经有正式记录后，**不要再运行 `init-cloud --force`** 做清理——线上冒烟只用于空账本阶段，或改用本地内存账本测试（`npm run test:mobile` / `npm run test:e2e` 完全不连线上 CloudBase）。
+- **日常线上验收只做只读检查**（`GET /health`、带鉴权 `GET /api/state` 校验 `rev` 与页面加载），或直接使用完全不连线上 CloudBase 的本地内存账本测试（`npm run test:mobile` / `npm run test:e2e`）。
+- **`smoke-cloud.cjs` 与 `smoke-ui-live.mjs` 的安全门槛**（共用 `scripts/lib/smoke-common.cjs`）：
+  - 仅在同时满足「云端 `records.length === 0`（完全空账本）」「当前周 `status === 'open'`（开放期，非周末封账）」「距周五 18:00 封账 ≥ 30 分钟」时才允许写入测试凭证；任一不满足时打印原因并以退出码 `0` 跳过写入（不会污染正式账本，也不会因封账撤回失败留垃圾）。
+  - 支持环境变量 `AFTERONE_API`（指定 API 基址）与 `AFTERONE_TOKEN`（指定邀请 token；`smoke-ui-live.mjs` 默认读取 `.private/share-link.txt`）；测试用截图内嵌带合法 CRC 的最小 PNG，不依赖私有原图文件。
+  - 清理逻辑会重取最新 `rev`、抗 409 重试；若跨封账窗口导致撤回失败，错误提示**绝不会**建议你运行 `init-cloud --force` 重置正式账本。
+  - 即使写入+撤回全部成功，`rev` 也会增加（产生过写入版本）；因此正式双人使用的账本**不建议运行 smoke 脚本**。
 
 ## 字体与许可
 
@@ -291,7 +316,7 @@ node scripts/smoke-ui-live.mjs              # 真实 GitHub Pages + 真实云端
 | --- | --- | --- | --- |
 | Fusion Pixel（缝合像素字体 12px） | 全站像素中文与英数字显示 | SIL OFL 1.1 | <https://github.com/TakWolf/fusion-pixel-font> |
 
-构建只使用 Fusion Pixel：`src/assets/fonts/fusion-pixel-12px.woff2` 按页面实际用字子集化（约 29KB）后内联进单文件产物；OFL 全文在 [licenses/FusionPixel-OFL.txt](licenses/FusionPixel-OFL.txt)。如果后续新增文案包含子集外的字，可把 Fusion Pixel 12px 比例版（简体中文）源文件 `fusion-pixel-12px-proportional-zh_hans.ttf` 放到 `.font-sources/`，运行 `python scripts/subset-fonts.py`（依赖 `fonttools` 与 `brotli`，也可用 `--source` 指定路径）重新生成唯一被引用的子集，然后重新构建。脚本不再生成未被引用的历史字体。
+构建只使用 Fusion Pixel：`src/assets/fonts/fusion-pixel-12px.woff2` 按页面实际可渲染字符串子集化（约 28KB）后内联进单文件产物；OFL 全文在 [licenses/FusionPixel-OFL.txt](licenses/FusionPixel-OFL.txt)。**新增界面文案后必须确保新字在子集内**：`test:quality`（`npm run check:font` 亦可单跑）会用纯 Node 解析 WOFF2 的 cmap，发现任何界面用字缺字形立即非零失败（不再允许静默回退成系统黑体导致像素风混杂）。若缺字，把官方 12px 比例版（简体中文）源文件 `fusion-pixel-12px-proportional-zh_hans.ttf` 放到 `.font-sources/`，运行 `python scripts/subset-fonts.py`（依赖 `fonttools` 与 `brotli`，支持 `--source` / `--output`）重新生成，再重新构建。脚本会跳过 `.test.*` 测试文件、像素素材 dataURL 与代码注释，只收集真实可渲染字符串，并采用临时文件 + `os.replace` 原子替换。
 
 ## 已知边界与后续路线
 
@@ -300,5 +325,5 @@ node scripts/smoke-ui-live.mjs              # 真实 GitHub Pages + 真实云端
 - **仅覆盖截图、不验证真实睡眠**：截图只证明设备使用，不证明真正入睡；“我放下手机后失眠到三点”这种事实需要两人自己认。
 - **没有推送提醒**：每天白天交凭证靠两个人自己记得；后续可加 PWA/本地通知或 Serverless 定时提醒，不要影响记分主链路。
 - **离线只能看**：离线缓存不含图片与临时 URL；离线时交凭证会保留表单内容并提示联网重试，不会偷偷排队导致冲突。
-- **环境有效期**：CloudBase 个人版环境到期后需续期或迁移；前端 API 常量与 `scripts/init-cloud.cjs` 里的环境 ID 是迁移入口。 
+- **环境有效期**：CloudBase 个人版环境到期后需续期或迁移；迁移入口为 `server/src/config.js`（集合/函数配置）、`server/cloudbaserc.json`（部署环境）、前端 `src/infrastructure/cloudGateway.ts`（默认 API 基址，可用 `VITE_API_BASE` 覆盖）以及本机 `.private/` 配置；两个 smoke 脚本支持 `AFTERONE_API` 指定新环境地址。
 - **未做**：逐人独立账号、导出 CSV/完整备份（含截图文件）、月度报告、自定义规则/第三位玩家、自动 OCR、原生 App、推送。架构已为这些预留了端口与纯派生层（见 [docs/EXTENDING.md](docs/EXTENDING.md)）。

@@ -10,17 +10,11 @@ import {
 } from 'react';
 import { Sheet } from './Sheet';
 import { useSheetInlineConfirm } from './SheetContext';
+import { ConfirmDialogBody } from './ConfirmDialogBody';
+import type { ConfirmOptions } from './confirmModel';
 import styles from './Sheets.module.css';
 
-export interface ConfirmOptions {
-  kicker?: string;
-  title: string;
-  description: string;
-  confirmLabel: string;
-  cancelLabel?: string;
-  tone?: 'default' | 'danger';
-}
-
+export type { ConfirmOptions };
 export type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
 
 const ConfirmContext = createContext<ConfirmFn | null>(null);
@@ -56,27 +50,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {pending && (
         <Sheet onClose={() => settle(false)} labelledBy={titleId} size="compact">
           <div className={styles.confirmBody}>
-            <p className={`kicker ${styles.kicker}`}>{pending.kicker || 'CONFIRM / 想清楚再盖章'}</p>
-            <h2 id={titleId} className={styles.sheetTitle}>{pending.title}</h2>
-            <p className={styles.confirmDesc}>{pending.description}</p>
-            <div className={styles.confirmActions}>
-              <button
-                type="button"
-                className={`btn ${styles.confirmCancel}`}
-                autoFocus
-                onClick={() => settle(false)}
-              >
-                {pending.cancelLabel || '再想想'}
-              </button>
-              <button
-                type="button"
-                className={`btn ${pending.tone === 'danger' ? `${styles.btnDanger} ${styles.confirmDanger}` : 'btn--primary'}`}
-                onClick={() => settle(true)}
-              >
-                {pending.confirmLabel}
-                <span className={styles.btnGlyph} aria-hidden="true">▶</span>
-              </button>
-            </div>
+            <ConfirmDialogBody
+              options={pending}
+              onCancel={() => settle(false)}
+              onConfirm={() => settle(true)}
+              titleId={titleId}
+              descId={`${titleId}-desc`}
+              autoFocusCancel
+            />
           </div>
         </Sheet>
       )}

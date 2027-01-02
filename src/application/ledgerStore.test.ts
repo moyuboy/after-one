@@ -81,7 +81,6 @@ function makeGateway(handlers: GatewayHandlers = {}, initial: RemoteSnapshot = s
     submitEvidence: async (_token, _input) => ok(initial),
     updateEvidenceTime: async () => ok(initial),
     deleteEvidence: async () => ok(initial),
-    startNewRound: async () => ok(initial),
     play: async () => ok(initial),
     rotateInvite: async () => ok({ token: TOKEN2, snapshot: initial }),
     getEvidenceUrl: async () => ok({ url: 'https://example.test/temp.jpg', expiresIn: 600 }),
@@ -532,27 +531,7 @@ describe('身份与提交凭证', () => {
   });
 });
 
-describe('开局、轮换邀请函与本地退出', () => {
-  it('开新局成功返回新快照；失败保留当前局', async () => {
-    let success = false;
-    const { gateway, calls } = makeGateway({
-      startNewRound: async (_token, baseRev) =>
-        success ? ok(snapshotWith({ rev: baseRev + 1 })) : fail('ROUND', '这一局还没开单'),
-    });
-    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
-    await store.bootstrap();
-    const bad = await store.startNewRound();
-    expect(bad.ok).toBe(false);
-    expect(store.getState().snapshot?.rev).toBe(3);
-
-    success = true;
-    const good = await store.startNewRound();
-    expect(good.ok).toBe(true);
-    expect(store.getState().snapshot?.rev).toBe(4);
-    const callsToRound = calls.filter((call) => call.method === 'startNewRound');
-    expect(callsToRound[0].args).toEqual([TOKEN, 3]);
-  });
-
+describe('轮换邀请函与本地退出', () => {
   it('换邀请函成功：新 token 写入 session，旧 token 的缓存清空，后续请求使用新 token', async () => {
     const nextSnapshot = snapshotWith({ rev: 5 });
     const { gateway, calls } = makeGateway({
@@ -696,6 +675,53 @@ describe('开局、轮换邀请函与本地退出', () => {
     expect(store.getState()).toMatchObject({ phase: 'invite', token: null, snapshot: null, playerId: null });
     expect(session.data).toEqual({ token: null, playerId: null, pendingToken: null });
     expect(cache.entries.size).toBe(0);
+  });
+});
+
+describe('写请求收到 ROUND（服务端已自动跨周）的恢复', () => {
+  it('submitEvidence 收到 ROUND 后立即强制刷新到当前周快照并返回换周提示，不误判离线或普通重交', async () => {
+    const latestData = makeLedger({
+      activeRoundId: 'r2',
+      rounds: [makeRound({ id: 'r1', number: 1, closedAt: '2026-12-27T10:00:00.000Z', startNight: '2026-12-20' }), makeRound({ id: 'r2', number: 2, startNight: '2026-12-27' })],
+      records: [],
+    });
+    let gets = 0;
+    const { gateway } = makeGateway({
+      submitEvidence: async () => fail('ROUND', '已进入新的一周，请刷新后交到当前这一周'),
+      getState: async () => {
+        gets += 1;
+        return ok(snapshotWith({ rev: 9, data: latestData }));
+      },
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    const beforeGets = gets;
+
+    const result = await store.submitEvidence('r1', '2026-12-23', '01:00', undefined);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('ROUND');
+      expect(result.error.message).toContain('已进入新的一周，已刷新到当前周');
+    }
+    expect(gets).toBe(beforeGets + 1);
+    expect(store.getState().snapshot?.rev).toBe(9);
+    expect(store.getState().snapshot?.data.activeRoundId).toBe('r2');
+    expect(store.getState().sync).toBe('synced');
+  });
+
+  it('强制刷新本身失败时不谎报已刷新，返回刷新结果错误并保留原快照', async () => {
+    let online = true;
+    const { gateway } = makeGateway({
+      deleteEvidence: async () => fail('ROUND', '跨周'),
+      getState: async () => online ? ok(snapshotWith({ rev: 4 })) : fail('NETWORK', '断网'),
+    });
+    const { store } = makeStore({ gateway, token: TOKEN, playerId: 'moyu' });
+    await store.bootstrap();
+    online = false;
+    const result = await store.deleteEvidence('2026-12-23');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('NETWORK');
+    expect(store.getState().snapshot?.rev).toBe(4);
   });
 });
 

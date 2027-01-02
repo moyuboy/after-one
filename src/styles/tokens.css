@@ -72,7 +72,6 @@
   --hard-shadow-sm: 3px 3px 0 var(--ink);
   --ease-out: steps(4, end);
 
-  --dock-h: 76px;
   --topbar-h: 64px;
   --z-dock: 40;
   --z-stamp: 65;

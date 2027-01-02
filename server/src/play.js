@@ -5,7 +5,8 @@
  * 所有字段都挂在某一周的 play 下，可选；缺省 = 没玩过。它们不参与过点/买单结算。
  */
 
-const PLAYERS = Object.freeze(['moyu', 'owen']);
+const { PLAYERS, isPlainObject } = require('./constants');
+const { isValidLocalDateTime } = require('./time');
 const STICKER_IDS = Object.freeze([
   'early-sleep',
   'wait-you',
@@ -36,17 +37,8 @@ const PLAY_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** 餐厅名最大长度（按 Unicode 码点计，trim 后计算），与前端 src/domain/play.ts 同一口径。 */
 const RESTAURANT_MAX_CHARS = 40;
 /** 就餐时间：北京时间墙上时间，精确到分钟；不存时区、不做时区换算。 */
-const DINED_AT_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/;
-const DINE_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DINE_CLOCK_RE = /^(\d{2}):(\d{2})$/;
 /** 与前端 RESTAURANT_FORBIDDEN_RE 相同：任何 Unicode 控制字符（Cc）与行/段分隔符（Zl/Zp）。 */
 const RESTAURANT_FORBIDDEN_RE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
-
-function isPlainObject(value) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 function isTimestamp(value) {
   if (typeof value !== 'string' || !PLAY_UTC_RE.test(value)) return false;
@@ -68,30 +60,10 @@ function validateRestaurantName(value) {
   return null;
 }
 
-function isValidDineDate(value) {
-  const match = DINE_DATE_RE.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (year < 1970 || year > 2999 || month < 1 || month > 12 || day < 1 || day > 31) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
-function isValidDineClock(value) {
-  const match = DINE_CLOCK_RE.exec(value);
-  if (!match) return false;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
-}
-
 /** 就餐时间是否合法：严格 YYYY-MM-DDTHH:mm 的真实日历时间（北京时间墙上时间，1970–2999）。 */
 function validateDinedAt(value) {
   if (typeof value !== 'string') return '就餐时间必须是文字';
-  const match = DINED_AT_RE.exec(value);
-  if (!match || !isValidDineDate(match[1]) || !isValidDineClock(match[2])) {
+  if (!isValidLocalDateTime(value)) {
     return '就餐时间无效，请按北京时间填写 YYYY-MM-DDTHH:mm 的真实日期时间';
   }
   return null;

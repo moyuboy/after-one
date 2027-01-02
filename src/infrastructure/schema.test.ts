@@ -182,6 +182,30 @@ describe('云端账本结构校验（含凭证）', () => {
   });
 });
 
+describe('时间戳时区安全与快照信封统一解析', () => {
+  it('拒绝无时区裸时间（避免不同时区设备算出不同按时/迟交），接受规范 UTC 与带偏移 ISO', () => {
+    const bare = clone(validData());
+    (bare.records[0] as any).createdAt = '2026-12-24T10:00:00';
+    expect(parseLedgerDocument(bare).ok).toBe(false);
+
+    const offsetIso = clone(validData());
+    (offsetIso.records[0] as any).evidence.submittedAt = '2026-12-24T10:00:00+08:00';
+    expect(parseLedgerDocument(offsetIso).ok).toBe(true);
+
+    const utcIso = clone(validData());
+    (utcIso.records[0] as any).evidence.submittedAt = '2026-12-24T02:00:00.000Z';
+    expect(parseLedgerDocument(utcIso).ok).toBe(true);
+  });
+
+  it('parseRemoteSnapshotBody 统一校验 rev / serverNow 与账本数据', async () => {
+    const { parseRemoteSnapshotBody } = await import('./schema');
+    expect(parseRemoteSnapshotBody({ rev: 2, updatedAt: '2026-12-24T00:00:00.000Z', data: validData() }).ok).toBe(true);
+    expect(parseRemoteSnapshotBody({ rev: 0, updatedAt: 'x', data: validData() }).ok).toBe(false);
+    expect(parseRemoteSnapshotBody({ rev: 2, updatedAt: 'x', serverNow: '2026-12-24T00:00:00Z', data: validData() }).ok).toBe(false);
+    expect(parseRemoteSnapshotBody({ rev: 2, updatedAt: 'x', serverNow: '2026-12-24T00:00:00.000Z', data: { bad: 1 } }).ok).toBe(false);
+  });
+});
+
 describe('云端账本结构校验（支线 play）', () => {
   const validPlay = () => ({
     predictions: { moyu: 'owen', owen: 'moyu' },

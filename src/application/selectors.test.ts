@@ -362,20 +362,24 @@ describe('周末补交遗漏（canBackfill / selectMissedNights / 补交入口�
     expect(selectBackfillNight(after, 'owen', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
   });
 
-  it('selectMissedNights / selectBackfillNight：旧局 startNight=null 安全返回空，不崩溃', () => {
+  it('selectMissedNights / selectBackfillNight：旧局 startNight=null 未传锚点时安全返回空，传自然周锚点则与服务端一致', () => {
     const legacy = makeRound({ id: 'legacy', number: 1, startNight: null });
     const data = makeLedger({
       rounds: [legacy],
       activeRoundId: 'legacy',
       records: [rec('legacy', 'moyu', '2026-12-21', '23:30')],
     });
+    const anchor = '2026-12-20'; // 2026-12-26 所在的自然周周日
     expect(() => selectMissedNights(data, legacy, 'moyu')).not.toThrow();
     expect(selectMissedNights(data, legacy, 'moyu')).toEqual([]);
-    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-26T12:00'))).toBeNull();
+    const missed = selectMissedNights(data, legacy, 'moyu', anchor);
+    expect(missed).toEqual(['2026-12-20', '2026-12-22', '2026-12-23', '2026-12-24']);
+    // 与服务端 evidenceNightWritableError 的 legacy 锚点一致：旧局周末也可补本人缺失的本周比拼夜
+    expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-26T12:00'))).toBe('2026-12-24');
     expect(selectBackfillNight(data, 'moyu', beijingInstant('2026-12-21T19:30'))).toBeNull();
   });
 
-  it('旧局 startNight=null：canBackfill 仍只按周状态取值，canSubmit 仍保持开放期语义', () => {
+  it('旧局 startNight=null：canBackfill 表示当前周处于周末封账窗口，canSubmit 仍保持开放期语义', () => {
     const legacy = makeRound({ id: 'legacy', number: 1, startNight: null });
     const data = makeLedger({ rounds: [legacy], activeRoundId: 'legacy', records: [] });
 
@@ -388,6 +392,26 @@ describe('周末补交遗漏（canBackfill / selectMissedNights / 补交入口�
     expect(open.week.status).toBe('open');
     expect(open.canSubmit).toBe(true);
     expect(open.canBackfill).toBe(false);
+  });
+
+  it('现代周近夜列表：周五/周六存在历史记录时排在最前并标 inCompetition=false，不计入比拼夜', () => {
+    const r = makeRound({ id: 'r1', number: 1, startNight: '2026-12-20' });
+    const data = makeLedger({
+      rounds: [r],
+      activeRoundId: 'r1',
+      records: [
+        rec('r1', 'moyu', '2026-12-25', '01:30'), // 周五夜（非比拼夜）
+        rec('r1', 'moyu', '2026-12-24', '00:30'), // 周四夜
+      ],
+    });
+    // 2026-12-26 周六 12:00 北京（周末封账）
+    const vm = selectViewModel(data, beijingInstant('2026-12-26T12:00'));
+    const fri = vm.recentNights.find((n) => n.nightDate === '2026-12-25');
+    expect(fri).toBeDefined();
+    expect(fri?.inCompetition).toBe(false);
+    const thu = vm.recentNights.find((n) => n.nightDate === '2026-12-24');
+    expect(thu?.inCompetition).toBe(true);
+    expect(vm.tally.late.moyu).toBe(0);
   });
 
   it('周末补交的新记录自动进入比分、年鉴、契约与周之最，无需特判', () => {

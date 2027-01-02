@@ -24,8 +24,9 @@ import type { LedgerStore } from '../../application/ledgerStore';
 import { useConfirm } from './ConfirmProvider';
 import { EvidenceImage } from './EvidenceImage';
 import { Sheet, useSheetClose } from './Sheet';
-import { IconArrowRight, IconCamera, IconClose, IconTrash } from '../components/Icons';
-import { PixelMoyu, PixelOwen } from '../components/PixelAvatars';
+import { IconArrowRight, IconCamera, IconTrash } from '../components/Icons';
+import { SheetHeader } from '../components/SheetHeader';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import styles from './Sheets.module.css';
 
 interface NightDetailSheetProps {
@@ -75,11 +76,7 @@ function PlayerEvidenceCard({
             className={`${styles.detailAvatar}${playerId === 'owen' ? ` ${styles.detailAvatarOwen}` : ''}`}
             aria-hidden="true"
           >
-            {playerId === 'moyu' ? (
-              <PixelMoyu size={26} mood="normal" fitParent />
-            ) : (
-              <PixelOwen size={26} mood="normal" fitParent />
-            )}
+            <PlayerAvatar playerId={playerId} size={26} mood="normal" fitParent />
           </span>
           <span className={styles.detailName}>{meta.name}</span>
           {isOwn && <small>你</small>}
@@ -179,27 +176,27 @@ function NightDetailContent({
 
   return (
     <>
-      <div className={styles.sheetHeader}>
-        <div>
-          <p className={`kicker ${styles.kicker}`}>第 {formatRoundNumber(round.number)} 周 · {formatNumericDate(nightDate)}</p>
-          <h2 id="night-detail-title" className={styles.sheetTitle}>
-            {formatDateWithWeekday(nightDate)}这一夜
-          </h2>
-          {readOnly && <p className={styles.sheetSub}>这一周已经封账，留档只读</p>}
-          {!readOnly && weekClosed && (
-            <p className={styles.sheetSub}>
-              {weekendBackfillAllowed
-                ? '本周已封账 · 这一夜你还没入账，可以补交；已有记录不能改'
-                : vm.week.status === 'weekend_closed'
-                  ? '本周已封账，留档只读'
-                  : '本周尚未开账，暂只读展示'}
-            </p>
-          )}
-        </div>
-        <button type="button" className="iconBtn" aria-label="关闭这一夜详情" onClick={closeSheet}>
-          <IconClose size={20} />
-        </button>
-      </div>
+      <SheetHeader
+        titleId="night-detail-title"
+        closeLabel="关闭这一夜详情"
+        onClose={closeSheet}
+        kicker={`第 ${formatRoundNumber(round.number)} 周 · ${formatNumericDate(nightDate)}`}
+        title={`${formatDateWithWeekday(nightDate)}这一夜`}
+        subNode={
+          <>
+            {readOnly && <p className={styles.sheetSub}>这一周已经封账，留档只读</p>}
+            {!readOnly && weekClosed && (
+              <p className={styles.sheetSub}>
+                {weekendBackfillAllowed
+                  ? '本周已封账 · 这一夜你还没入账，可以补交；已有记录不能改'
+                  : vm.week.status === 'weekend_closed'
+                    ? '本周已封账，留档只读'
+                    : '本周尚未开账，暂只读展示'}
+              </p>
+            )}
+          </>
+        }
+      />
 
       <div className={styles.detailGrid}>
         {PLAYERS.map((id) => (

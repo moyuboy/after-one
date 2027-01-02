@@ -1,13 +1,14 @@
 /**
- * 可点击性（Affordance）专项审计：
- * 在手机上遍历首页、抽屉、详情、设置等场景，检查：
+ * 可点击性（Affordance）专项门禁（发现问题以非零退出）：
+ * 在手机上遍历五个分类面板与主要抽屉，检查：
  * 1) 所有可见的 <button> 与可点击 <a>（排除 visuallyHidden 和纯覆盖层）：
  *    - 背景填充不透明（非 rgba(0,0,0,0)）；
  *    - 有可感知的按键边框或底部硬阴影（border >= 1.5px 且非透明，或有硬 box-shadow）；
  *    - 触控热区 ≥ 44×44px（除非在极特殊小屏紧凑标签组且经人工确认豁免）；
  * 2) 展示用标签（状态标签、普通 span）不应带有厚重的「按钮硬投影」冒充按钮；
- * 3) 输出审计报告，帮助 lead 一眼看出哪些按钮仍然像纯文本。
+ * 3) 发现非禁用控件缺边框/阴影/实底，或热区明显偏小（宽 <44 或高 <40）时退出码为 1。
  */
+import assert from 'node:assert/strict';
 import { launchMobileAudit } from './mobile-probe.mjs';
 
 const env = await launchMobileAudit({
@@ -70,25 +71,43 @@ try {
     return { badStyle, smallHit };
   }
 
-  await auditVisibleClickables(null, '首页（含顶栏/正文/底栏）');
+  const failures = [];
+  async function runAudit(scope, label) {
+    const r = await auditVisibleClickables(scope, label);
+    assert.ok(!r.missing, `${label} 找不到审计容器 ${scope}`);
+    if (r.badStyle > 0 || r.smallHit > 0) failures.push(`${label}: 样式不明确 ${r.badStyle}，热区偏小 ${r.smallHit}`);
+  }
+
+  for (const tab of ['receipt', 'bill', 'play', 'ledger', 'rules']) {
+    await page.locator(`[data-testid="tab-${tab}"]`).click();
+    await page.locator(`[data-testid="tabpanel-${tab}"]`).waitFor({ state: 'visible' });
+    if (tab === 'rules') {
+      const toggle = page.locator('#rules button[aria-controls="rules-grid-body"]');
+      if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    }
+    await runAudit(`[data-testid="tabpanel-${tab}"]`, `分类面板 ${tab}`);
+  }
+  await page.locator('[data-testid="tab-receipt"]').click();
   await page.locator('[data-testid="hero-view-screenshots-mobile"]').click();
   await page.locator('dialog[open]').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);
-  await auditVisibleClickables('dialog[open]', '夜晚详情抽屉');
+  await runAudit('dialog[open]', '夜晚详情抽屉');
   await page.keyboard.press('Escape');
   await page.locator('dialog[open]').waitFor({ state: 'hidden' });
 
   await page.locator('[data-testid="hero-evidence-mobile"]').click();
   await page.locator('dialog[open]').waitFor({ state: 'visible' });
   await page.waitForTimeout(200);
-  await auditVisibleClickables('dialog[open]', '交凭证抽屉');
+  await runAudit('dialog[open]', '交凭证抽屉');
   await page.keyboard.press('Escape');
   await page.locator('dialog[open]').waitFor({ state: 'hidden' });
 
   await page.locator('[data-testid="open-settings"]').click();
   await page.locator('dialog[open]').waitFor({ state: 'visible' });
   await page.waitForTimeout(200);
-  await auditVisibleClickables('dialog[open]', '账本管理抽屉');
+  await runAudit('dialog[open]', '账本管理抽屉');
+  assert.deepEqual(failures, [], `可点击性门禁未通过：\n${failures.join('\n')}`);
+  console.log('\n可点击性门禁通过：五个分类面板与三个主要抽屉全部符合边框/热区规则。');
 } finally {
   await env.close();
 }

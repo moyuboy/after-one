@@ -1,6 +1,5 @@
 import {
   PLAYERS,
-  getRound,
   type LedgerData,
   type PlayerId,
   type SleepRecord,
@@ -93,8 +92,4 @@ export function tallyRound(data: LedgerData, roundId: string): RoundTally {
     hasRecords: totalRecords > 0,
     nights,
   };
-}
-
-export function roundExists(data: LedgerData, roundId: string): boolean {
-  return getRound(data, roundId) !== undefined;
 }

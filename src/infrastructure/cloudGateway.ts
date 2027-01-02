@@ -11,7 +11,7 @@ import {
   type Result,
 } from '../application/ports';
 import type { PlayerId } from '../domain/model';
-import { parseLedgerDocument } from './schema';
+import { parseRemoteSnapshotBody } from './schema';
 
 export const DEFAULT_API_BASE =
   'https://cloud1-d1g9c82fbbbbd6406-1504393417.ap-shanghai.app.tcloudbase.com/after-one-api';
@@ -24,6 +24,10 @@ const ERROR_CODES: readonly AppErrorCode[] = [
   'NOT_FOUND',
   'FUTURE',
   'ROUND',
+  'WEEKEND_CLOSED',
+  'ROUND_NOT_STARTED',
+  'NON_COMPETING_NIGHT',
+  'AUTO_WEEKLY',
   'TOO_LARGE',
   'NETWORK',
   'SERVER',
@@ -155,32 +159,7 @@ async function requestJson<T>(
 }
 
 function parseSnapshot(body: Record<string, unknown>): Result<RemoteSnapshot, AppError> {
-  if (typeof body.rev !== 'number' || !Number.isInteger(body.rev) || body.rev < 1) {
-    return fail('SERVER', '账本版本号异常，请稍后再试。');
-  }
-  if (typeof body.updatedAt !== 'string') {
-    return fail('SERVER', '账本返回的时间异常，请稍后再试。');
-  }
-  if (body.serverNow !== undefined) {
-    if (
-      typeof body.serverNow !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.serverNow) ||
-      Number.isNaN(Date.parse(body.serverNow)) ||
-      new Date(body.serverNow).toISOString() !== body.serverNow
-    ) {
-      return fail('SERVER', '账本返回的时间异常，请稍后再试。');
-    }
-  }
-  const parsed = parseLedgerDocument(body.data);
-  if (!parsed.ok) {
-    return fail('SERVER', `账本内容没有通过校验：${parsed.error.message}`);
-  }
-  return ok({
-    rev: body.rev,
-    updatedAt: body.updatedAt,
-    ...(typeof body.serverNow === 'string' ? { serverNow: body.serverNow } : {}),
-    data: parsed.value,
-  });
+  return parseRemoteSnapshotBody(body);
 }
 
 export interface CloudGatewayTimeouts {
@@ -188,7 +167,6 @@ export interface CloudGatewayTimeouts {
   submitEvidence?: number;
   deleteEvidence?: number;
   updateEvidenceTime?: number;
-  startNewRound?: number;
   play?: number;
   rotateInvite?: number;
   getEvidenceUrl?: number;
@@ -204,7 +182,6 @@ const DEFAULT_TIMEOUTS: Required<CloudGatewayTimeouts> = {
   submitEvidence: 45_000,
   deleteEvidence: 25_000,
   updateEvidenceTime: 20_000,
-  startNewRound: 25_000,
   play: 20_000,
   rotateInvite: 25_000,
   getEvidenceUrl: 20_000,
@@ -274,10 +251,6 @@ export function createCloudGateway(apiBase = API_BASE, options: CloudGatewayOpti
       input: { playerId: PlayerId; nightDate: string; clock: string; baseRev: number },
     ): Promise<Result<RemoteSnapshot>> {
       return stateRequest(token, '/api/update-time', { method: 'POST', timeoutMs: timeoutMs('updateEvidenceTime'), body: input });
-    },
-
-    startNewRound(token: string, baseRev: number): Promise<Result<RemoteSnapshot>> {
-      return stateRequest(token, '/api/round/new', { method: 'POST', timeoutMs: timeoutMs('startNewRound'), body: { baseRev } });
     },
 
     play(token: string, input: PlayInput): Promise<Result<RemoteSnapshot>> {
